@@ -46,6 +46,9 @@ void cases() {
   error("fn f() -> i32 { return 1 + true; }",SemanticErrorCode::trait_not_satisfied,1,24);
   error("struct S { v: array<missing> }",SemanticErrorCode::unknown_type,1,21);
   error("struct S { v: array<i32, i32> }",SemanticErrorCode::invalid_generic_arity,1,15);
+  ok("host 131 entity_count(tag_mask: i32) -> i32 fn f() -> i32 { return entity_count(1); }");
+  ok("host 135 entity_spawn(on: i32) -> i32 fn f() -> i32 { entity_spawn(1); return 0; }");
+  error("host 131 c(a: i32) -> i32 fn f() -> i32 { return c(); }",SemanticErrorCode::wrong_arity,1,50);
 }
 }
 int main() { cases(); return failures ? 1 : 0; }

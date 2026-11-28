@@ -48,7 +48,12 @@ client now upgrades a loopback WebSocket, signs in, joins a session, receives ti
 sends framed INPUT and leaves (`client/windows/net/control`, `server/host/ws_host.hpp`,
 `pokox_client_control_test`). The VPS systemd/TLS half of the transport stays environment-
 gated and plain `ws://`: a public demo needs a TLS reverse proxy in front of `--ws-port`.
-Next: #5 assets (AST-01 + AST-04 subset), then #6 Mute hostcalls, #7 Studio minimum.
+Next: #5 assets is settled (AST-01 importer + AST-04 quantized PokoMesh v2, 37.7%
+of the source .glb), and #6 began with the MUT-43/44 world hostcalls
+(`mute/src/stdlib/stdlib_world.cpp`): filtered entity queries with stable order,
+generation-checked handles, and host-applied deferred spawn/despawn/transform.
+Remaining on #6: the script-facing wrappers the demo rule calls, then #7 Studio
+minimum.
 
 ## Parallel-agent plan
 

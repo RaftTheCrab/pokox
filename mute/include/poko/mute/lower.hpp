@@ -39,6 +39,15 @@ struct LowerModuleResult {
   std::vector<IrDiagnostic> diagnostics;
   [[nodiscard]] bool ok() const noexcept { return diagnostics.empty(); }
 };
+// Hostcall binding declared in the module (`host <id> <name>(...) -> T`).
+// hosts[i] corresponds to IrModule::hostcalls[i]; a call to `name` lowers to
+// call_host with callee = i + 1, so runtime dispatch stays host-owned.
+struct LowerHostcall {
+  std::string name;
+  std::uint32_t id{0};
+  std::vector<Type> params;
+  Type result{};
+};
 
 [[nodiscard]] LowerResult lower_function(
     const StatementAst& body, std::string_view name, const Type& result,
@@ -48,7 +57,8 @@ struct LowerModuleResult {
 [[nodiscard]] LowerResult lower_function_ex(
     const StatementAst& body, std::string_view name, const Type& result,
     std::span<const LowerParam> params, std::span<const LowerSignature> sigs,
-    std::uint32_t capabilities = 0x3FFu);
+    std::uint32_t capabilities = 0x3FFu,
+    std::span<const LowerHostcall> hosts = {});
 // Lowers every fn_decl in declaration order. The signature table is built
 // first so any function may call any other. `@requires(...)` narrows the
 // function mask to the program's allow: ceiling intersected with the listed

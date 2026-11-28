@@ -1641,3 +1641,113 @@ object references and the ServerOwned boundary stays total.
 - Script-facing wrapper beyond raw hostcall dispatch (no typed Mute API yet).
 - Compound-shape queries, region queries, ray-vs-character sweeps.
 - Windows/MSVC, Android and gate acceptance runs.
+
+# MUT-43 + MUT-44 — world/entity queries and deferred commands (2026-11-28)
+
+## What landed
+
+`poko/mute/stdlib_world.hpp/.cpp` (CMake target `poko_mute_stdlib_world`,
+links `poko_mute_program` + `poko_build_options`). Six hostcalls over the
+MUT-35 boundary, ids 131–136, Q16.16 raw i32 registers:
+
+- `entity_count` (131, Replicate): alive entities whose tag mask contains every
+  bit asked for; mask 0 counts all.
+- `entity_at` (132, Replicate): handle of the n-th match, where matches come
+  back in ascending slot order. Out of range returns `kWorldInvalidHandle` (0)
+  rather than trapping, so iteration is a plain `for n in 0..entity_count`.
+- `entity_transform` (133, Replicate): x/y/z/yaw component (field 0..3) of a
+  live handle; unknown field or stale handle fails the call.
+- `entity_set_transform` (134, Replicate): queues a transform command and
+  returns 1; the live world is unchanged until the host flushes.
+- `entity_spawn` (135, Spawn): queues a creation; the handle is assigned at
+  flush, so a script discovers it through a query afterwards.
+- `entity_despawn` (136, Spawn): queues a removal; a stale handle fails
+  immediately instead of queuing.
+
+Handles are `(generation << 16) | (slot + 1)`: the first entity of the first
+generation is `0x00010001`, and 0 is never issued. Releasing a slot advances
+its generation, so an old handle cannot address whatever reused the slot; a
+slot whose generation reached 65535 retires permanently instead of wrapping.
+
+Deferred ordering is the acceptance point: `world_flush` replays the command
+buffer in submission order, so a despawn queued before a transform of the same
+handle drops the transform instead of resurrecting the entity, and the flush
+reports only the commands that took effect. The buffer is capped at 256
+commands and the world at 1024 entities; both caps fail the hostcall instead of
+growing unbounded from script input.
+
+Engine state (slots, generations, pending commands) lives host-side in
+`WorldHostContext`; guests only ever hold integers, keeping the v1 register
+file free of host pointers. Body positions remain ServerOwned per MUT-42 — this
+surface is scene entities, and even its writes are host-applied at the tick
+boundary.
+
+## Verification
+
+- `ctest --test-dir .tmp-build/nmake -R "mute_stdlib|mute_hostcall|mute_capability|pokomesh|ktx2|asset_store"`
+  → 10/10 passed (2026-11-28, MSVC/NMake). `mute_stdlib_world_unit` covers
+  handle encode/decode, filtered query order, generation bump on reuse, stale
+  handle rejection on read/write/despawn, deferred visibility, despawn-then-
+  transform ordering, capability split (2 of 6 defs need Spawn), arity and
+  field-range traps, and both caps.
+
+## Not in this slice
+
+- Component system: tags are a single 32-bit mask, not archetypes (ENG-33).
+- Prefab/scene-graph transforms and parent chains (ENG-90).
+- Script-facing bindings: a module names its hostcalls with `host <id> <name>(...)
+  -> T` and calls them by name (see the bindings section below). Typed component
+  accessors and the rest of the surfaces stay open.
+- Replication output: flushing does not yet emit a SNAP delta.
+
+## SNAP delta from the world flush (2026-11-28)
+
+`world_flush(ctx, WorldDelta* delta = nullptr)` now reports what changed: one
+entry per changed entity, ascending by slot, each carrying the handle, tag mask,
+final transform and a `created`/`updated`/`removed` flag. A flush that both
+creates and moves an entity yields one entry with merged flags; a move of an
+entity removed in the same flush is dropped (it fails the stale-handle check),
+and a removal reports the last transform the client knew. The caller owns the
+delta — the replication layer turns it into a SNAP record; nothing in the mute
+layer depends on the net crate.
+
+*Verified 2026-11-28:* `ctest --test-dir .tmp-build/nmake -R mute_stdlib_world`
+→ passed (`mute_stdlib_world_unit` now pins created/updated/removed entries,
+ascending order and the empty-buffer case).
+
+## Script-facing hostcall bindings (2026-11-28)
+
+A module now names the hostcalls it calls, so scripts reach the world surface by
+name instead of through hand-built bytecode:
+
+```
+host 135 entity_spawn(tag_mask: i32, x: i32, y: i32, z: i32) -> i32
+host 131 entity_count(tag_mask: i32) -> i32
+```
+
+`host` is contextual: it is a declaration only where a declaration is expected
+and followed by an integer, so existing scripts keep using `host` as an
+identifier. The id is the registered hostcall id (1..255, the v1 space), the
+parenthesised list is the argument signature and the optional `-> type` the
+result; an unannotated declaration is `unit`. `DeclarationKind::host_decl` carries
+the id in `DeclarationNode::hostcall_id`, and the dump prints it after the name
+(`(host "entity_spawn" 135 ...)`).
+
+Lowering turns the declarations into `IrModule::hostcalls` in source order and a
+name→index map. A call to a bound name lowers to `IrOp::call_host` with
+`callee = index + 1`, result type taken from the declaration, and its arguments
+evaluated in written order; arity is checked at lowering (`bad_operand_count`),
+argument and result types in `verify`. Ids outside 1..255, duplicate ids and a
+name that collides with a module function are rejected (`bad_operand_count`,
+`duplicate_label`) and the declaration is dropped. Capability policy stays
+host-owned: the `HostcallDef` the host registers decides which bits a call needs,
+so the declaration carries no `requires` clause.
+
+*Verified 2026-11-28:* `cmake --build .tmp-build/nmake --target
+poko_mute_lower_test poko_mute_stdlib_world_test` → exit 0;
+`poko_mute_lower_test.exe` → `lower tests passed`; `poko_mute_stdlib_world_test.exe`
+→ exit 0 after `test_world_script_binding` registers `world_hostcall_defs`, runs a
+script that queues `entity_spawn(4, 131072, 0, 0)`, flushes it to a `created`
+delta and then reads the x transform back through `entity_at` +
+`entity_transform` (131072).
+

@@ -319,6 +319,47 @@ class DeclarationParser {
     node.end_byte=tokens_[pos_-1].end_byte; node.token_end_byte=node.end_byte;
     return add_node(std::move(node));
   }
+  // `host` is contextual: it reads as a declaration only where a declaration is
+  // expected (top level) and is followed by an integer id, so scripts may still
+  // use `host` as an identifier.
+  std::size_t host_decl(const std::vector<std::size_t>& attributes) {
+    const auto begin=take().begin; // 'host'
+    auto node=make_node(DeclarationKind::host_decl,begin,0);
+    const auto id_token=take();
+    std::uint32_t id=0;
+    for (const char c:text(id_token)) {
+      if (c<'0'||c>'9') decl_fail(DeclarationErrorCode::unexpected_token,id_token.begin);
+      id=id*10+static_cast<std::uint32_t>(c-'0');
+      if (id>255) decl_fail(DeclarationErrorCode::unexpected_token,id_token.begin);
+    }
+    node.hostcall_id=id;
+    node.spelling=std::string(expect_identifier());
+    node.children=attributes;
+    expect_punct('(');
+    if (!is_punct(')')) {
+      for (;;) {
+        const auto param_begin=peek().begin;
+        auto param=make_node(DeclarationKind::param,param_begin,0);
+        param.spelling=std::string(expect_identifier());
+        if (!is_punct(':')) decl_fail(DeclarationErrorCode::expected_colon,peek().begin);
+        take();
+        param.type=type();
+        param.end_byte=ast_.types_[param.type].end_byte; param.token_end_byte=param.end_byte;
+        node.children.push_back(add_node(std::move(param)));
+        if (!is_punct(',')) break;
+        take();
+      }
+    }
+    if (!is_punct(')')) decl_fail(DeclarationErrorCode::expected_rparen,peek().begin);
+    take();
+    if (is_op("->")) {
+      take();
+      node.type=type();
+    }
+    if (is_punct(';')) take();
+    node.end_byte=tokens_[pos_-1].end_byte; node.token_end_byte=node.end_byte;
+    return add_node(std::move(node));
+  }
   std::size_t fn_decl(const std::vector<std::size_t>& attributes) {
     const auto begin=peek().begin;
     if (is_keyword("pub")) take();
@@ -371,6 +412,10 @@ class DeclarationParser {
       }
       if (is_keyword("struct")) { module.children.push_back(struct_decl(attributes)); continue; }
       if (is_keyword("enum")) { module.children.push_back(enum_decl(attributes)); continue; }
+      if (is_name("host") && peek(1).kind==TokenKind::integer) {
+        module.children.push_back(host_decl(attributes));
+        continue;
+      }
       if (is_keyword("fn") || is_keyword("async") || is_keyword("pub")) {
         module.children.push_back(fn_decl(attributes));
         continue;
@@ -470,6 +515,7 @@ std::string dump_declaration_ast(const DeclarationAst& ast) {
       case DeclarationKind::fn_decl: return "fn";
       case DeclarationKind::param: return "param";
       case DeclarationKind::attribute: return "attr";
+      case DeclarationKind::host_decl: return "host";
     }
     return "?";
   };
@@ -506,6 +552,9 @@ std::string dump_declaration_ast(const DeclarationAst& ast) {
     const auto& node=nodes[task.index];
     out+='('; out+=kind_name(node.kind);
     if (!node.spelling.empty()) { out+=' '; detail::decl_quoted(out,node.spelling); }
+    if (node.kind==DeclarationKind::host_decl) {
+      out+=' '; out+=std::to_string(node.hostcall_id);
+    }
     stack.push_back({Action::close,0,{}});
     if (node.body!=no_declaration) {
       stack.push_back({Action::visit_body,node.body,{}});

@@ -175,6 +175,18 @@ class Analyzer {
           sig.result=node.type==no_declaration ? Type{TypeTag::unknown,"",{}} : convert_type(node.type);
           functions_.emplace("state:"+node.spelling,std::move(sig));
         }
+      } else if (node.kind==DeclarationKind::host_decl) {
+        // A hostcall declaration types like a function, so calls to it check
+        // arity and argument types against the registered signature.
+        if (functions_.count(node.spelling) || types_.count(node.spelling)) report(SemanticErrorCode::duplicate_declaration,node.begin);
+        FunctionSig sig; sig.position=node.begin;
+        sig.result=node.type==no_declaration ? Type{TypeTag::unit,"",{}} : convert_type(node.type);
+        for (auto param:node.children) {
+          if (param>=nodes.size()) continue;
+          const auto& p=nodes[param];
+          if (p.kind==DeclarationKind::param) sig.parameters.push_back(p.type==no_declaration ? Type{TypeTag::unknown,"",{}} : convert_type(p.type));
+        }
+        functions_.emplace(node.spelling,std::move(sig));
       } else if (node.kind==DeclarationKind::import) {
         for (auto alias:node.children) if (alias<nodes.size()) {
           const auto& a=nodes[alias];

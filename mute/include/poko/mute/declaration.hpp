@@ -4,6 +4,7 @@
 #include "poko/mute/parser.hpp"
 #include "poko/mute/statement.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <span>
 #include <string>
@@ -28,7 +29,7 @@ struct TypeNode {
 
 enum class DeclarationKind {
   module, package, version, allow, import, struct_decl, enum_decl, field,
-  variant, state_decl, fn_decl, param, attribute
+  variant, state_decl, fn_decl, param, attribute, host_decl
 };
 struct DeclarationNode {
   DeclarationKind kind{};
@@ -39,6 +40,7 @@ struct DeclarationNode {
   std::size_t value{no_declaration}; // index into DeclarationAst::values
   std::size_t body{no_declaration}; // index into DeclarationAst::bodies
   std::vector<std::size_t> children; // declaration node indices
+  std::uint32_t hostcall_id{0}; // host_decl: registered hostcall id (1..255)
 };
 
 class DeclarationAst {

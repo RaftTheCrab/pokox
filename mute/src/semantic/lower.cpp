@@ -89,8 +89,9 @@ using Env = std::map<std::string,Val>;
 class Lowerer {
  public:
   Lowerer(const StatementAst& body,const Type& result,std::span<const LowerParam> params,
-          std::span<const LowerSignature> sigs,std::uint32_t capabilities)
-      : body_(body),result_(result),sigs_(sigs) {
+          std::span<const LowerSignature> sigs,std::uint32_t capabilities,
+          std::span<const LowerHostcall> hosts)
+      : body_(body),result_(result),sigs_(sigs),hosts_(hosts) {
     fn_.name="f"; fn_.result=result; fn_.capabilities=capabilities;
     for (const auto& p:params) {
       env_[p.name]={static_cast<std::uint32_t>(fn_.params.size()+1),p.type};
@@ -98,6 +99,8 @@ class Lowerer {
     }
     for (std::size_t i=0;i<sigs_.size();++i)
       sig_index_.emplace(sigs_[i].name,i);
+    for (std::size_t i=0;i<hosts_.size();++i)
+      host_index_.emplace(hosts_[i].name,i);
     fn_.blocks.push_back(IrBlock{"entry"});
     used_labels_.insert("entry");
     // Params occupy ids 1..N; generated defs must not collide with them.
@@ -236,6 +239,20 @@ class Lowerer {
           return {0,i32t()};
         }
         const auto& target=ast.nodes()[n.left];
+        const auto hit=host_index_.find(target.spelling);
+        if (hit!=host_index_.end()) {
+          const auto& hc=hosts_[hit->second];
+          if (n.children.size()!=hc.params.size()) {
+            diag(IrErrorCode::bad_operand_count,
+                 "hostcall arity "+std::to_string(n.children.size())+" vs "+std::to_string(hc.params.size()));
+            return {0,hc.result};
+          }
+          IrInstr call; call.op=IrOp::call_host; call.pos=n.begin;
+          call.callee=static_cast<std::uint32_t>(hit->second+1);
+          call.result=hc.result;
+          for (const auto c:n.children) call.args.push_back(v(eval_node(ast,c).id));
+          return {emit(std::move(call)),hc.result};
+        }
         const auto it=sig_index_.find(target.spelling);
         if (it==sig_index_.end()) {
           diag(IrErrorCode::undefined_value,"unknown function "+target.spelling,n.left);
@@ -512,6 +529,8 @@ class Lowerer {
   Position pos_{};
   std::span<const LowerSignature> sigs_;
   std::map<std::string,std::size_t> sig_index_;
+  std::span<const LowerHostcall> hosts_;
+  std::map<std::string,std::size_t> host_index_;
 };
 } // namespace
 
@@ -523,8 +542,9 @@ LowerResult lower_function(const StatementAst& body,std::string_view name,const 
 LowerResult lower_function_ex(const StatementAst& body,std::string_view name,const Type& result,
                               std::span<const LowerParam> params,
                               std::span<const LowerSignature> sigs,
-                              std::uint32_t capabilities) {
-  Lowerer l(body,result,params,sigs,capabilities);
+                              std::uint32_t capabilities,
+                              std::span<const LowerHostcall> hosts) {
+  Lowerer l(body,result,params,sigs,capabilities,hosts);
   // params must be bound before run; Lowerer ctor already did env_/params.
   auto r=l.run(); r.fn.name=std::string(name);
   // Append implicit return for any unterminated tail already handled in run().
@@ -560,6 +580,36 @@ LowerModuleResult lower_module(const DeclarationAst& ast) {
     sigs.push_back(std::move(sig));
     decls.push_back(i);
   }
+  std::vector<LowerHostcall> hosts;
+  for (std::size_t i=0;i<nodes.size();++i) {
+    const auto& n=nodes[i];
+    if (n.kind!=DeclarationKind::host_decl) continue;
+    LowerHostcall hc;
+    hc.name=n.spelling;
+    hc.id=n.hostcall_id;
+    hc.result=n.type==no_declaration?unit_t():convert_type(ast,n.type);
+    for (const auto child:n.children) {
+      if (child>=nodes.size() || nodes[child].kind!=DeclarationKind::param) continue;
+      const auto& p=nodes[child];
+      hc.params.push_back(p.type==no_declaration?unit_t():convert_type(ast,p.type));
+    }
+    // The v1 hostcall id space is 1..255 and both halves of the binding must
+    // stay unique: dispatch is by id, calls resolve by name.
+    if (hc.id==0||hc.id>255) {
+      out.diagnostics.push_back({IrErrorCode::bad_operand_count,
+                                 "hostcall id "+std::to_string(hc.id)+" outside 1..255",0,0,n.begin});
+      continue;
+    }
+    bool taken=false;
+    for (const auto& s:sigs) if (s.name==hc.name) taken=true;
+    for (const auto& h:hosts) if (h.id==hc.id||h.name==hc.name) taken=true;
+    if (taken) {
+      out.diagnostics.push_back({IrErrorCode::duplicate_label,"duplicate hostcall "+hc.name,0,0,n.begin});
+      continue;
+    }
+    out.module.hostcalls.push_back(IrHostcall{hc.id,hc.params,hc.result});
+    hosts.push_back(std::move(hc));
+  }
   for (std::size_t fi=0;fi<decls.size();++fi) {
     const auto& n=nodes[decls[fi]];
     const auto& sig=sigs[fi];
@@ -574,7 +624,7 @@ LowerModuleResult lower_module(const DeclarationAst& ast) {
       out.module.functions.push_back(IrFunction{sig.name,sig.result,sig.params,sig.capabilities,{}});
       continue;
     }
-    auto lr=lower_function_ex(ast.bodies()[n.body],sig.name,sig.result,params,sigs,sig.capabilities);
+    auto lr=lower_function_ex(ast.bodies()[n.body],sig.name,sig.result,params,sigs,sig.capabilities,hosts);
     for (auto& d:lr.diagnostics) { d.function=fi; out.diagnostics.push_back(std::move(d)); }
     // Keep one IR function per signature entry even on diagnostics: callee
     // indices are part of the module contract and must stay aligned.

@@ -125,6 +125,62 @@ void cases() {
       check(mask("plain")==capability_all,"no @requires -> full mask");
     }
   }
+  // `host` declarations bind a script name to a registered hostcall id; the
+  // call lowers to call_host with the table index, and arity is checked here
+  // rather than at run time.
+  {
+    auto parsed=parse_declarations(
+        "host 131 entity_count(tag_mask: i32) -> i32\n"
+        "fn probe() -> i32 { return entity_count(7) + entity_count(1); }\n"
+        "fn bad_arity() -> i32 { return entity_count(); }\n");
+    const auto* d=std::get_if<DeclarationAst>(&parsed);
+    check(d!=nullptr,"host decl parses");
+    if (d) {
+      check(dump_declaration_ast(*d).find("(host \"entity_count\" 131")!=std::string::npos,
+            "host decl dumps id after name");
+      auto lm=lower_module(*d);
+      check(lm.module.hostcalls.size()==1,"one hostcall entry");
+      check(static_cast<bool>(lm.diagnostics.size()==1 &&
+            lm.diagnostics[0].code==IrErrorCode::bad_operand_count),"hostcall arity diag");
+      if (lm.module.hostcalls.size()==1) {
+        check(lm.module.hostcalls[0].id==131,"hostcall id kept");
+        check(lm.module.hostcalls[0].params.size()==1 &&
+              lm.module.hostcalls[0].params[0].name=="i32","hostcall param type kept");
+        check(lm.module.hostcalls[0].result.name=="i32","hostcall result type kept");
+      }
+      std::size_t probes=0;
+      for (const auto& fn:lm.module.functions)
+        if (fn.name=="probe")
+          for (const auto& blk:fn.blocks)
+            for (const auto& in:blk.instrs)
+              if (in.op==IrOp::call_host && in.callee==1) ++probes;
+      check(probes==2,"host calls lower to call_host index 1");
+    }
+  }
+  {
+    auto bad_id=parse_declarations("host 300 wide() -> i32\n");
+    check(std::holds_alternative<DeclarationDiagnostic>(bad_id),"hostcall id above 255 rejected at parse");
+    auto dup=parse_declarations(
+        "host 131 twice() -> i32\n"
+        "host 131 twice() -> i32\n");
+    const auto* d=std::get_if<DeclarationAst>(&dup);
+    if (d) {
+      auto lm=lower_module(*d);
+      check(lm.module.hostcalls.size()==1,"duplicate hostcall id is rejected");
+      check(lm.diagnostics.size()==1 && lm.diagnostics[0].code==IrErrorCode::duplicate_label,
+            "duplicate hostcall uses duplicate_label");
+    }
+    auto clash=parse_declarations(
+        "host 131 helper() -> i32\n"
+        "fn helper() -> i32 { return 1; }\n");
+    const auto* c=std::get_if<DeclarationAst>(&clash);
+    if (c) {
+      auto lm=lower_module(*c);
+      check(lm.module.hostcalls.empty(),"hostcall colliding with a function is rejected");
+      check(lm.diagnostics.size()==1 && lm.diagnostics[0].code==IrErrorCode::duplicate_label,
+            "function collision uses duplicate_label");
+    }
+  }
 }
 } // namespace
 int main() {
