@@ -15,7 +15,8 @@ SOURCE_FILES = ("CMakeLists.txt",)
 SOURCE_TREES = ("engine", "mute", "client/windows", "server/identity", "server/net", "server/authority", "server/matchmaker", "server/host", "tools/version/cmake")
 COPY_IGNORE = shutil.ignore_patterns(
     ".git", "__pycache__", "*.py[cod]", "build-*", "artifacts", "graphify-out",
-    ".workbuddy-ai", ".serena", "*.exe", "*.lib", "*.obj", "*.pdb", "*.apk")
+    ".workbuddy-ai", ".serena", "target", "node_modules", ".vs", "*.exe", "*.lib",
+    "*.obj", "*.pdb", "*.apk")
 
 
 def parse_options() -> argparse.Namespace:
