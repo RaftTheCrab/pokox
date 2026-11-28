@@ -116,8 +116,9 @@ enum class Errc : std::uint8_t {
 [[nodiscard]] std::error_code make_error_code(Errc value) noexcept;
 
 // One schema-word step. `apply` rewrites the decoded tree in place, including
-// setting "schemaWord" to `to`; it must not throw (it runs inside a noexcept
-// load path, so an allocation failure aborts the chain instead of escaping).
+// setting "schemaWord" to `to`. It runs inside load(), so it must not throw and
+// must stay allocation-light: a migration that cannot complete reports failure
+// by leaving the word unchanged, which load() turns into migration_failed.
 struct Migration {
   std::string_view from;
   std::string_view to;
