@@ -207,4 +207,159 @@ Result decode(std::string_view input) noexcept {
   }
 }
 
+namespace {
+// Append one item head (major type + shortest-form argument).
+void put_head(std::vector<std::uint8_t>& out, unsigned major, std::uint64_t arg) {
+  const auto head = static_cast<std::uint8_t>(major << 5);
+  if (arg < 24) {
+    out.push_back(static_cast<std::uint8_t>(head | arg));
+    return;
+  }
+  const unsigned bytes = arg <= 0xFF ? 1u : arg <= 0xFFFF ? 2u : arg <= 0xFFFFFFFFu ? 4u : 8u;
+  out.push_back(static_cast<std::uint8_t>(head | (24 + (bytes == 1 ? 0 : bytes == 2 ? 1 : bytes == 4 ? 2 : 3))));
+  for (unsigned i = bytes; i > 0; --i) out.push_back(static_cast<std::uint8_t>(arg >> (8 * (i - 1))));
+}
+
+// IEEE binary32 -> binary16, round to nearest even (overflow becomes infinity).
+// Paired with half_to_double so the canonical float choice is reversible.
+std::uint16_t float_to_half_bits(float f) noexcept {
+  std::uint32_t bits;
+  std::memcpy(&bits, &f, sizeof(bits));
+  const auto sign = static_cast<std::uint16_t>((bits >> 16) & 0x8000u);
+  const std::uint32_t mant = bits & 0x7FFFFFu;
+  int exp = static_cast<int>((bits >> 23) & 0xFFu) - 112;  // rebias 127 -> 15
+  if (exp >= 31) return static_cast<std::uint16_t>(sign | 0x7C00u | (mant ? 0x0200u : 0u));
+  if (exp <= 0) {
+    if (exp < -10) return sign;  // below the smallest subnormal
+    const std::uint32_t full = mant | 0x800000u;
+    const unsigned shift = static_cast<unsigned>(14 - exp);
+    std::uint32_t m = full >> shift;
+    const std::uint32_t rem = full & ((1u << shift) - 1u);
+    const std::uint32_t halfway = 1u << (shift - 1u);
+    if (rem > halfway || (rem == halfway && (m & 1u))) ++m;
+    return static_cast<std::uint16_t>(sign | m);
+  }
+  std::uint32_t m = mant >> 13;
+  const std::uint32_t rem = mant & 0x1FFFu;
+  if (rem > 0x1000u || (rem == 0x1000u && (m & 1u))) {
+    if (++m == 0x400u) {
+      m = 0;
+      if (++exp >= 31) return static_cast<std::uint16_t>(sign | 0x7C00u);
+    }
+  }
+  return static_cast<std::uint16_t>(sign | (static_cast<std::uint16_t>(exp) << 10) | m);
+}
+
+bool same_bits(double a, double b) noexcept {
+  return std::memcmp(&a, &b, sizeof(double)) == 0;
+}
+
+Error encode_into(const Value& value, std::vector<std::uint8_t>& out, unsigned depth);
+
+Error encode_map(const Value& value, std::vector<std::uint8_t>& out, unsigned depth) {
+  struct Key {
+    std::vector<std::uint8_t> bytes;
+    const Value* value;
+  };
+  std::vector<Key> keys;
+  keys.reserve(value.entries.size());
+  for (const Member& entry : value.entries) {
+    Key key{{}, &entry.second};
+    const Error error = encode_into(entry.first, key.bytes, depth + 1);
+    if (error != Error::none) return error;
+    keys.push_back(std::move(key));
+  }
+  std::sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) {
+    if (a.bytes.size() != b.bytes.size()) return a.bytes.size() < b.bytes.size();
+    return std::lexicographical_compare(a.bytes.begin(), a.bytes.end(), b.bytes.begin(), b.bytes.end());
+  });
+  put_head(out, 5, keys.size());
+  for (const Key& key : keys) {
+    out.insert(out.end(), key.bytes.begin(), key.bytes.end());
+    const Error error = encode_into(*key.value, out, depth + 1);
+    if (error != Error::none) return error;
+  }
+  return Error::none;
+}
+
+Error encode_real(double value, std::vector<std::uint8_t>& out) {
+  if (std::isnan(value)) {  // one canonical NaN
+    out.push_back(0xF9);
+    out.push_back(0x7E);
+    out.push_back(0x00);
+    return Error::none;
+  }
+  const float narrow = static_cast<float>(value);
+  if (same_bits(static_cast<double>(narrow), value)) {
+    const std::uint16_t half = float_to_half_bits(narrow);
+    if (same_bits(half_to_double(half), value)) {
+      out.push_back(0xF9);
+      out.push_back(static_cast<std::uint8_t>(half >> 8));
+      out.push_back(static_cast<std::uint8_t>(half & 0xFF));
+      return Error::none;
+    }
+    std::uint32_t bits;
+    std::memcpy(&bits, &narrow, sizeof(bits));
+    out.push_back(0xFA);
+    for (unsigned i = 4; i > 0; --i) out.push_back(static_cast<std::uint8_t>(bits >> (8 * (i - 1))));
+    return Error::none;
+  }
+  std::uint64_t bits;
+  std::memcpy(&bits, &value, sizeof(bits));
+  out.push_back(0xFB);
+  for (unsigned i = 8; i > 0; --i) out.push_back(static_cast<std::uint8_t>(bits >> (8 * (i - 1))));
+  return Error::none;
+}
+
+Error encode_into(const Value& value, std::vector<std::uint8_t>& out, unsigned depth) {
+  if (depth > kMaxDepth) return Error::too_deep;
+  switch (value.type) {
+    case Type::uint:
+      put_head(out, 0, value.u);
+      return Error::none;
+    case Type::nint:
+      put_head(out, 1, value.u);
+      return Error::none;
+    case Type::bytes:
+    case Type::text:
+      if (!value.string) return Error::malformed;
+      if (value.type == Type::text && !valid_utf8(value.string->data(), value.string->size()))
+        return Error::invalid_utf8;
+      put_head(out, value.type == Type::bytes ? 2 : 3, value.string->size());
+      out.insert(out.end(), value.string->begin(), value.string->end());
+      return Error::none;
+    case Type::array:
+      put_head(out, 4, value.items.size());
+      for (const Value& item : value.items) {
+        const Error error = encode_into(item, out, depth + 1);
+        if (error != Error::none) return error;
+      }
+      return Error::none;
+    case Type::map:
+      return encode_map(value, out, depth);
+    case Type::boolean:
+      out.push_back(value.boolean ? 0xF5 : 0xF4);
+      return Error::none;
+    case Type::null:
+      out.push_back(0xF6);
+      return Error::none;
+    case Type::real:
+      return encode_real(value.real, out);
+  }
+  return Error::malformed;
+}
+}  // namespace
+
+Error encode(const Value& value, std::vector<std::uint8_t>& out) noexcept {
+  try {
+    std::vector<std::uint8_t> buffer;
+    const Error error = encode_into(value, buffer, 0);
+    if (error != Error::none) return error;
+    out.insert(out.end(), buffer.begin(), buffer.end());
+    return Error::none;
+  } catch (...) {
+    return Error::too_many_items;
+  }
+}
+
 }  // namespace poko::cbor

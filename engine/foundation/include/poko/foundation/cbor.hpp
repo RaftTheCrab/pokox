@@ -10,12 +10,14 @@
 
 namespace poko::cbor {
 
-// Decode-only CBOR data model for engine data files (spec 21: foundation owns
-// CBOR serialization). Canonical key ordering is a producer concern; this
-// decoder accepts entries in any order and rejects indefinite-length items and
-// tags, which canonical engine data never uses. Bounded: nesting is capped at
-// 32 levels and the total value count at 262144 so hostile inputs stay cheap.
-// The caller caps the input size (config files are limited to 1 MiB).
+// CBOR data model for engine data files (spec 21: foundation owns CBOR
+// serialization). decode() reads files written by any producer; encode() writes
+// the canonical form, so key order is the encoder's concern and producers hand
+// it a tree. The decoder accepts entries in any order and rejects
+// indefinite-length items and tags, which canonical engine data never uses.
+// Bounded: nesting is capped at 32 levels and the total value count at 262144
+// so hostile inputs stay cheap. The caller caps the input size (config files
+// are limited to 1 MiB, scenes to 16 MiB).
 enum class Type : std::uint8_t {
   uint,       // Type::u holds the value
   nint,       // Type::u holds the raw argument; i holds -(u+1) wrapped to int64
@@ -69,5 +71,15 @@ struct Result {
 
 // Never throws; allocates only for the decoded tree.
 [[nodiscard]] Result decode(std::string_view input) noexcept;
+
+// Append the canonical (RFC 8949 §4.2.1) encoding of `value` to `out`: shortest
+// form arguments, definite lengths, map entries ordered by encoded key length
+// then bytewise, and the shortest float that round-trips (NaN as f97e00). The
+// output is a pure function of the value, so equal trees give equal bytes.
+// `nint` values encode their stored argument `u`; text must be well-formed
+// UTF-8. On failure nothing is appended and the error is returned. Nesting
+// beyond the same 32-level cap as the decoder fails with too_deep; a failed
+// allocation is reported as too_many_items, matching the decoder's mapping.
+[[nodiscard]] Error encode(const Value& value, std::vector<std::uint8_t>& out) noexcept;
 
 }  // namespace poko::cbor
