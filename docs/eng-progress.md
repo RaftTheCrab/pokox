@@ -1852,3 +1852,90 @@ Verification (MSVC Debug, `.tmp-build/nmake`):
   `SNAP`, at tick 44 both print `1=41 2=0 3=0 4=0` (same world), both
   `OK LEAVE`. Logs in `artifacts/two-client-demo/final-*.log`.
 - Rate sweep 5/10/20/40 Hz, 2 s each: rc 0, 11/20/41/80 snapshots, LEAVE OK.
+
+---
+
+## POKO-CHR — PokoX character closed (2026-11-29)
+
+Poko, the original blocky R6 player character, is finished and the asset task is
+closed. `assets/characters/Poko.blend` (Blender 5.3, collection `Poko`, six parts
+plus the `Poko_Face` decal), `export/Poko.glb` (glTF 2.0 binary, embedded PNG,
+skinned, four clips), `export/Poko_Manifest.json`, both textures, the 14
+verification renders and the build/verify script chain are all in the tree, and
+`assets/characters/Poko.md` carries the specification.
+
+Verification run for this closure (Blender 5.3, headless):
+- `blender -b -P scripts/verify_poko.py` → `ALL CHECKS PASSED (2224 triangles)`:
+  part sizes, bounds, bevels, seven-bone rig and rigid weights, 20 attachments,
+  UV overlap, face patch.
+- `blender -b -P scripts/verify_glb.py` → `ROUND TRIP PASSED`: the GLB re-imports
+  with the manifest's bones, attachments, clips and UVs, and a re-render matches
+  the blend.
+- The renders were inspected by eye: front, left, three-quarter and head close-up
+  read as the intended blocky R6 avatar with the grin decal on the flat front
+  band; the re-import render is identical.
+
+Still open, and deliberately not part of this closure: the runtime half. The
+glTF → PokoMesh importer (AST-04) is unimplemented, so the GLB is an interchange
+format and the demo keeps its placeholder avatar; clothing, face packs and NPC
+rigs are not in the tree. `docs/plan/02-work-queue.md` is left untouched — per
+`AGENTS.md` that file does not carry status, so this entry is the record.
+
+*Correction, same day:* the importer did exist and now has a whole-scene entry
+point; `assets/characters/Poko.pmes` is its output. See AST-04 below.
+
+---
+
+## AST-04 — Poko GLB is a runtime mesh now (2026-11-29)
+
+Continuation of POKO-CHR's "runtime half". The glTF importer was not missing —
+`engine/resource/src/gltf_import.cpp` has parsed GLB/GLTF for a while — but it
+imported exactly one mesh, placed by the first node that named it, using that
+node's *local* transform. A two-mesh character (body + face) therefore arrived
+half-built and mis-placed, and nothing in the tree ever called it.
+
+What changed:
+- `import_glb_scene` / `load_glb_scene` (`engine/resource/include/poko/resource/gltf_import.hpp`):
+  walk `scenes[i].nodes` depth-first, compose each node's world transform
+  through its parents (root first), and merge every referenced mesh's triangle
+  primitives into one PokoMesh. A file with no `scenes` treats every unparented
+  node as a root; a node graph that is not a tree is rejected, not looped on.
+  `import_glb` keeps its single-mesh meaning but now also uses world transforms.
+- `tools/assetpack/glb_to_pmes.cpp` → target `poko_glb2pmes`: the conversion
+  step that was missing between the Blender export and the mesh a frame draws.
+- `assets/characters/Poko.pmes`: the converted runtime asset.
+- `engine/resource/tests/unit/pokomesh_test.cpp`: a real-asset block (no
+  synthetic fixture) behind `POKO_POKO_GLB_PATH` / `POKO_POKO_PMES_PATH`.
+
+Measured, this machine, `.tmp-build/nmake` (MSVC 14.44.35207, Debug):
+
+```
+Poko.glb: meshes=2 prims=2 skipped=0 tris=2224 verts=1543
+Poko.glb bbox x=[-2.000 2.000] y=[0.000 5.250] z=[-0.625 0.627]
+Poko.pmes: 22342 bytes, 14.48 B/vertex, 11.9% of the 187988-byte glb
+Poko.pmes round trip: max position error 0.00062
+```
+
+`poko_glb2pmes assets/characters/export/Poko.glb assets/characters/Poko.pmes`
+prints `1543 vertices, 2224 triangles, 22342 bytes (scene 0, 2 mesh(es))`, and
+the test asserts the file on disk is byte-identical to a fresh import, then
+loads it through the runtime `load_pokomesh` path.
+
+One earlier misreading corrected: the export is 5.25 studs tall and four wide,
+which is Blender's authored R6 size (`Poko.md`), not 2.5x too big. All seven
+`joint_world x inverseBindMatrix` products are identity, so the bind pose equals
+the stored POSITION data.
+
+`ctest -R "pokomesh|ktx2|asset_store|gltf|scene_startup|world_projection"`:
+`100% tests passed, 0 tests failed out of 5`.
+
+Still open, named so nobody mistakes this for a drawn avatar:
+- PMES vertices are position + normal. The face decal needs TEXCOORD in a
+  PMES v3 vertex (v2 has no UVs), so the grin does not exist in the runtime
+  mesh yet.
+- Skins are not applied; a primitive imports in its bind pose. Correct here
+  because the rig's bind matrices are identity, wrong for a re-rigged export.
+- The four clips (`Poko_Idle/Run/Walk/Wave`) and the 20 attachment nodes are not
+  imported — PokoMesh has no skeleton.
+- Nothing renders it yet: there is no windowed `pokox_client`, so the demo
+  keeps its placeholder avatar even though `Poko.pmes` now loads.

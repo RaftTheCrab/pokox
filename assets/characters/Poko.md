@@ -119,10 +119,20 @@ export.
 
 ## Status
 
-Poko is a prepared source asset. PokoX will load PokoMesh + KTX2 chunks from a signed
-`.pkx`; the glTF → PokoMesh importer (AST-04) is not implemented, so the GLB is an
-interchange and preview format, not a runtime asset. Clothing, face packs and NPC rigs
-are not in this tree yet.
+Finished, closed 2026-11-29. `scripts/verify_poko.py` prints `ALL CHECKS PASSED
+(2224 triangles)` and `scripts/verify_glb.py` prints `ROUND TRIP PASSED` against
+the checked-in `Poko.blend` and `export/Poko.glb`. Clothing, face packs and NPC
+rigs are not in this tree yet.
+
+The runtime half landed on 2026-11-29 (AST-04): `poko_glb2pmes
+export/Poko.glb Poko.pmes` converts the export into the engine's own PMES v2
+mesh, and `Poko.pmes` next to this file is that output — 1543 vertices, 2224
+triangles, 22342 bytes (11.9% of the 187988-byte GLB), max quantization error
+0.00062 studs. Nothing loads it yet: PokoX will read PokoMesh + KTX2 chunks from
+a signed `.pkx`, and there is no windowed client binary, so the demo still keeps
+its placeholder avatar. PMES vertices carry position and normal only, so the
+face decal has no UVs until a v3 vertex format exists, and the four animation
+clips are not imported.
 
 ## Rights
 

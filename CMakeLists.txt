@@ -260,6 +260,13 @@ target_include_directories(poko_resource PUBLIC engine/resource/include)
 target_compile_features(poko_resource PUBLIC cxx_std_20)
 set_target_properties(poko_resource PROPERTIES CXX_EXTENSIONS OFF)
 
+# AST-04: GLB -> runtime PMES v2, the conversion step between the Blender
+# character export and the mesh a frame draws.
+add_executable(poko_glb2pmes tools/assetpack/glb_to_pmes.cpp)
+target_link_libraries(poko_glb2pmes PRIVATE poko_resource)
+target_compile_features(poko_glb2pmes PRIVATE cxx_std_20)
+set_target_properties(poko_glb2pmes PROPERTIES CXX_EXTENSIONS OFF)
+
 # Dependency-free frame statistics (ENG-15): rolling CPU/GPU ms and FPS.
 add_library(poko_stats STATIC engine/foundation/src/frame_stats.cpp)
 target_include_directories(poko_stats PUBLIC engine/foundation/include)
@@ -579,6 +586,9 @@ if(BUILD_TESTING)
   set_tests_properties(pokox_ktx2_test PROPERTIES TIMEOUT 15)
   add_executable(pokox_pokomesh_test engine/resource/tests/unit/pokomesh_test.cpp)
   target_link_libraries(pokox_pokomesh_test PRIVATE poko_resource)
+  target_compile_definitions(pokox_pokomesh_test PRIVATE
+    "POKO_POKO_GLB_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/export/Poko.glb\""
+    "POKO_POKO_PMES_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/Poko.pmes\"")
   set_target_properties(pokox_pokomesh_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_pokomesh_test COMMAND pokox_pokomesh_test)
   set_tests_properties(pokox_pokomesh_test PROPERTIES TIMEOUT 15)

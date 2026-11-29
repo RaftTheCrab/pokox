@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <utility>
@@ -252,6 +253,110 @@ int main() {
       CHECK(!poko::resource::read_meta((dir / "stale.meta").string(), &stale, &error));
     }
   }
+
+  // AST-04 (asset slice): the real Poko character export, not a synthetic
+  // fixture. The whole scene is merged (body + face) so the counts match
+  // assets/characters/Poko.md: 2224 triangles on a 5.25-stud R6 rig.
+#if defined(POKO_POKO_GLB_PATH)
+  {
+    std::string error;
+    poko::resource::GltfImportStats stats;
+    auto pko = poko::resource::load_glb_scene(POKO_POKO_GLB_PATH, &error, &stats);
+    std::printf("Poko.glb: meshes=%u prims=%u skipped=%u tris=%u verts=%zu\n",
+                stats.mesh_count, stats.primitive_count, stats.skipped_primitives,
+                stats.triangle_count, pko ? pko->vertices.size() : std::size_t{0});
+    CHECK(pko && error.empty());
+    if (pko) {
+      CHECK(stats.skipped_primitives == 0u);
+      CHECK(stats.mesh_count == 2u);     // Poko_Body, Poko_Face
+      CHECK(stats.primitive_count == 2u);
+      CHECK(stats.triangle_count == 2224u);  // scripts/verify_poko.py
+      CHECK(pko->indices.size() == 3u * 2224u);
+      float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+      for (const auto& v : pko->vertices) {
+        for (int a = 0; a < 3; ++a) {
+          lo[a] = std::min(lo[a], v.position[a]);
+          hi[a] = std::max(hi[a], v.position[a]);
+        }
+      }
+      std::printf("Poko.glb bbox x=[%.3f %.3f] y=[%.3f %.3f] z=[%.3f %.3f]\n",
+                  lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
+      // R6 proportions as authored in Blender (Poko.md): feet on the ground,
+      // 5.25 studs tall, arms spanning four studs, 1.25 deep.
+      CHECK(std::fabs(lo[1]) < 1e-3f);
+      CHECK(std::fabs(hi[1] - 5.25f) < 1e-3f);
+      CHECK(std::fabs(lo[0] + 2.0f) < 1e-3f && std::fabs(hi[0] - 2.0f) < 1e-3f);
+      CHECK(std::fabs(lo[2] + 0.625f) < 1e-3f);
+      // The face decal sits a hair proud of the head's front plane (0.627).
+      CHECK(hi[2] > 0.625f && hi[2] < 0.64f);
+
+      // The single-mesh entry point still imports the body alone.
+      poko::resource::GltfImportStats body_stats;
+      auto body = poko::resource::load_glb(POKO_POKO_GLB_PATH, &error, &body_stats, 0);
+      CHECK(body && body_stats.triangle_count == 1832u);
+      CHECK(body && body->indices.size() + 3u * (2224u - 1832u) == pko->indices.size());
+
+      const auto pmx = poko::resource::serialize_pokomesh_v2(*pko);
+      CHECK(!pmx.empty());
+      // Same bytes in, same mesh out: the merge walk must not depend on
+      // iteration order that varies between runs.
+      auto again = poko::resource::load_glb_scene(POKO_POKO_GLB_PATH, &error, &stats);
+      CHECK(again && poko::resource::serialize_pokomesh_v2(*again) == pmx);
+      if (again) {
+        CHECK(again->vertices.size() == pko->vertices.size());
+        CHECK(again->indices == pko->indices);
+      }
+
+      const auto glb_bytes = std::filesystem::file_size(POKO_POKO_GLB_PATH);
+      const double per_vertex = static_cast<double>(pmx.size()) / static_cast<double>(pko->vertices.size());
+      std::printf("Poko.pmes: %zu bytes, %.2f B/vertex, %.1f%% of the %llu-byte glb\n",
+                  pmx.size(), per_vertex, 100.0 * static_cast<double>(pmx.size()) /
+                  static_cast<double>(std::max<std::uint64_t>(glb_bytes, 1)),
+                  static_cast<unsigned long long>(glb_bytes));
+      // Layout budget, not a guess: 12-bit positions (4.5 B) + 16-bit normals
+      // (4 B) per vertex, at most 2 B per index, plus the fixed header.
+      const std::uint64_t budget =
+          static_cast<std::uint64_t>(pko->vertices.size()) * 9u +
+          static_cast<std::uint64_t>(pko->indices.size()) * 2u + 64u;
+      CHECK(static_cast<std::uint64_t>(pmx.size()) <= budget);
+      CHECK(static_cast<std::uint64_t>(pmx.size()) < static_cast<std::uint64_t>(glb_bytes));
+
+      auto back = poko::resource::parse_pokomesh(pmx.data(), pmx.size(), &error);
+      CHECK(back && back->vertices.size() == pko->vertices.size());
+      CHECK(back && back->indices == pko->indices);
+      if (back) {
+        float worst = 0.f;
+        float extent = 0.f;
+        for (int a = 0; a < 3; ++a) extent = std::max(extent, hi[a] - lo[a]);
+        for (std::size_t i = 0; i < back->vertices.size(); ++i) {
+          for (int a = 0; a < 3; ++a) {
+            worst = std::max(worst, std::fabs(back->vertices[i].position[a] - pko->vertices[i].position[a]));
+          }
+        }
+        std::printf("Poko.pmes round trip: max position error %.5f\n", worst);
+        // Dequantization is bbox_min + q * extent / 4095, so one step is the
+        // most any stored coordinate can move.
+        CHECK(worst <= extent / 4095.f + 1e-6f);
+      }
+
+#if defined(POKO_POKO_PMES_PATH)
+      // The runtime asset the engine actually loads (pokox_cube --mesh, scene
+      // mesh assets) must be the bytes this importer produces — otherwise the
+      // shipped Poko.pmes is stale against the Blender export.
+      std::ifstream shipped(POKO_POKO_PMES_PATH, std::ios::binary);
+      CHECK(shipped.good());
+      if (shipped) {
+        std::vector<std::uint8_t> on_disk((std::istreambuf_iterator<char>(shipped)),
+                                          std::istreambuf_iterator<char>());
+        CHECK(on_disk == pmx);
+        auto runtime = poko::resource::load_pokomesh(POKO_POKO_PMES_PATH, &error);
+        CHECK(runtime && runtime->vertices.size() == pko->vertices.size());
+        CHECK(runtime && runtime->indices == pko->indices);
+      }
+#endif
+    }
+  }
+#endif
 
   // AST-04 (demo slice): quantized PMES v2.
   {

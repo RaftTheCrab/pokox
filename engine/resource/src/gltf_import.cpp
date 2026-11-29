@@ -553,51 +553,102 @@ bool read_vec(const Json* value, std::size_t count, float* out) {
   return true;
 }
 
-// Local transform of the first node that references `mesh_index`; identity
+// Local transform of one node: `matrix` (column-major) when present, else the
+// composed TRS.
+bool node_local(const Json& node, Mat4* out) {
+  if (node.get("matrix")) return read_mat4(node.get("matrix"), out);
+  Mat4 scale, rotate, translate;
+  float s[3] = {1.0f, 1.0f, 1.0f};
+  if (node.get("scale") && !read_vec(node.get("scale"), 3, s)) return false;
+  scale.m[0] = s[0];
+  scale.m[5] = s[1];
+  scale.m[10] = s[2];
+  if (node.get("rotation")) {
+    float q[4] = {0, 0, 0, 0};
+    if (!read_vec(node.get("rotation"), 4, q)) return false;
+    const float x = q[0], y = q[1], z = q[2], w = q[3];
+    const float xx = x * x, yy = y * y, zz = z * z;
+    const float xy = x * y, xz = x * z, yz = y * z, wx = w * x, wy = w * y, wz = w * z;
+    rotate.m[0] = 1 - 2 * (yy + zz);
+    rotate.m[1] = 2 * (xy + wz);
+    rotate.m[2] = 2 * (xz - wy);
+    rotate.m[3] = 0;
+    rotate.m[4] = 2 * (xy - wz);
+    rotate.m[5] = 1 - 2 * (xx + zz);
+    rotate.m[6] = 2 * (yz + wx);
+    rotate.m[7] = 0;
+    rotate.m[8] = 2 * (xz + wy);
+    rotate.m[9] = 2 * (yz - wx);
+    rotate.m[10] = 1 - 2 * (xx + yy);
+    rotate.m[11] = 0;
+  }
+  float t[3] = {0, 0, 0};
+  if (node.get("translation") && !read_vec(node.get("translation"), 3, t)) return false;
+  translate.m[12] = t[0];
+  translate.m[13] = t[1];
+  translate.m[14] = t[2];
+  // T * R * S
+  Mat4 composed = translate;
+  composed.multiply(rotate);
+  composed.multiply(scale);
+  *out = composed;
+  return true;
+}
+
+// Index of the node whose `children` lists `child`, or -1 for a root node.
+int parent_of(const Json& root, std::uint32_t child) {
+  const Json* nodes = root.get("nodes");
+  if (!nodes || nodes->type != Json::Type::Array) return -1;
+  for (std::size_t i = 0; i < nodes->items.size(); ++i) {
+    const Json& node = nodes->items[i];
+    if (node.type != Json::Type::Object) continue;
+    const Json* children = node.get("children");
+    if (!children || children->type != Json::Type::Array) continue;
+    for (const Json& entry : children->items) {
+      std::uint32_t index = 0;
+      if (as_index(&entry, &index) && index == child) return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
+// World transform of one node: its local transform composed under every
+// ancestor's, root first. A cycle (malformed file) is rejected by depth.
+constexpr int kMaxNodeDepth = 64;
+
+bool node_world(const Json& root, std::uint32_t index, Mat4* out) {
+  const Json* nodes = root.get("nodes");
+  Mat4 acc;  // identity
+  std::uint32_t current = index;
+  for (int depth = 0; depth <= kMaxNodeDepth; ++depth) {
+    const Json* node = array_at(nodes, current);
+    if (!node || node->type != Json::Type::Object) return false;
+    Mat4 local;
+    if (!node_local(*node, &local)) return false;
+    Mat4 composed = acc;  // parent * local, accumulated root-first
+    composed.multiply(local);
+    acc = composed;
+    const int parent = parent_of(root, current);
+    if (parent < 0) {
+      *out = acc;
+      return true;
+    }
+    current = static_cast<std::uint32_t>(parent);
+  }
+  return false;
+}
+
+// World transform of the first node that references `mesh_index`; identity
 // when no node does (a bare mesh import).
 bool node_transform(const Json& root, std::uint32_t mesh_index, Mat4* out) {
   const Json* nodes = root.get("nodes");
   if (!nodes || nodes->type != Json::Type::Array) return true;
-  for (const Json& node : nodes->items) {
+  for (std::size_t i = 0; i < nodes->items.size(); ++i) {
+    const Json& node = nodes->items[i];
+    if (node.type != Json::Type::Object) continue;
     std::uint32_t node_mesh = 0;
     if (!as_index(node.get("mesh"), &node_mesh) || node_mesh != mesh_index) continue;
-    if (node.get("matrix")) return read_mat4(node.get("matrix"), out);
-    Mat4 scale, rotate, translate;
-    float s[3] = {1.0f, 1.0f, 1.0f};
-    if (node.get("scale") && !read_vec(node.get("scale"), 3, s)) return false;
-    scale.m[0] = s[0];
-    scale.m[5] = s[1];
-    scale.m[10] = s[2];
-    if (node.get("rotation")) {
-      float q[4] = {0, 0, 0, 0};
-      if (!read_vec(node.get("rotation"), 4, q)) return false;
-      const float x = q[0], y = q[1], z = q[2], w = q[3];
-      const float xx = x * x, yy = y * y, zz = z * z;
-      const float xy = x * y, xz = x * z, yz = y * z, wx = w * x, wy = w * y, wz = w * z;
-      rotate.m[0] = 1 - 2 * (yy + zz);
-      rotate.m[1] = 2 * (xy + wz);
-      rotate.m[2] = 2 * (xz - wy);
-      rotate.m[3] = 0;
-      rotate.m[4] = 2 * (xy - wz);
-      rotate.m[5] = 1 - 2 * (xx + zz);
-      rotate.m[6] = 2 * (yz + wx);
-      rotate.m[7] = 0;
-      rotate.m[8] = 2 * (xz + wy);
-      rotate.m[9] = 2 * (yz - wx);
-      rotate.m[10] = 1 - 2 * (xx + yy);
-      rotate.m[11] = 0;
-    }
-    float t[3] = {0, 0, 0};
-    if (node.get("translation") && !read_vec(node.get("translation"), 3, t)) return false;
-    translate.m[12] = t[0];
-    translate.m[13] = t[1];
-    translate.m[14] = t[2];
-    // T * R * S
-    Mat4 composed = translate;
-    composed.multiply(rotate);
-    composed.multiply(scale);
-    *out = composed;
-    return true;
+    return node_world(root, static_cast<std::uint32_t>(i), out);
   }
   return true;
 }
@@ -620,14 +671,120 @@ bool read_u32_field(const Json* object, const char* key, std::uint32_t* out) {
   return as_index(object->get(key), out);
 }
 
+// One mesh placed by one node: what a whole-scene import appends per reference.
+struct MeshInstance {
+  std::uint32_t mesh_index = 0;
+  Mat4 transform;
+};
+
+// Collects one entry per node that references a mesh, reachable from the given
+// scene's roots, each carrying that node's world transform. Node order decides
+// the output order, so equal input gives identical meshes.
+bool collect_scene(const Json& root, const Json& meshes, std::vector<MeshInstance>* out,
+                   std::string* error, std::uint32_t scene_index) {
+  const Json* nodes = root.get("nodes");
+  std::vector<std::uint32_t> roots;
+  const Json* scenes = root.get("scenes");
+  if (scenes && scenes->type == Json::Type::Array && !scenes->items.empty()) {
+    const Json* scene = array_at(scenes, scene_index);
+    if (!scene || scene->type != Json::Type::Object) {
+      if (error) *error = "scene index out of range";
+      return false;
+    }
+    const Json* list = scene->get("nodes");
+    if (list) {
+      if (list->type != Json::Type::Array) {
+        if (error) *error = "scene.nodes is not an array";
+        return false;
+      }
+      for (const Json& entry : list->items) {
+        std::uint32_t index = 0;
+        if (!as_index(&entry, &index)) {
+          if (error) *error = "scene.nodes entry is not a node index";
+          return false;
+        }
+        roots.push_back(index);
+      }
+    }
+  } else if (nodes && nodes->type == Json::Type::Array) {
+    // No `scenes`: every node nobody parents is a root.
+    for (std::size_t i = 0; i < nodes->items.size(); ++i)
+      if (parent_of(root, static_cast<std::uint32_t>(i)) < 0) roots.push_back(static_cast<std::uint32_t>(i));
+  }
+
+  const std::size_t node_count = nodes && nodes->type == Json::Type::Array ? nodes->items.size() : 0;
+  // A well-formed tree visits each node once; a cycle would visit forever.
+  std::size_t budget = node_count * 4 + 16;
+  struct Frame {
+    std::uint32_t index;
+    Mat4 world;
+  };
+  std::vector<Frame> frames;
+  for (auto it = roots.rbegin(); it != roots.rend(); ++it) frames.push_back(Frame{*it, Mat4{}});
+  while (!frames.empty()) {
+    if (budget-- == 0) {
+      if (error) *error = "node graph is not a tree";
+      return false;
+    }
+    const Frame frame = frames.back();
+    frames.pop_back();
+    const Json* node = array_at(nodes, frame.index);
+    if (!node || node->type != Json::Type::Object) {
+      if (error) *error = "node index out of range";
+      return false;
+    }
+    Mat4 local;
+    if (!node_local(*node, &local)) {
+      if (error) *error = "bad node transform";
+      return false;
+    }
+    Mat4 world = frame.world;
+    world.multiply(local);
+    if (node->get("mesh")) {
+      std::uint32_t mesh_index = 0;
+      if (!as_index(node->get("mesh"), &mesh_index)) {
+        if (error) *error = "node mesh is not an index";
+        return false;
+      }
+      const Json* mesh = array_at(&meshes, mesh_index);
+      if (!mesh || mesh->type != Json::Type::Object) {
+        if (error) *error = "node references a mesh out of range";
+        return false;
+      }
+      out->push_back(MeshInstance{mesh_index, world});
+    }
+    const Json* children = node->get("children");
+    if (children) {
+      if (children->type != Json::Type::Array) {
+        if (error) *error = "node children is not an array";
+        return false;
+      }
+      for (auto it = children->items.rbegin(); it != children->items.rend(); ++it) {
+        std::uint32_t child = 0;
+        if (!as_index(&*it, &child)) {
+          if (error) *error = "node children entry is not a node index";
+          return false;
+        }
+        frames.push_back(Frame{child, world});
+      }
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
 // Import
 // ---------------------------------------------------------------------------
-std::unique_ptr<PokoMesh> import_glb(const std::uint8_t* data, std::size_t size,
-                                     std::string* error, GltfImportStats* stats,
-                                     std::uint32_t mesh_index) {
+namespace {
+
+// Shared body of import_glb and import_glb_scene: parses the container, then
+// appends either the single requested mesh or every mesh the scene reaches.
+std::unique_ptr<PokoMesh> import_glb_impl(const std::uint8_t* data, std::size_t size,
+                                          std::string* error, GltfImportStats* stats,
+                                          std::uint32_t mesh_index, std::uint32_t scene_index,
+                                          bool whole_scene) {
   if (error) error->clear();
   if (stats) *stats = GltfImportStats{};
   if (!data || size < 20) return fail(error, "file too small for a GLB header");
@@ -675,18 +832,42 @@ std::unique_ptr<PokoMesh> import_glb(const std::uint8_t* data, std::size_t size,
   if (!meshes || meshes->type != Json::Type::Array || meshes->items.empty())
     return fail(error, "glTF has no meshes");
   if (stats) stats->mesh_count = static_cast<std::uint32_t>(meshes->items.size());
-  const Json* mesh = array_at(meshes, mesh_index);
-  if (!mesh || mesh->type != Json::Type::Object) return fail(error, "mesh index out of range");
 
-  Mat4 transform;
-  if (!node_transform(*json_root, mesh_index, &transform)) return fail(error, "bad node transform");
+  std::vector<MeshInstance> instances;
+  if (whole_scene) {
+    if (!collect_scene(*json_root, *meshes, &instances, error, scene_index)) return nullptr;
+  } else {
+    const Json* mesh = array_at(meshes, mesh_index);
+    if (!mesh || mesh->type != Json::Type::Object) return fail(error, "mesh index out of range");
+    MeshInstance instance;
+    instance.mesh_index = mesh_index;
+    if (!node_transform(*json_root, mesh_index, &instance.transform))
+      return fail(error, "bad node transform");
+    instances.push_back(instance);
+  }
+
+  // Flatten to one entry per primitive, each with the transform of the node
+  // that placed its mesh, so the per-primitive work below stays the same
+  // whatever the scene structure above it.
+  struct PrimitiveRef {
+    const Json* primitive = nullptr;
+    Mat4 transform;
+  };
+  std::vector<PrimitiveRef> todo;
+  for (const MeshInstance& instance : instances) {
+    const Json* mesh = array_at(meshes, instance.mesh_index);
+    if (!mesh || mesh->type != Json::Type::Object) return fail(error, "mesh index out of range");
+    const Json* primitives = mesh->get("primitives");
+    if (!primitives || primitives->type != Json::Type::Array || primitives->items.empty())
+      return fail(error, "mesh has no primitives");
+    for (const Json& primitive : primitives->items)
+      todo.push_back(PrimitiveRef{&primitive, instance.transform});
+  }
 
   auto out = std::make_unique<PokoMesh>();
-  const Json* primitives = mesh->get("primitives");
-  if (!primitives || primitives->type != Json::Type::Array || primitives->items.empty())
-    return fail(error, "mesh has no primitives");
-
-  for (const Json& primitive : primitives->items) {
+  for (const PrimitiveRef& ref : todo) {
+    const Json& primitive = *ref.primitive;
+    const Mat4& transform = ref.transform;
     if (primitive.type != Json::Type::Object) return fail(error, "primitive is not an object");
     std::uint32_t mode = 4;
     if (primitive.get("mode") && !read_u32_field(&primitive, "mode", &mode))
@@ -833,6 +1014,20 @@ std::unique_ptr<PokoMesh> import_glb(const std::uint8_t* data, std::size_t size,
   return out;
 }
 
+}  // namespace
+
+std::unique_ptr<PokoMesh> import_glb(const std::uint8_t* data, std::size_t size,
+                                     std::string* error, GltfImportStats* stats,
+                                     std::uint32_t mesh_index) {
+  return import_glb_impl(data, size, error, stats, mesh_index, 0, false);
+}
+
+std::unique_ptr<PokoMesh> import_glb_scene(const std::uint8_t* data, std::size_t size,
+                                           std::string* error, GltfImportStats* stats,
+                                           std::uint32_t scene_index) {
+  return import_glb_impl(data, size, error, stats, 0, scene_index, true);
+}
+
 std::unique_ptr<PokoMesh> load_glb(const std::string& path, std::string* error,
                                    GltfImportStats* stats, std::uint32_t mesh_index) {
   if (error) error->clear();
@@ -854,6 +1049,29 @@ std::unique_ptr<PokoMesh> load_glb(const std::string& path, std::string* error,
     return nullptr;
   }
   return import_glb(bytes.data(), bytes.size(), error, stats, mesh_index);
+}
+
+std::unique_ptr<PokoMesh> load_glb_scene(const std::string& path, std::string* error,
+                                         GltfImportStats* stats, std::uint32_t scene_index) {
+  if (error) error->clear();
+  std::error_code ec;
+  const auto size = std::filesystem::file_size(path, ec);
+  if (ec || size > kMaxFileBytes) {
+    if (error) *error = "cannot size the GLB file";
+    return nullptr;
+  }
+  std::ifstream in(path, std::ios::binary);
+  if (!in) {
+    if (error) *error = "cannot open the GLB file";
+    return nullptr;
+  }
+  std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+  if (size > 0) in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
+  if (!in && size > 0) {
+    if (error) *error = "short read on the GLB file";
+    return nullptr;
+  }
+  return import_glb_scene(bytes.data(), bytes.size(), error, stats, scene_index);
 }
 
 // ---------------------------------------------------------------------------
