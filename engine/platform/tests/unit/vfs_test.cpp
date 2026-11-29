@@ -120,6 +120,8 @@ void test_no_path_escapes_root(const TempSandbox& sb) {
   assert(vfs.resolve(std::string_view("user://a\0b", 10)).error.code ==
          VfsErrc::invalid_path);
   assert(vfs.resolve("user://CON").error.code == VfsErrc::invalid_path);
+  assert(vfs.resolve("user://CON.").error.code == VfsErrc::invalid_path);
+  assert(vfs.resolve("user://CON ").error.code == VfsErrc::invalid_path);
   assert(vfs.resolve("user://nul.txt").error.code == VfsErrc::invalid_path);
   assert(vfs.resolve("cache://sub/COM1").error.code == VfsErrc::invalid_path);
   assert(vfs.resolve("user://lpt9.bin").error.code == VfsErrc::invalid_path);

@@ -44,6 +44,10 @@ bool has_path_prefix(const std::filesystem::path& candidate,
 }
 
 bool is_windows_reserved_device(std::string_view seg) noexcept {
+  // Windows strips trailing dots and spaces before resolving a filename.
+  while (!seg.empty() && (seg.back() == '.' || seg.back() == ' ')) {
+    seg.remove_suffix(1);
+  }
   // Strip any trailing extension (Windows treats CON.txt as CON).
   const std::size_t dot = seg.find('.');
   const std::string_view stem = (dot == std::string_view::npos) ? seg : seg.substr(0, dot);
