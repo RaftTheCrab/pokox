@@ -120,6 +120,9 @@ int poko_scene_commands_despawn(PokoSceneCommands* commands, uint32_t id);
 // clears the queue. The previous world (if any) belongs to the caller and is not
 // freed here: free it before overwriting the handle. Returns NULL and fills
 // `status` when the rebuild fails; `applied` and `rejected` are always written.
+// applies, `doc` keeps those edits and the caller still holds its previous
+// world; nothing is rolled back. A host that cannot tolerate a half-applied tick
+// keeps its own copy of the document bytes and reloads them.
 PokoSceneWorld* poko_scene_commands_flush(PokoSceneCommands* commands,
                                           PokoSceneDoc* doc,
                                           PokoSceneAssets* assets,
