@@ -317,6 +317,10 @@ def cmd_next(args: argparse.Namespace, root: Path) -> int:
         if not task_id or is_done(root, task_id):
             continue
         owner = claim_owner(root, task_id)
+        if owner == args.me and args.claim:
+            # Already mine: claiming is only for going from unclaimed to mine,
+            # otherwise a held task would block the queue forever.
+            continue
         if owner and owner != args.me:
             continue
         waiting = blockers(root, task)

@@ -1,0 +1,8 @@
+agent: poko-agent
+task: INT-01
+state: active
+started: 2026-11-29T00:36:08Z
+files:
+  client/windows/
+notes: |
+  Client startup loads the exported .pkx, builds a World and defers structural changes each tick
