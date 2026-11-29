@@ -280,6 +280,13 @@ target_include_directories(poko_cbor PUBLIC engine/foundation/include)
 target_compile_features(poko_cbor PUBLIC cxx_std_20)
 set_target_properties(poko_cbor PROPERTIES CXX_EXTENSIONS OFF)
 
+# ENG-36: CBOR schema versioning (schemaWord, migrations, required/unknown keys).
+add_library(poko_cbor_schema STATIC engine/foundation/src/cbor_schema.cpp)
+target_include_directories(poko_cbor_schema PUBLIC engine/foundation/include)
+target_compile_features(poko_cbor_schema PUBLIC cxx_std_20)
+set_target_properties(poko_cbor_schema PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_cbor_schema PUBLIC poko_cbor)
+
 # Dependency-free CBOR decoder and typed engine config loader (ENG-14).
 add_library(poko_config STATIC engine/foundation/src/config.cpp)
 target_include_directories(poko_config PUBLIC engine/foundation/include)
@@ -464,6 +471,12 @@ if(BUILD_TESTING)
   set_target_properties(pokox_cvar_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_cvar_test COMMAND pokox_cvar_test)
   set_tests_properties(pokox_cvar_test PROPERTIES TIMEOUT 30)
+
+  add_executable(pokox_cbor_schema_test engine/foundation/tests/unit/cbor_schema_test.cpp)
+  target_link_libraries(pokox_cbor_schema_test PRIVATE poko_cbor_schema)
+  set_target_properties(pokox_cbor_schema_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_cbor_schema_test COMMAND pokox_cbor_schema_test)
+  set_tests_properties(pokox_cbor_schema_test PROPERTIES TIMEOUT 30)
   # Test the logging bridge without the optional spdlog dependency.
   add_executable(pokox_config_logging_guard_test engine/foundation/tests/unit/config_logging_guard_test.cpp)
   target_include_directories(pokox_config_logging_guard_test PRIVATE engine/foundation/include)
