@@ -1871,3 +1871,30 @@ if(BUILD_TESTING)
   set_target_properties(pokox_android_lifecycle_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_android_lifecycle_test COMMAND pokox_android_lifecycle_test)
 endif()
+
+# STU-min — minimal scene editor (Dec 22 demo #7): place objects, set rule,
+# export `.pkx` + `.pkb`.
+add_library(poko_studio_min STATIC
+  studio/windows/scene_editor/src/scene_editor.cpp)
+target_include_directories(poko_studio_min
+  PUBLIC studio/windows/scene_editor/include)
+target_compile_features(poko_studio_min PUBLIC cxx_std_20)
+set_target_properties(poko_studio_min PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_studio_min PUBLIC poko_scene)
+
+add_executable(pokox_studio_min
+  studio/windows/scene_editor/main.cpp)
+target_link_libraries(pokox_studio_min PRIVATE poko_studio_min)
+set_target_properties(pokox_studio_min PROPERTIES CXX_EXTENSIONS OFF)
+
+if(BUILD_TESTING)
+  add_executable(pokox_studio_min_test
+    studio/windows/tests/unit/scene_editor_test.cpp)
+  target_include_directories(pokox_studio_min_test
+    PRIVATE server/authority/include server/net/include mute/include)
+  target_link_libraries(pokox_studio_min_test
+    PRIVATE poko_studio_min poko_mute_program)
+  set_target_properties(pokox_studio_min_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_studio_min_test COMMAND pokox_studio_min_test)
+  set_tests_properties(pokox_studio_min_test PROPERTIES TIMEOUT 30)
+endif()
