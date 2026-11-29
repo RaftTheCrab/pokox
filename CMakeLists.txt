@@ -310,6 +310,13 @@ add_library(poko_platform INTERFACE)
 target_include_directories(poko_platform INTERFACE engine/platform/include)
 target_compile_features(poko_platform INTERFACE cxx_std_20)
 
+# ENG-34: virtual filesystem with four roots (app://, user://, cache://, pkx://).
+add_library(poko_vfs STATIC engine/platform/src/vfs.cpp)
+target_include_directories(poko_vfs PUBLIC engine/platform/include)
+target_compile_features(poko_vfs PUBLIC cxx_std_20)
+set_target_properties(poko_vfs PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_vfs PUBLIC poko_platform)
+
 if(POKO_WITH_DEPENDENCIES AND NOT CMAKE_TOOLCHAIN_FILE)
   message(FATAL_ERROR "POKO_WITH_DEPENDENCIES requires the vcpkg toolchain; see docs/build.md")
 endif()
@@ -436,6 +443,12 @@ if(BUILD_TESTING)
   target_link_libraries(pokox_platform_contract PRIVATE poko_platform)
   set_target_properties(pokox_platform_contract PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_platform_contract COMMAND pokox_platform_contract)
+
+  add_executable(pokox_vfs_test engine/platform/tests/unit/vfs_test.cpp)
+  target_link_libraries(pokox_vfs_test PRIVATE poko_vfs)
+  set_target_properties(pokox_vfs_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_vfs_test COMMAND pokox_vfs_test)
+  set_tests_properties(pokox_vfs_test PROPERTIES TIMEOUT 30)
   # Test the logging bridge without the optional spdlog dependency.
   add_executable(pokox_config_logging_guard_test engine/foundation/tests/unit/config_logging_guard_test.cpp)
   target_include_directories(pokox_config_logging_guard_test PRIVATE engine/foundation/include)
