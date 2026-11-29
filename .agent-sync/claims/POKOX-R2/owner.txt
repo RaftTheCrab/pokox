@@ -1,9 +1,0 @@
-agent: poko-agent
-task: POKOX-R2
-state: active
-started: 2026-11-29T02:20:39Z
-files:
-  assets/characters/PokoXCharacter.blend
-  assets/characters/textures/
-  assets/characters/renders/
-  assets/characters/qa_pokox/

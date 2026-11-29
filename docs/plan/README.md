@@ -46,8 +46,7 @@ and clear-color acceptance remain open. See `../eng-progress.md`. No phase gate 
 | 27 | `26-engine-animation.md` | Skeletons, clips, state machines, blend trees, IK |
 | 28 | `27-engine-scene.md` | Scene graph, prefabs, serialization, streaming, editor integration |
 | 29 | `28-engine-diagnostics.md` | Profiler, debug draw, replay, console, crash handler |
-| 30 | `29-boyr6-character-adaptation.md` | Head UV normalisation, 15 pin attachments, verification, MCP limits |
-| 31 | `30-mute-v1-completion.md` | Proposed language, optimizer, game APIs and v1 completion gate |
+| 30 | `30-mute-v1-completion.md` | Proposed language, optimizer, game APIs and v1 completion gate |
 
 `11-engine.md` remains the capability contract (tiers and decisions). Documents 21–28 are the implementation-level engine specs that expand it.
 

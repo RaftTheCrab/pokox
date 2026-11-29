@@ -20,12 +20,11 @@ This is the PokoX working copy. Everything needed to plan and to prepare charact
 
 | Path | Contents |
 |---|---|
-| `docs/plan/README.md` | **Start here** — index of all 31 planning specs |
+| `docs/plan/README.md` | **Start here** — index of all 30 planning specs |
 | `docs/plan/00-decision-log.md` | Every locked decision, including rejected options |
 | `docs/plan/01-roadmap-and-gates.md` | Phases, hard gates G1–G17, pre-mortem |
 | `docs/plan/02-work-queue.md` | The ordered, dependency-resolved task queue (first commit: INF-01) |
 | `docs/plan/03`–`28` | Full system specs: architecture, Mute, `.pkB`, network, economy, moderation, engine, shells, UI, assets, identity, legal, simulator |
-| `docs/plan/29-boyr6-character-adaptation.md` | Historical record of the removed BoyR6/BlockyR6 study rigs |
 | `docs/legal/` | Legal document drafts (counsel review required before ship) |
 | `docs/build.md`, `docs/structure.md`, `docs/repos.md` | Current build status, actual folder inventory, and repository proposal |
 | `assets/characters/` | **Poko**, the PokoX player character: source, scripts, textures, GLB export and renders |
@@ -47,8 +46,6 @@ Rebuild from `assets/characters/` with `scripts/build_textures.py`, `build_poko.
 `animate_poko.py`, `render_views.py` and `export_poko.py`, then check the result with
 `verify_poko.py` and `verify_glb.py`; the exact commands are in the guide. Regeneration
 overwrites the blend, both textures, every render and the export.
-`docs/plan/29-boyr6-character-adaptation.md` is kept only as the history of the removed
-study rigs.
 
 ## Important caveat
 

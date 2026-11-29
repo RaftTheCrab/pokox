@@ -1,6 +1,6 @@
 # 29 — R6 character asset adaptation (BoyR6 and BlockyR6)
 
-**Superseded:** this document is history. The player character is now **Poko**, modelled from scratch for PokoX and owned by the project — see `assets/characters/Poko.md`. The BoyR6/BlockyR6 study rigs, their adapted `_poko` copies and the preservation-first prototypes described below have been removed from `assets/characters/`; nothing here is a current pipeline step.
+**Superseded:** this document is history. The player character is now **Poko**, modelled from scratch for PokoX and owned by the project — see `assets/characters/Poko.md`. The BoyR6/BlockyR6 study rigs, their adapted `_poko` copies, the `assets/characters/work/` directory that held their scripts and reports, and the preservation-first prototypes described below have all been removed from `assets/characters/`; every path below is historical and nothing here is a current pipeline step.
 
 **Preservation update (historical):** The `_poko` work described below is a historical simplified adaptation, not the recommended model. Separate preservation-first prototypes and their test reports were in `assets/characters/preserved/README.md` (now removed). They retained the original face graph and head UVs in `.blend`; the GLB and material reconstruction remained experimental.
 
@@ -119,10 +119,13 @@ The validators write separate `<file-stem>_production_validation.json` and `<fil
 
 Both adaptation scripts now resolve output relative to their own location. Regeneration was tested in a separate folder for both source rigs using Blender 5.2.1; both produced `.blend` and `.glb` files. The original six asset files were verified unchanged against the incoming archive. Regeneration overwrites outputs beside the script: copy the script and source to a separate folder to preserve existing outputs. The Blender Python package reported unavailable optional Draco/MeshOptimizer bridges, but uncompressed GLB exports completed. BoyR6 also emitted its two known finger-driver warnings.
 
-## Pipeline integration
+## Pipeline integration (historical)
 
-Use the preservation-first prototype documented in `assets/characters/preserved/README.md`. The source `.blend` retains the original face graph; the GLB has three head UV channels and a base-only preview material. A Blender mock shader demonstrated how a temporary face texture can be composited using the separate face UV. This is not an engine implementation. The planned importer, multi-UV material representation, animation handling, morph support, reliable visual export, attachment and accessory validation, and packaging remain future work.
-## Known remaining issues
+The preservation-first prototype lived in `assets/characters/preserved/` (removed from the tree). Its source `.blend` retained the original face graph; the GLB had three head UV channels and a base-only preview material. A Blender mock shader demonstrated how a temporary face texture can be composited using the separate face UV. None of it was an engine implementation. The importer, multi-UV material representation, animation handling, morph support, reliable visual export, attachment and accessory validation, and packaging that it deferred are not open Poko tasks: Poko ships a real two-mesh GLB (`export/Poko.glb`, body plus face decal) through `poko_glb2pmes`, documented in `assets/characters/Poko.md`.
+
+## Known remaining issues (historical — BoyR6/BlockyR6 only)
+
+None of these apply to Poko; they are kept as the record of the study rigs.
 
 - Two invalid drivers exist on the source rig: `pose.bones["Fingers.L"].hide[0]` and `Fingers.R`. They produce warnings on load; their full effect on rig behavior has not been established. Not fixed.
 - The face-decal image slot in the source is empty by default. A temporary image demonstrated that the original `customFaces` overlay works. The engine still needs a multi-UV/layered material solution; do not remove the source face system.
@@ -151,6 +154,6 @@ Use the preservation-first prototype documented in `assets/characters/preserved/
 - The BlenderMCP addon is installed **inside Blender**, not in WorkBuddy. It can only be reached while Blender is running and the addon's server is on.
 - "All MCP tools and skills working across the entire WorkBuddy app regardless of account switching" is not achievable from this environment. MCP servers are configured per workspace/user in `mcp.json` and require a trust step in the WorkBuddy UI; skills install into the current user profile. There is no account-independent global install path, and most of the referenced GitHub repositories are reference/material repos rather than installable WorkBuddy skills. No such configuration was changed.
 
-## Next
+## Next (historical)
 
-Develop and test a faithful glTF-to-engine import and layered-face material supporting the separate face UV; validate visual detail, skinning, morphs, animations, attachment placement and real accessories. The preserved prototypes are not production-ready. BoyR6 UV overlap was present in the source and is retained; do not change it without evidence of a defect. Infrastructure gates in the work queue remain in force.
+No further work on these rigs. The successor is Poko: build it with `assets/characters/scripts/build_poko.py`, check it with `verify_poko.py` and `verify_glb.py`, and read `assets/characters/Poko.md` for the pipeline, rig, face decal and status. Infrastructure gates in the work queue remain in force.

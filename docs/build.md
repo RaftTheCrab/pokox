@@ -116,7 +116,9 @@ On 2026-11-20, Linux GCC 11.5.0/CMake 4.4.5 tests built and ran a real temporary
 
 ## Character-validation regression check
 
-On 2026-11-20, a dependency-free Linux GCC 11.5.0 / CMake 4.4.5 build passed all 12 CTest entries, including `character_uv_overlap` (seven pure-Python cases). This is not a Windows, dependency-enabled, or GPU build. See `plan/29-boyr6-character-adaptation.md` for Blender checks and outstanding asset issues.
+The character is Poko, modelled from scratch for PokoX; [the character guide](../assets/characters/Poko.md) carries its specification. Its checks are two Blender scripts run headless, `assets/characters/scripts/verify_poko.py` (`ALL CHECKS PASSED (2224 triangles)`) and `assets/characters/scripts/verify_glb.py` (`ROUND TRIP PASSED`); `eng-progress.md` (POKO-CHR, AST-04) records those results.
+
+On 2026-11-20, a dependency-free Linux GCC 11.5.0 / CMake 4.4.5 build passed all 12 CTest entries, including `character_uv_overlap` (seven pure-Python cases) — not a Windows, dependency-enabled or GPU build. That entry runs `assets/characters/work/test_uv_overlap.py`, which was removed with the BoyR6/BlockyR6 study rigs, so `CMakeLists.txt` now registers a test whose script is missing.
 
 ## ENG-01 platform interface
 

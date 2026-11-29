@@ -293,31 +293,11 @@ Total directories: **1791**
 | `assets/audio/voice/export` | live voice has no stored assets: export |
 | `assets/audio/voice/source` | live voice has no stored assets: source |
 | `assets/audio/voice/tests` | live voice has no stored assets: tests |
-| `assets/characters` | container for characters |
-| `assets/characters/blocky` | container for blocky |
-| `assets/characters/blocky/docs` | BlockyR6, the correct R6 rig for PokoX: rights and adaptation notes |
-| `assets/characters/blocky/export` | BlockyR6, the correct R6 rig for PokoX: glTF interchange exports |
-| `assets/characters/blocky/source` | BlockyR6, the correct R6 rig for PokoX: untouched source .blend files |
-| `assets/characters/blocky/tests` | BlockyR6, the correct R6 rig for PokoX: attachment and UV validation |
-| `assets/characters/blocky/textures` | BlockyR6, the correct R6 rig for PokoX: packed source textures |
-| `assets/characters/boy` | container for boy |
-| `assets/characters/boy/docs` | BoyR6 reference rig: rights and adaptation notes |
-| `assets/characters/boy/export` | BoyR6 reference rig: glTF interchange exports |
-| `assets/characters/boy/source` | BoyR6 reference rig: untouched source .blend files |
-| `assets/characters/boy/tests` | BoyR6 reference rig: attachment and UV validation |
-| `assets/characters/boy/textures` | BoyR6 reference rig: packed source textures |
-| `assets/characters/npc` | container for npc |
-| `assets/characters/npc/docs` | non-player character rigs: rights and adaptation notes |
-| `assets/characters/npc/export` | non-player character rigs: glTF interchange exports |
-| `assets/characters/npc/source` | non-player character rigs: untouched source .blend files |
-| `assets/characters/npc/tests` | non-player character rigs: attachment and UV validation |
-| `assets/characters/npc/textures` | non-player character rigs: packed source textures |
-| `assets/characters/r6` | container for r6 |
-| `assets/characters/r6/docs` | R6 base rig authoring: rights and adaptation notes |
-| `assets/characters/r6/export` | R6 base rig authoring: glTF interchange exports |
-| `assets/characters/r6/source` | R6 base rig authoring: untouched source .blend files |
-| `assets/characters/r6/tests` | R6 base rig authoring: attachment and UV validation |
-| `assets/characters/r6/textures` | R6 base rig authoring: packed source textures |
+| `assets/characters` | Poko, the original blocky R6 player character (project-owned); `Poko.md` is the specification |
+| `assets/characters/export` | `Poko.glb` and `Poko_Manifest.json` interchange export |
+| `assets/characters/renders` | 14 verification renders: six views, head close-up, rig, poses, UV layout, reimport |
+| `assets/characters/scripts` | build, texture, animation, export, render and verification scripts |
+| `assets/characters/textures` | body colour atlas and face decal |
 | `assets/docs` | container for docs |
 | `assets/docs/licensing` | source rights per asset |
 | `assets/docs/pipeline` | source to runtime mapping |
