@@ -1,7 +1,10 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <future>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,6 +14,12 @@
 namespace poko::foundation {
 
 // ENG-35: Typed CVars and console command system (spec 21 "Console and CVars").
+//
+// Threading contract: every method except enqueue()/pump()/pending_count()
+// must be called from one owner thread (the thread that runs the game loop).
+// Commands arriving from another thread - the loopback console server's accept
+// thread above all - go through enqueue() and are executed by pump() on the
+// owner thread, so command handlers never touch engine state off-thread.
 enum class CVarFlag : std::uint8_t {
   none = 0,
   archive = 1u << 0,
@@ -73,6 +82,17 @@ class Console {
   // Executes one console command line (e.g. "set foo 42", "get foo", "cmd a b").
   [[nodiscard]] CommandResult execute(std::string_view line);
 
+  // Thread-safe. Queues `line` for execution on the owner thread and returns
+  // the future that receives the result once pump() runs it.
+  [[nodiscard]] std::future<CommandResult> enqueue(std::string line);
+
+  // Executes every queued line on the calling (owner) thread. Returns how many
+  // lines ran. Call once per frame; a no-op when nothing is queued.
+  std::size_t pump();
+
+  // Number of lines waiting for pump().
+  [[nodiscard]] std::size_t pending_count() const;
+
   // Returns sorted matching CVar and command names starting with `prefix`.
   [[nodiscard]] std::vector<std::string> autocomplete(
       std::string_view prefix) const;
@@ -96,10 +116,17 @@ class Console {
     std::string description;
   };
 
+  struct PendingCommand {
+    std::string line;
+    std::promise<CommandResult> done;
+  };
+
   bool shipping_mode_ = false;
   std::vector<CVarEntry> cvars_;
   std::vector<CommandEntry> commands_;
   std::vector<CVarChangeRecord> change_log_;
+  mutable std::mutex queue_mutex_;
+  std::vector<PendingCommand> queue_;
 };
 
 // Local loopback TCP console server (127.0.0.1) for automated test control.

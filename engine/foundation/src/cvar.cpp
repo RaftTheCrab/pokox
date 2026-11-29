@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <charconv>
+#include <chrono>
 #include <sstream>
 #include <thread>
 
@@ -17,6 +18,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 #endif
 
@@ -98,6 +100,16 @@ constexpr SocketHandle kInvalidSocket = INVALID_SOCKET;
 void close_socket(SocketHandle s) {
   if (s != INVALID_SOCKET) closesocket(s);
 }
+bool set_socket_timeouts(SocketHandle s, int milliseconds) {
+  const DWORD ms = static_cast<DWORD>(milliseconds);
+  const bool recv_ok =
+      setsockopt(s, SOL_SOCKET, SO_RCVTIMEO,
+                 reinterpret_cast<const char*>(&ms), sizeof(ms)) == 0;
+  const bool send_ok =
+      setsockopt(s, SOL_SOCKET, SO_SNDTIMEO,
+                 reinterpret_cast<const char*>(&ms), sizeof(ms)) == 0;
+  return recv_ok && send_ok;
+}
 void ensure_wsa() {
   static const bool initialized = [] {
     WSADATA wsa{};
@@ -111,8 +123,21 @@ constexpr SocketHandle kInvalidSocket = -1;
 void close_socket(SocketHandle s) {
   if (s >= 0) close(s);
 }
+bool set_socket_timeouts(SocketHandle s, int milliseconds) {
+  timeval tv{};
+  tv.tv_sec = milliseconds / 1000;
+  tv.tv_usec = (milliseconds % 1000) * 1000;
+  const bool recv_ok = setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) == 0;
+  const bool send_ok = setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)) == 0;
+  return recv_ok && send_ok;
+}
 void ensure_wsa() {}
 #endif
+
+// A client that connects and never sends, or a console the engine never pumps,
+// must not wedge the listener or the caller. Both waits are bounded by these.
+constexpr int kSocketTimeoutMs = 2000;
+constexpr int kPumpWaitMs = 2000;
 
 }  // namespace
 
@@ -228,6 +253,33 @@ CommandResult Console::execute(std::string_view line) {
   return {false, "unknown command"};
 }
 
+std::future<CommandResult> Console::enqueue(std::string line) {
+  PendingCommand pending{std::move(line), std::promise<CommandResult>()};
+  std::future<CommandResult> result = pending.done.get_future();
+  {
+    std::lock_guard<std::mutex> lock(queue_mutex_);
+    queue_.push_back(std::move(pending));
+  }
+  return result;
+}
+
+std::size_t Console::pump() {
+  std::vector<PendingCommand> batch;
+  {
+    std::lock_guard<std::mutex> lock(queue_mutex_);
+    batch.swap(queue_);
+  }
+  for (auto& pending : batch) {
+    pending.done.set_value(execute(pending.line));
+  }
+  return batch.size();
+}
+
+std::size_t Console::pending_count() const {
+  std::lock_guard<std::mutex> lock(queue_mutex_);
+  return queue_.size();
+}
+
 std::vector<std::string> Console::autocomplete(std::string_view prefix) const {
   std::vector<std::string> matches;
   for (const auto& c : commands_) {
@@ -294,6 +346,7 @@ bool LocalConsoleServer::start(std::uint16_t port) {
       SocketHandle client = accept(impl_->listen_sock, nullptr, nullptr);
       if (client == kInvalidSocket) break;
 
+      set_socket_timeouts(client, kSocketTimeoutMs);
       std::string line;
       char buf[256];
       for (;;) {
@@ -307,7 +360,18 @@ bool LocalConsoleServer::start(std::uint16_t port) {
         if (line.find('\n') != std::string::npos) break;
       }
 
-      const CommandResult res = console_.execute(line);
+      // Execute on the owner thread: this thread only queues the line and
+      // waits, so command handlers never run while the engine is mid-frame.
+      CommandResult res{false, "empty command"};
+      if (!line.empty()) {
+        std::future<CommandResult> pending = console_.enqueue(line);
+        if (pending.wait_for(std::chrono::milliseconds(kPumpWaitMs)) ==
+            std::future_status::ready) {
+          res = pending.get();
+        } else {
+          res = {false, "console not pumped (call Console::pump() each frame)"};
+        }
+      }
       std::string reply = (res.ok ? "OK " : "ERR ") + res.output + "\n";
       send(client, reply.data(), static_cast<int>(reply.size()), 0);
       close_socket(client);
@@ -336,6 +400,10 @@ CommandResult LocalConsoleServer::send_command(std::uint16_t port,
   addr.sin_family = AF_INET;
   addr.sin_port = htons(port);
   inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+
+  // A listener that accepted but never replies (or a console nobody pumps)
+  // must fail this call instead of blocking the caller forever.
+  set_socket_timeouts(s, kSocketTimeoutMs);
 
   if (connect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0) {
     close_socket(s);

@@ -1,9 +1,12 @@
 #include "poko/foundation/cvar.hpp"
 
+#include <atomic>
 #include <cassert>
+#include <chrono>
 #include <cstdint>
 #include <iostream>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -66,6 +69,21 @@ void test_commands_and_autocomplete() {
   assert(con.execute("r_ping 42").output == "pong:42");
 }
 
+void test_deferred_commands_run_only_on_pump() {
+  Console con(false);
+  assert(con.register_cvar("r_fov", std::int64_t{90}, CVarFlag::archive));
+
+  std::future<CommandResult> pending = con.enqueue("set r_fov 111");
+  assert(con.pending_count() == 1);
+  assert(std::get<std::int64_t>(*con.get_cvar("r_fov")) == 90);  // not yet
+
+  assert(con.pump() == 1);
+  assert(con.pending_count() == 0);
+  assert(pending.get().ok);
+  assert(std::get<std::int64_t>(*con.get_cvar("r_fov")) == 111);
+  assert(con.pump() == 0);  // empty queue is a no-op
+}
+
 void test_local_socket_drives_commands() {
   Console con(false);
   assert(con.register_cvar("r_fov", std::int64_t{90}, CVarFlag::archive));
@@ -79,6 +97,16 @@ void test_local_socket_drives_commands() {
   assert(server.start(0));
   assert(server.running());
   assert(server.port() != 0);
+
+  // The server queues lines and waits; the owner thread must pump, exactly as
+  // the frame loop will.
+  std::atomic<bool> pumping{true};
+  std::thread pump_thread([&con, &pumping] {
+    while (pumping.load()) {
+      con.pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  });
 
   const CommandResult r1 =
       LocalConsoleServer::send_command(server.port(), "set r_fov 110");
@@ -96,6 +124,8 @@ void test_local_socket_drives_commands() {
       LocalConsoleServer::send_command(server.port(), "unknown_cmd");
   assert(!r4.ok);
 
+  pumping.store(false);
+  pump_thread.join();
   server.stop();
   assert(!server.running());
 }
@@ -105,6 +135,7 @@ void test_local_socket_drives_commands() {
 int main() {
   test_cvars_flags_and_change_log();
   test_commands_and_autocomplete();
+  test_deferred_commands_run_only_on_pump();
   test_local_socket_drives_commands();
   std::cout << "cvar_test: all checks passed\n";
   return 0;
