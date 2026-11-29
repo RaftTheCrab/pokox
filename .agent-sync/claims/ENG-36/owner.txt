@@ -1,8 +1,12 @@
 agent: antigravity-agent
-task: ENG-36
+task: ENG-36 CBOR schema versioning for engine data
 state: active
-started: 2026-11-29T00:41:25Z
+started: 2026-11-29T08:41Z
 files:
   engine/foundation/include/poko/foundation/cbor_schema.hpp
   engine/foundation/src/cbor_schema.cpp
   engine/foundation/tests/unit/cbor_schema_test.cpp
+  CMakeLists.txt
+notes: |
+  Wired poko_cbor_schema + pokox_cbor_schema_test into CMakeLists.txt after
+  SCENE-CABI released it. Building and running in .tmp-build/nmake-g.

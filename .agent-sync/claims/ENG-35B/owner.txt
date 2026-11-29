@@ -1,0 +1,8 @@
+agent: poko-agent
+task: ENG-35B
+state: active
+started: 2026-11-29T00:50:10Z
+files:
+  engine/foundation/include/poko/foundation/cvar.hpp
+  engine/foundation/src/cvar.cpp
+  engine/foundation/tests/unit/cvar_test.cpp

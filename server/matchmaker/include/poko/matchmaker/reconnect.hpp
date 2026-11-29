@@ -69,8 +69,10 @@ public:
 
   // POST /match/reconnect: sessionId + single-use nonce inside 30 s.
   // Fail-closed in order: session exists and is active, nonce single-use,
-  // window, slot alive — only then a new ticket and the resume tick.
-  [[nodiscard]] Result reconnect(std::uint32_t session_id, std::uint64_t nonce, std::uint64_t now_tick) {
+  // window, slot alive — only then a new ticket and the resume tick. The
+  // client id keeps the reissued nonce distinct from other players' tickets.
+  [[nodiscard]] Result reconnect(std::uint32_t session_id, std::uint64_t nonce, std::uint64_t now_tick,
+                                 std::uint32_t client_id = 0) {
     Result r;
     const auto* s = session(session_id);
     if (!s) return r; // generic: unknown session
@@ -94,7 +96,7 @@ public:
 
     r.kind = Result::Kind::reconnected;
     r.resume_tick = s->last_accepted_tick; // same tick: the plane resumes exactly here
-    r.ticket = signer_.issue(s->session_id, s->slot_id, s->version, now_tick);
+    r.ticket = signer_.issue(s->session_id, s->slot_id, s->version, now_tick, client_id);
     used_nonces_.insert(key);
     return r;
   }

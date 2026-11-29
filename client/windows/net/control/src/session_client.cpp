@@ -167,9 +167,13 @@ std::string SessionClient::poll(int timeout_ms) {
   latest_snap_.clear();
   if (!sock_.is_open()) return {};
   int waited = 0;
+  bool got_bytes = false;
   std::uint8_t buf[4096];
   do {
-    while (sock_.wait_readable(waited == 0 && timeout_ms > 0 ? timeout_ms : 0) > 0) {
+    // Block only until the first byte of this poll; once data is flowing the
+    // drain must not re-arm the timeout, or a stream that keeps arriving faster
+    // than `timeout_ms` never leaves this loop.
+    while (sock_.wait_readable(!got_bytes && timeout_ms > 0 ? timeout_ms : 0) > 0) {
       const auto read = sock_.read_some(buf, sizeof(buf));
       if (read.bytes <= 0) {
         if (read.closed || read.error) {
@@ -180,10 +184,11 @@ std::string SessionClient::poll(int timeout_ms) {
         break;
       }
       in_.append(reinterpret_cast<const char*>(buf), static_cast<std::size_t>(read.bytes));
+      got_bytes = true;
     }
     feed();
     if (!latest_snap_.empty() || !sock_.is_open() || timeout_ms <= 0) break;
-    waited += 20;
+    if (!got_bytes) waited += 20;
   } while (waited < timeout_ms);
   return latest_snap_;
 }
@@ -221,6 +226,16 @@ std::string SessionClient::join(const std::string& request_id, int timeout_ms) {
 
 std::string SessionClient::request_state(int timeout_ms) {
   return transact("STATE", timeout_ms);
+}
+
+std::string SessionClient::reconnect(std::uint32_t session_id, std::uint64_t nonce, int timeout_ms) {
+  // RECONNECT <session> <nonce>: the nonce from the kept ticket is the
+  // credential, and the reply carries the new ticket in the JOIN layout.
+  const std::string reply =
+      transact("RECONNECT " + std::to_string(session_id) + " " + std::to_string(nonce), timeout_ms);
+  const auto words = split_ws(reply);
+  if (!words.empty() && words[0] == "OK" && words.size() > 1 && words[1] == "RECONNECT") adopt_ticket(words);
+  return reply;
 }
 
 std::string SessionClient::send_leave(int timeout_ms) {

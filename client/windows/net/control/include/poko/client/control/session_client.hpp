@@ -45,6 +45,11 @@ public:
   std::string request_state(int timeout_ms = 4000);
   std::string send_leave(int timeout_ms = 4000);
 
+  // Resumes a session on this connection: presents the session id and the
+  // single-use nonce from the ticket the client kept (spec 07). Returns the
+  // reply and adopts the new ticket on success.
+  std::string reconnect(std::uint32_t session_id, std::uint64_t nonce, int timeout_ms = 4000);
+
   // Framed game input inside the ticket's session; returns the ACK text.
   std::string send_input(std::uint32_t field_id, std::int64_t value, int timeout_ms = 4000);
 

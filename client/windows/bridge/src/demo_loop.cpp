@@ -1,0 +1,292 @@
+#include "poko/shell/demo_loop.hpp"
+
+#include "poko/mute/declaration.hpp"
+#include "poko/mute/emit.hpp"
+#include "poko/mute/lower.hpp"
+#include "poko/mute/register_vm.hpp"
+#include "poko/mute/state.hpp"
+#include "poko/shell/world_projection.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace poko::shell {
+namespace {
+
+constexpr std::uint32_t kStaticTag = 1;
+constexpr std::uint32_t kPlayerTag = 2;
+constexpr std::uint32_t kGoalTag = 4;
+constexpr std::uint32_t kHazardTag = 8;
+
+// Scripted movement: 0.05 m per tick, 8 m either side of the origin.
+constexpr std::int32_t kStepRaw = 3277;
+constexpr std::int32_t kArenaHalfRaw = 8 * 65536;
+constexpr std::uint32_t kLegTicks = 160;
+
+// The register file window the caller stages arguments in.
+constexpr std::size_t kCallArgBase = 224;
+constexpr std::size_t kTickBudget = 100'000;
+
+std::uint32_t scene_tag(std::string_view name) {
+  if (name == "player") return kPlayerTag;
+  if (name == "goal_pad") return kGoalTag;
+  if (name.starts_with("pillar")) return kHazardTag;
+  return kStaticTag;
+}
+
+const scene::Entity* find_entity(const scene::Document& document, std::uint32_t id) {
+  for (const scene::Entity& entity : document.entities) {
+    if (entity.id == id) return &entity;
+  }
+  return nullptr;
+}
+
+std::int32_t scripted_z(std::uint32_t tick) {
+  const std::uint32_t leg = tick % (2 * kLegTicks);
+  if (leg <= kLegTicks) {
+    return static_cast<std::int32_t>(-kArenaHalfRaw +
+                                     static_cast<std::int64_t>(leg) * kStepRaw);
+  }
+  return static_cast<std::int32_t>(kArenaHalfRaw -
+                                   static_cast<std::int64_t>(leg - kLegTicks) * kStepRaw);
+}
+
+std::string_view vm_error_name(mute::VmErrorCode code) {
+  using mute::VmErrorCode;
+  switch (code) {
+    case VmErrorCode::invalid_bytecode: return "invalid bytecode";
+    case VmErrorCode::invalid_budget: return "invalid budget";
+    case VmErrorCode::budget_exceeded: return "budget exceeded";
+    case VmErrorCode::overflow: return "overflow";
+    case VmErrorCode::divide_by_zero: return "divide by zero";
+    case VmErrorCode::no_return: return "no return";
+    case VmErrorCode::unknown_hostcall: return "unknown hostcall";
+    case VmErrorCode::hostcall_signature: return "hostcall signature";
+    case VmErrorCode::capability_denied: return "capability denied";
+    case VmErrorCode::hostcall_failed: return "hostcall failed";
+    case VmErrorCode::call_depth_exceeded: return "call depth exceeded";
+    case VmErrorCode::hostcall_quota: return "hostcall quota";
+    case VmErrorCode::unknown_function: return "unknown function";
+  }
+  return "unknown";
+}
+
+void put_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
+  for (int shift = 0; shift < 32; shift += 8) {
+    out.push_back(static_cast<std::uint8_t>(value >> shift));
+  }
+}
+
+}  // namespace
+
+struct DemoLoop::Impl {
+  scene::Document document;
+  scene::AssetTable assets;
+  scene::World world;
+  WorldProjection projection;
+  mute::WorldHostContext script;
+  mute::HostcallTable table;
+  mute::EmitResult emitted;
+  mute::VmModule module;
+  mute::VmEnvironment environment;
+  std::vector<std::uint32_t> capabilities;
+  std::uint32_t entry = 0;
+  std::uint32_t player = mute::kWorldInvalidHandle;
+  std::uint32_t tick = 0;
+  std::int32_t score = 0;
+  bool open = false;
+
+  std::uint64_t hash_tick(std::int32_t points, std::size_t applied) const {
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(512);
+    put_u32(bytes, tick);
+    put_u32(bytes, static_cast<std::uint32_t>(points));
+    put_u32(bytes, static_cast<std::uint32_t>(score));
+    put_u32(bytes, static_cast<std::uint32_t>(applied));
+
+    const std::vector<std::uint32_t> handles = mute::world_query(script, 0);
+    put_u32(bytes, static_cast<std::uint32_t>(handles.size()));
+    for (const std::uint32_t handle : handles) {
+      const mute::WorldEntity* entity = mute::world_find(script, handle);
+      if (entity == nullptr) continue;
+      put_u32(bytes, handle);
+      put_u32(bytes, entity->tag_mask);
+      put_u32(bytes, static_cast<std::uint32_t>(entity->position.x.raw()));
+      put_u32(bytes, static_cast<std::uint32_t>(entity->position.y.raw()));
+      put_u32(bytes, static_cast<std::uint32_t>(entity->position.z.raw()));
+      put_u32(bytes, static_cast<std::uint32_t>(entity->yaw.raw()));
+    }
+
+    const std::size_t count = world.entity_count();
+    put_u32(bytes, static_cast<std::uint32_t>(count));
+    for (std::size_t index = 0; index < count; ++index) {
+      const scene::WorldTransform pose = projection.pose(world, index, script);
+      put_u32(bytes, static_cast<std::uint32_t>(pose.translation.x.raw()));
+      put_u32(bytes, static_cast<std::uint32_t>(pose.translation.y.raw()));
+      put_u32(bytes, static_cast<std::uint32_t>(pose.translation.z.raw()));
+      for (std::size_t row = 0; row < 3; ++row) {
+        for (std::size_t column = 0; column < 3; ++column) {
+          put_u32(bytes,
+                  static_cast<std::uint32_t>(pose.rotation.m[row][column].raw()));
+        }
+      }
+    }
+    return mute::xxhash64(bytes);
+  }
+};
+
+DemoLoop::DemoLoop() : impl_(std::make_unique<Impl>()) {}
+DemoLoop::~DemoLoop() = default;
+DemoLoop::DemoLoop(DemoLoop&&) noexcept = default;
+DemoLoop& DemoLoop::operator=(DemoLoop&&) noexcept = default;
+
+bool DemoLoop::open(std::string_view pkx_bytes, std::string_view rule_name,
+                    std::string_view rule_source, std::string* out_error) {
+  impl_ = std::make_unique<Impl>();
+  Impl& s = *impl_;
+  const auto fail = [this](std::string* error, std::string message) {
+    impl_ = std::make_unique<Impl>();
+    *error = std::move(message);
+    return false;
+  };
+
+  scene::Loaded loaded = scene::load(pkx_bytes);
+  if (loaded.error) {
+    return fail(out_error, "scene: " + loaded.detail);
+  }
+  s.document = std::move(loaded.document);
+
+  const scene::Entity* root = find_entity(s.document, s.document.root);
+  if (root == nullptr || !root->rule.has_value() ||
+      std::string_view(*root->rule) != rule_name) {
+    return fail(out_error,
+                "scene: root entity does not name rule '" + std::string(rule_name) + "'");
+  }
+
+  scene::BuiltWorld built = scene::World::build(s.document, s.assets);
+  if (built.error) {
+    return fail(out_error, "world: " + built.detail);
+  }
+  s.world = std::move(built.world);
+
+  // One script entity per scene entity, at the scene's world transform, so the
+  // rule and the renderer see the same positions; the binding is what routes a
+  // rule's transform back onto the scene entity the renderer draws.
+  for (std::size_t index = 0; index < s.world.entity_count(); ++index) {
+    const scene::EntityView& view = s.world.at(index);
+    const scene::Entity* entity = find_entity(s.document, view.id);
+    const std::uint32_t tag =
+        entity == nullptr ? kStaticTag : scene_tag(entity->name);
+    const scene::WorldTransform& pose = s.world.world_transform(index);
+    const std::uint32_t handle =
+        mute::world_spawn(s.script, tag, pose.translation, math::Fixed::zero());
+    if (handle != mute::kWorldInvalidHandle) s.projection.bind(handle, view.id);
+  }
+  s.player = mute::world_spawn(
+      s.script, kPlayerTag,
+      math::FixedVec3{math::Fixed::zero(), math::Fixed::zero(),
+                      math::Fixed::from_raw(-kArenaHalfRaw)},
+      math::Fixed::zero());
+  if (s.player == mute::kWorldInvalidHandle) {
+    return fail(out_error, "world: player spawn rejected");
+  }
+
+  const mute::DeclarationResult parsed = mute::parse_declarations(rule_source);
+  const auto* ast = std::get_if<mute::DeclarationAst>(&parsed);
+  if (ast == nullptr) {
+    std::string where;
+    if (const auto* d = std::get_if<mute::Diagnostic>(&parsed)) {
+      where = " at byte " + std::to_string(d->position.byte);
+    } else if (const auto* d = std::get_if<mute::ParseDiagnostic>(&parsed)) {
+      where = " at byte " + std::to_string(d->position.byte);
+    } else if (const auto* d = std::get_if<mute::StatementDiagnostic>(&parsed)) {
+      where = " at byte " + std::to_string(d->position.byte);
+    } else if (const auto* d = std::get_if<mute::DeclarationDiagnostic>(&parsed)) {
+      where = std::string(mute::name(d->code)) + " at byte " +
+              std::to_string(d->position.byte);
+    }
+    return fail(out_error, "rule: does not parse" + where);
+  }
+  mute::LowerModuleResult lowered = mute::lower_module(*ast);
+  if (!lowered.ok()) {
+    return fail(out_error, "rule: does not lower");
+  }
+  bool found = false;
+  for (std::size_t index = 0; index < lowered.module.functions.size(); ++index) {
+    if (lowered.module.functions[index].name == "tick") {
+      s.entry = static_cast<std::uint32_t>(index);
+      found = true;
+    }
+  }
+  if (!found) {
+    return fail(out_error, "rule: no tick function");
+  }
+  mute::EmitResult emitted = mute::emit_bytecode(lowered.module);
+  if (!emitted.ok()) {
+    return fail(out_error, "rule: does not emit");
+  }
+  s.emitted = std::move(emitted);
+  s.capabilities.assign(s.emitted.functions.size(), 0x3FFu);
+  s.module.functions = s.emitted.functions;
+  s.module.capabilities = s.capabilities;
+
+  for (const mute::HostcallDef& def : mute::world_hostcall_defs(s.script)) {
+    if (s.table.add(def) != mute::HostcallTable::AddError::ok) {
+      return fail(out_error, "rule: hostcall registration failed");
+    }
+  }
+  s.environment.hostcalls = &s.table;
+  s.environment.capabilities = mute::capability_replicate | mute::capability_spawn;
+
+  s.open = true;
+  return true;
+}
+
+std::optional<std::uint64_t> DemoLoop::tick(std::string* out_error) {
+  Impl& s = *impl_;
+  if (!s.open) {
+    *out_error = "loop is not open";
+    return std::nullopt;
+  }
+
+  (void)mute::world_write_transform(
+      s.script, s.player,
+      math::FixedVec3{math::Fixed::zero(), math::Fixed::zero(),
+                      math::Fixed::from_raw(scripted_z(s.tick))},
+      math::Fixed::zero());
+
+  std::array<std::int32_t, 256> registers{};
+  registers[kCallArgBase] = static_cast<std::int32_t>(s.tick);
+  const mute::VmResult result = mute::run_register_module(
+      s.module, s.entry, registers, kTickBudget, &s.environment);
+  const std::int32_t points = std::get_if<std::int32_t>(&result) != nullptr
+                                  ? std::get<std::int32_t>(result)
+                                  : 0;
+  if (const auto* error = std::get_if<mute::VmError>(&result); error != nullptr) {
+    *out_error = "rule trap at pc " + std::to_string(error->pc) + ": " +
+                 std::string(vm_error_name(error->code));
+    return std::nullopt;
+  }
+
+  mute::WorldDelta delta;
+  const std::size_t applied = mute::world_flush(s.script, &delta);
+  (void)delta;
+
+  s.score += points;
+  const std::uint64_t hash = s.hash_tick(points, applied);
+  ++s.tick;
+  return hash;
+}
+
+bool DemoLoop::is_open() const noexcept { return impl_ != nullptr && impl_->open; }
+std::uint32_t DemoLoop::tick_index() const noexcept { return impl_->tick; }
+std::int32_t DemoLoop::score() const noexcept { return impl_->score; }
+const mute::WorldHostContext& DemoLoop::world() const noexcept { return impl_->script; }
+const scene::World& DemoLoop::scene_world() const noexcept { return impl_->world; }
+
+}  // namespace poko::shell

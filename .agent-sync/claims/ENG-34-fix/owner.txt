@@ -1,0 +1,7 @@
+agent: antigravity-agent
+task: ENG-34-fix
+state: active
+started: 2026-11-29T00:29:21Z
+files:
+  engine/platform/src/vfs.cpp
+  engine/platform/tests/unit/vfs_test.cpp

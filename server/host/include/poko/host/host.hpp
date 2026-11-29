@@ -167,6 +167,16 @@ public:
   // Introspection for the banner, monitoring and the unit test.
   [[nodiscard]] std::size_t session_count() const { return sessions_.size(); }
   [[nodiscard]] std::size_t peer_count() const { return peers_.size(); }
+  [[nodiscard]] std::size_t session_clients(std::uint32_t session_id) const {
+    const auto it = sessions_.find(session_id);
+    return it == sessions_.end() ? 0 : it->second.clients.size();
+  }
+  [[nodiscard]] std::uint32_t session_client_of(std::uint32_t session_id, const std::string& user) const {
+    const auto it = sessions_.find(session_id);
+    if (it == sessions_.end()) return 0;
+    const auto uit = it->second.user_clients.find(user);
+    return uit == it->second.user_clients.end() ? 0 : uit->second;
+  }
   [[nodiscard]] std::uint32_t slot_players(std::uint32_t numeric_id) const {
     const auto* s = registry_.find(slot_key(numeric_id));
     return s ? s->players : 0;
@@ -203,6 +213,7 @@ private:
     std::uint32_t version;
     authority::PkbAuthority game;
     std::map<std::string, std::uint32_t> clients; // peer key -> client id
+    std::map<std::string, std::uint32_t> user_clients; // user id -> client id
   };
 
   // ---- text (control plane) ----------------------------------------------
@@ -292,7 +303,16 @@ private:
       c.opted_in = true;
       candidates.push_back(c);
     }
-    const auto d = allocator_.allocate(candidates, version, /*affinity_slot_ids=*/{});
+    // Fill before spreading: a slot that already hosts a live session with a
+    // free seat keeps its friends together, so two clients on one host land in
+    // the same game instead of two single-player sessions.
+    std::vector<std::uint32_t> affinity;
+    for (const auto& [id, session] : sessions_) {
+      if (session.version != version) continue;
+      if (session.clients.size() >= matchmaker::SlotRegistry::kMaxPlayersPerSlot) continue;
+      affinity.push_back(session.slot_id);
+    }
+    const auto d = allocator_.allocate(candidates, version, affinity);
 
     if (d.outcome == matchmaker::Matchmaker::Decision::Outcome::allocated_platform) {
       const auto a = registry_.admit(slot_key(d.slot_id), now_sec);
@@ -438,8 +458,19 @@ private:
       reconnect_.register_session(rs);
     }
     auto cit = session->clients.find(peer_key);
-    if (cit == session->clients.end())
-      cit = session->clients.emplace(peer_key, session->game.authority().add_client()).first;
+    if (cit == session->clients.end()) {
+      // The seat belongs to the user, not to the socket it arrived on: a
+      // reconnecting player keeps the authority client (and entity) it had,
+      // while a second player in the same session gets its own.
+      std::uint32_t client_id = 0;
+      if (!p.user_id.empty()) {
+        const auto uit = session->user_clients.find(p.user_id);
+        if (uit != session->user_clients.end()) client_id = uit->second;
+      }
+      if (client_id == 0) client_id = session->game.authority().add_client();
+      if (!p.user_id.empty()) session->user_clients[p.user_id] = client_id;
+      cit = session->clients.emplace(peer_key, client_id).first;
+    }
     p.client_id = cit->second;
     p.session_id = session->session_id;
     p.slot_id = slot_num;
@@ -447,7 +478,7 @@ private:
     p.queued_request_id.clear();
     p.seen_seqs.clear();
     p.out_seq = 1;
-    const auto ticket = signer_.issue(session->session_id, slot_num, version, now_sec);
+    const auto ticket = signer_.issue(session->session_id, slot_num, version, now_sec, p.client_id);
     p.nonce = ticket.nonce;
     // The ticket MAC is per session (same second, same slot -> same MAC),
     // so each client's frame key mixes in its own client id: two clients
@@ -475,8 +506,9 @@ private:
     if (p.session_id != 0) {
       auto sit = sessions_.find(p.session_id);
       if (sit != sessions_.end()) {
-        sit->second.game.authority().remove_client(p.client_id);
+        if (p.client_id != 0) sit->second.game.authority().remove_client(p.client_id);
         sit->second.clients.erase(peer_key);
+        sit->second.user_clients.erase(user_id);
         if (sit->second.clients.empty()) {
           reconnect_.end_session(sit->first);
           sessions_.erase(sit);
@@ -493,16 +525,32 @@ private:
   // unknown/inactive sessions, reused nonces and closed windows.
   [[nodiscard]] std::vector<std::uint8_t> reconnect(const std::string& peer_key, std::uint32_t session_id,
                                                     std::uint64_t nonce, std::uint64_t now_sec) {
-    const auto r = reconnect_.reconnect(session_id, nonce, now_sec);
+    const std::string user = peers_[peer_key].user_id;
+    std::uint32_t seat = 0;
+    if (!user.empty()) {
+      const auto sit = sessions_.find(session_id);
+      if (sit != sessions_.end()) {
+        const auto uit = sit->second.user_clients.find(user);
+        if (uit != sit->second.user_clients.end()) seat = uit->second;
+      }
+    }
+    const auto r = reconnect_.reconnect(session_id, nonce, now_sec, seat);
     if (r.kind != matchmaker::ReconnectFlow::Result::Kind::reconnected) return bytes_of("ERR reconnect");
 
-    // Any other endpoint still holding this session loses it (the client
-    // moved); its authority client is removed so no ghost proposals land.
+    // Only this user's earlier endpoint loses the session (the client moved
+    // devices); the other players in the same session keep their seats. The
+    // client id itself moves to the new endpoint, so `attach` reuses it. An
+    // endpoint that never signed in presents the ticket alone, so it takes
+    // over the session the old way and the old client is removed.
     for (auto it = peers_.begin(); it != peers_.end();) {
-      if (it->first != peer_key && it->second.session_id == session_id) {
+      if (it->first != peer_key && it->second.session_id == session_id &&
+          (user.empty() || it->second.user_id == user)) {
         auto sit = sessions_.find(session_id);
         if (sit != sessions_.end()) {
-          sit->second.game.authority().remove_client(it->second.client_id);
+          if (user.empty()) {
+            if (it->second.client_id != 0) sit->second.game.authority().remove_client(it->second.client_id);
+            sit->second.user_clients.erase(it->second.user_id);
+          }
           sit->second.clients.erase(it->first);
         }
         it = peers_.erase(it);

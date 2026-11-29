@@ -165,7 +165,7 @@ fun PokoShellScreen(nativeHandle: Long) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Tab: ${tabs[selectedTab]} | Handle: 0x${nativeHandle.toString(16)}",
+                    text = "Tab: ${tabs[selectedTab]} | Handle: 0x${nativeHandle.toULong().toString(16)}",
                     color = chromeText,
                     fontSize = 12.sp,
                 )

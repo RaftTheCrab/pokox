@@ -25,38 +25,34 @@ This is the PokoX working copy. Everything needed to plan and to prepare charact
 | `docs/plan/01-roadmap-and-gates.md` | Phases, hard gates G1–G17, pre-mortem |
 | `docs/plan/02-work-queue.md` | The ordered, dependency-resolved task queue (first commit: INF-01) |
 | `docs/plan/03`–`28` | Full system specs: architecture, Mute, `.pkB`, network, economy, moderation, engine, shells, UI, assets, identity, legal, simulator |
-| `docs/plan/29-boyr6-character-adaptation.md` | Character asset adaptation plan and validation record |
+| `docs/plan/29-boyr6-character-adaptation.md` | Historical record of the removed BoyR6/BlockyR6 study rigs |
 | `docs/legal/` | Legal document drafts (counsel review required before ship) |
 | `docs/build.md`, `docs/structure.md`, `docs/repos.md` | Current build status, actual folder inventory, and repository proposal |
-| `assets/characters/work/` | BlockyR6 and BoyR6 source + adapted `.blend`/`.glb` and reproducible scripts |
+| `assets/characters/` | **Poko**, the PokoX player character: source, scripts, textures, GLB export and renders |
 
 ## Character assets
 
-[**R6 file guide**](assets/characters/README.md): revised animations for both rigs are in `assets/characters/animation-v2/` with corresponding `transitions-v2/`. The earlier pass remains intact. The guide also covers the adapted bases, ten expressions and starter clothing for both models. Existing source, `_poko`, and preserved files are retained. These are Blender preparation assets; animation polish and blending still require review.
-
-**Use the new [preservation-first prototypes](assets/characters/preserved/README.md) for further work.** They retain the original face system in separate `.blend` copies and export all three head UV sets for investigation. Their GLBs are previews, not visually verified or engine-ready. The older `_poko` files and scripts below simplify away the face UV layers and use opposite-side face pins; retain them for history, and do not regenerate them for the preservation workflow.
-
+[**Poko character guide**](assets/characters/Poko.md): Poko is PokoX's own player character — an original blocky R6 avatar modelled from scratch in `assets/characters/Poko.blend`: six parts plus a replaceable face decal, a 32-sided cylinder head with 0.31-stud bevelled edges, a 7-bone rigid R6 rig, 20 attachments and four 30 fps clips (`Poko_Idle`, `Poko_Walk`, `Poko_Run`, `Poko_Wave`). It is proprietary work owned by the project. The BoyR6 and BlockyR6 study rigs that earlier drafts of this README described were reference material; they have been removed from the tree and are not part of the pipeline.
 
 | File | Status |
 |---|---|
-| `assets/characters/work/BlockyR6_poko.blend` | Prepared source — 19 attachment motion checks passed; face attachment placement needs review |
-| `assets/characters/work/BlockyR6_poko.glb` | Legacy simplified interchange — 19 pin nodes; original face layers not retained |
-| `assets/characters/work/BoyR6_poko.blend` / `.glb` | Prepared source — 19 attachment motion checks passed; face attachment placement needs review |
-| `assets/characters/work/adapt_blockyr6.py` / `adapt_boyr6.py` | Adaptation scripts write output beside the script |
+| `assets/characters/Poko.blend` | Editable source (Blender 5.3) |
+| `assets/characters/export/Poko.glb` | glTF 2.0 interchange — skinned, embedded textures, 4 clips |
+| `assets/characters/export/Poko_Manifest.json` | Dimensions, bones, R6 map, attachments, UV layout, clip lengths |
+| `assets/characters/textures/` | Generated 1024×1024 body colour atlas and 512×512 face decal |
+| `assets/characters/scripts/` | Build, texture, animate, export, render and verify scripts |
+| `assets/characters/renders/` | 14 verification renders (six views, head close-up, rig, poses, UV, reimport) |
 
-Regeneration **overwrites** the matching `_poko.blend`, `_poko.glb` and adaptation log beside the scripts. Copy the sources and scripts to a separate working folder first if the current outputs must be preserved. To regenerate from the untouched sources:
-
-```bash
-cd assets/characters/work
-blender --background BlockyR6_source.blend --python adapt_blockyr6.py
-blender --background BoyR6_source.blend --python adapt_boyr6.py
-```
-
-See `docs/character-visual-review.md` and `docs/plan/29-boyr6-character-adaptation.md` for evidence, validation commands and outstanding issues. The current scripts put face attachments on the opposite side from the visible face; do not treat their positions as approved. The original Downloads files are not included in this archive.
+Rebuild from `assets/characters/` with `scripts/build_textures.py`, `build_poko.py`,
+`animate_poko.py`, `render_views.py` and `export_poko.py`, then check the result with
+`verify_poko.py` and `verify_glb.py`; the exact commands are in the guide. Regeneration
+overwrites the blend, both textures, every render and the export.
+`docs/plan/29-boyr6-character-adaptation.md` is kept only as the history of the removed
+study rigs.
 
 ## Important caveat
 
-The adapted models are **prepared source assets**, not engine-runtime assets. PokoX will load PokoMesh + KTX2 chunks from a signed `.pkx`; the glTF→PokoMesh importer (task AST-04) is not implemented yet. See `docs/plan/29` and `docs/plan/15-assets.md`.
+Poko is a **prepared source asset**, not an engine-runtime asset. PokoX will load PokoMesh + KTX2 chunks from a signed `.pkx`; the glTF→PokoMesh importer (task AST-04) is not implemented yet. See `assets/characters/Poko.md` and `docs/plan/15-assets.md`.
 
 ## Live Blender
 

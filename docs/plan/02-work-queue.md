@@ -2,7 +2,7 @@
 
 One canonical queue. Per-system docs used overlapping IDs (three different `R01`, two `K01`); those are resolved here. Every task has one owner-agnostic ID, one dependency set and one acceptance test.
 
-**Character prototype note:** `assets/characters/preserved/` contains separate preservation-first Blender copies and experimental glTF exports. Engine face support, faithful export, and import tests are still unimplemented. This work does not change queue gates or mark AST-04 complete.
+**Character prototype note:** the player character is `assets/characters/Poko.blend`, an original PokoX asset — see `assets/characters/Poko.md`. The earlier BoyR6/BlockyR6 study rigs and the preservation-first copies in `assets/characters/preserved/` have been removed from the tree. Engine face support, faithful export, and import tests are still unimplemented. This work does not change queue gates or mark AST-04 complete.
 
 ## Rules
 

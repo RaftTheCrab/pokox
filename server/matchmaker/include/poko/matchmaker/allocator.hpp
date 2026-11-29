@@ -45,11 +45,12 @@ public:
   TicketSigner(const void* data, std::size_t len) : key_(static_cast<const std::uint8_t*>(data), static_cast<const std::uint8_t*>(data) + len) {}
 
   [[nodiscard]] Ticket issue(std::uint32_t session_id, std::uint32_t slot_id,
-                             std::uint32_t version, std::uint64_t now_tick) const {
+                             std::uint32_t version, std::uint64_t now_tick,
+                             std::uint32_t client_id = 0) const {
     Ticket t;
     t.session_id = session_id;
     t.slot_id = slot_id;
-    t.nonce = nonce_for(now_tick, session_id, slot_id);
+    t.nonce = nonce_for(now_tick, session_id, slot_id, client_id);
     t.version = version;
     t.issued_tick = now_tick;
     t.expires_tick = now_tick + kValidityTicks;
@@ -90,8 +91,12 @@ private:
 
   // Deterministic nonce: tick, session and slot mixed (splitmix-style).
   // Two tickets for the same session never share a nonce; nothing random.
-  [[nodiscard]] static std::uint64_t nonce_for(std::uint64_t tick, std::uint32_t session, std::uint32_t slot) {
+  // The client id keeps two players who joined in the same second on distinct
+  // single-use nonces, so both can present their own credential later.
+  [[nodiscard]] static std::uint64_t nonce_for(std::uint64_t tick, std::uint32_t session, std::uint32_t slot,
+                                               std::uint32_t client_id = 0) {
     std::uint64_t z = tick * 0x9e3779b97f4a7c15ULL ^ (static_cast<std::uint64_t>(session) << 32) ^ slot;
+    z ^= static_cast<std::uint64_t>(client_id) * 0xff51afd7ed558ccdULL;
     z ^= z >> 33; z *= 0xff51afd7ed558ccdULL; z ^= z >> 33;
     return z;
   }

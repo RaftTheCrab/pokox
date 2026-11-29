@@ -1,6 +1,8 @@
 # 29 — R6 character asset adaptation (BoyR6 and BlockyR6)
 
-**Preservation update:** The `_poko` work described below is a historical simplified adaptation, not the recommended model. Separate preservation-first prototypes and their test reports are in `assets/characters/preserved/README.md`. They retain the original face graph and head UVs in `.blend`; the GLB and material reconstruction remain experimental.
+**Superseded:** this document is history. The player character is now **Poko**, modelled from scratch for PokoX and owned by the project — see `assets/characters/Poko.md`. The BoyR6/BlockyR6 study rigs, their adapted `_poko` copies and the preservation-first prototypes described below have been removed from `assets/characters/`; nothing here is a current pipeline step.
+
+**Preservation update (historical):** The `_poko` work described below is a historical simplified adaptation, not the recommended model. Separate preservation-first prototypes and their test reports were in `assets/characters/preserved/README.md` (now removed). They retained the original face graph and head UVs in `.blend`; the GLB and material reconstruction remained experimental.
 
 ## Source and rights
 

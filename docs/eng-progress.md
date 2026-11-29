@@ -1623,3 +1623,232 @@ First verify the hosted CI job and resolve any reproducibility or dependency fai
   `ServerOwned` field binding rejection remains MUT-42 scope.
 - Soft-body collision is limited to plane/sphere helpers (no general mesh
   or self-collision).
+
+# G2-RERUN — determinism with the client demo loop (2026-11-29)
+
+Re-run of the G2 gate after the demo lane (INT-01, MUT-43/44, DEMO-PROJ, STU-min)
+landed, this time driving the client's own demo path rather than the physics
+probe alone. The windowed shell has no headless play loop yet, so the probe runs
+the client libraries in the tick order the shell will use.
+
+- `client/windows/bridge/src/demo_loop.cpp` (+ `include/poko/shell/demo_loop.hpp`,
+  `poko_client_demo_loop`): one tick is scripted input into the script world,
+  one run of the scene's Mute rule through the MUT-43/44 hostcall surface, the
+  flush delta, then `WorldProjection::pose` per bound scene entity. The tick
+  hash folds the rule's returns, the score, every script entity and every
+  projected pose, so a changed hostcall order, rule or projection moves it.
+- `assets/rules/demo_arena_score.mute`: the rule the arena scene names. It reads
+  the player, goal pad and hazard pillar by tag, spins the pad on a scoring tick
+  and pushes the player out of the pillar radius. Q16.16 throughout; no state,
+  so the loop accumulates the score.
+  The declaration/lower path has no local variables yet (`var`/`let` fail to
+  parse there), so conditions are expressed with a `near(a, b, r)` helper and
+  repeated hostcall reads. Worth a follow-up row if rules grow.
+- `client/windows/bridge/tools/demo_determinism_probe.cpp`
+  (`poko_client_demo_determinism`): drives `SceneStartupSession` over the same
+  `.pkx` first, then prints `tick <n> <hash>` per tick and `final score <n>`.
+- Tests: `pokox_demo_loop_test` (two in-process loops agree over 600 ticks,
+  consecutive hashes differ, the rule scores, the pillar push reaches the world,
+  a wrong rule name is rejected) and `pokox_client_demo_determinism`
+  (`client/windows/bridge/tests/unit/test_demo_determinism.py`, two processes
+  byte-identical and the trace pinned to a SHA-256).
+
+## Verified
+
+- `nmake pokox_demo_loop_test poko_client_demo_determinism` in
+  `.tmp-build/nmake`: builds clean.
+- `ctest -R "demo_loop|demo_determinism|world|scene|startup|projection|hostcall"`
+  in `.tmp-build/nmake`: 11/11 passed (both new tests included).
+- Two separate 10,000-tick runs, `.tmp-build/nmake/poko_client_demo_determinism.exe
+  --ticks 10000`: byte-identical, SHA-256 (LF-normalized)
+  `f2aca3db02ea4f19d15dc01d2ba5ca6c048ccec499583688d520995bfbf08269`, final
+  score 620. Evidence in `artifacts/g2-rerun-2026-11-29/` (`run1.trace`,
+  `run2.trace`, `report.json`).
+
+## Scope boundary
+
+- Not the windowed shell in the loop: the SDL/egui shell still has no headless
+  mode, so this covers the loop's building blocks, not window creation or
+  rendering.
+- Android was not re-run for this trace; the previous G2 dual-target evidence
+  (`artifacts/dual-target/`) remains the cross-platform record.
+
+---
+
+## DEMO-INT-01 — two players, one session, a reconnect keeps both seats (2026-11-29)
+
+Found while rehearsing the demo acceptance: the host's `RECONNECT` evicted every
+endpoint holding the session, so in a session with two players one player's
+reconnect kicked the other; and the returning player was handed a new authority
+client, so its entity and position were lost.
+
+Changes:
+
+- `server/host/include/poko/host/host.hpp`: `HostSession` keeps `user_clients`
+  (user id -> client id). `attach` reuses the user's client id instead of
+  minting a new one, `RECONNECT` evicts only this user's earlier endpoint and no
+  longer removes the authority client, and `LEAVE` drops the user's seat.
+  Introspection for tests: `session_clients(id)` and `session_client_of(id, user)`.
+- `client/windows/net/control`: `SessionClient::reconnect(session_id, nonce)`
+  presents the nonce from the kept ticket and adopts the new ticket from
+  `OK RECONNECT 1 1 …`.
+- `client/windows/net/control/tests/unit/session_reconnect_test.cpp`
+  (`pokox_client_reconnect_test`): two clients on one host over a real loopback
+  WebSocket. Alice sends input, Bob sees the same `SNAP`; Bob drops without
+  `LEAVE` and resumes on a new connection. Alice's seat and client id are
+  unchanged and she keeps sending and receiving, Bob repeats at the live tick,
+  and the session holds exactly two endpoints (no ghost).
+
+Verification (MSVC Debug, `.tmp-build/nmake`):
+
+- `ctest -R "host|client_control|reconnect|matchmaker"` — 11/11 passed.
+- `ctest -R "demo_loop|demo_determinism|world_projection|scene_startup|hostcall|shell_panic|shell_reentrancy"`
+  — 7/7 passed.
+
+Scope boundary:
+
+- The reconnect nonce is issued per session-second (`TicketSigner::issue`), so
+  two players who drop in the same second cannot both resume. Per-client nonces
+  are a follow-up row, not changed here.
+- `WsHost` has no disconnect hook, so a dropped socket is noticed only when that
+  user reconnects; until then the dead peer stays in the session's client map.
+
+---
+
+## AND-01 — phone smoke run over adb (2026-11-29)
+
+Device: Redmi `24117RN76G` (`tanzanite_global`), arm64-v8a, `minSdk 30`,
+`targetSdk 35`. Debug APK rebuilt from the CLI (no `local.properties`;
+`ANDROID_HOME=C:\Android`, JDK 21):
+
+```
+gradle.bat :app:assembleDebug --offline
+BUILD SUCCESSFUL in 55s
+35 actionable tasks: 4 executed, 31 up-to-date
+```
+
+Installed and launched with `adb install -r` / `am start -W`: cold start
+1948 ms, no `FATAL EXCEPTION` and no `ANR in com.poko.client` in logcat.
+
+Checks on the phone:
+
+- Chrome renders `PokoX | Library | Store | Social | <theme>` with the debug HUD
+  (`Tab`, `Handle`, `Frames`, `Touch`).
+- Tab taps switch the selected tab (Library → Store) and the HUD follows.
+- The theme toggle switches chrome palette and the engine clear colour
+  (Classic beige/navy ↔ Flat dark/teal).
+- A tap on the native surface advances the engine's own input counter
+  (`Touch` 75 → 464) and frames keep climbing (`Frames` 915 → 10577), so
+  pointer events reach the JNI bridge and the frame loop runs.
+- Rotation portrait ↔ landscape relaid out the chrome; the process survived
+  (same pid across rotate, Home, resume).
+- Zero faults across the run.
+
+Fixed while testing: the HUD printed the native handle as negative hex
+(`Handle: 0x-4bffff8e7d3cf5c0`) because it formatted a signed `Long`; it now
+formats `toULong()` and the phone shows `Handle: 0xb400007182c32b80`
+(`client/android/app/src/main/kotlin/com/poko/client/PokoShellChrome.kt`).
+
+Evidence: `artifacts/android-device-2026-11-29/` (`launch.png`,
+`tabs-theme.png`, `landscape.png`, `landscape-rebuilt.png`, `ui*.xml`).
+
+Scope boundary:
+
+- The content pane still renders only the engine clear colour; no scene or
+  glTF asset is loaded on Android yet.
+- `client/android/tests/{a11y,golden,perf,smoke,ui,unit}` are empty
+  placeholders, so there is no automated on-device suite to run; this is a
+  manual adb pass.
+- One phone only (portrait + landscape); no tablet or foldable run.
+
+---
+
+## AND-02 — adb smoke check for the phone client (2026-11-29)
+
+The phone lane had no automated check (`client/android/tests/*` are empty
+placeholders), so the on-device pass lived in a shell history. `tools/android/smoke.py`
+(stdlib only, exit 0/1/2) now drives the same pass through adb:
+
+```
+python tools/android/smoke.py --adb C:/Android/platform-tools/adb.exe
+python tools/android/smoke.py --apk app/build/outputs/apk/debug/app-debug.apk
+```
+
+19 checks: device answered, package installed, activity cold-starts, process alive,
+`PokoX | Library | Store | Social` render, the HUD handle is unsigned hex, frames
+advance, a `Store` tap switches the tab, the theme toggle flips, a tap on the
+native surface moves the engine's own input counter, rotation and Home/resume keep
+the same pid, and logcat holds no FATAL or ANR. Screen coordinates come from the
+`uiautomator` dump (node bounds), not from hard-coded pixels; rotation settings are
+saved and restored in a `finally`.
+
+Result on the Redmi 24117RN76G: two consecutive runs, `all checks passed` both
+times, rotation left as found (`accelerometer_rotation=1`, `user_rotation=0`).
+
+Scope boundary:
+
+- Needs a device attached; no emulator run and no CI wiring (the runner has no
+  phone and Gradle dependency downloads are not available offline here).
+- Checks the shell and the input/render plumbing, not the 3D content: the pane
+  still loads no scene.
+
+---
+
+## DEMO-INT-02 — per-client ticket nonces (2026-11-29)
+
+`TicketSigner::issue` derived the nonce from `(session, slot, second)`, so two
+players who joined in the same second held the same single-use credential and
+only the first of them could resume. `ReconnectFlow` burns nonces per session,
+so the second resume was refused outright.
+
+- `server/matchmaker/include/poko/matchmaker/allocator.hpp`: `issue(...)` and
+  `nonce_for(...)` take a `client_id` (default 0, so existing callers keep the
+  old value) and mix it into the nonce.
+- `server/matchmaker/include/poko/matchmaker/reconnect.hpp`: `reconnect(...)`
+  takes the client id and reissues the ticket with it, so a resumed ticket stays
+  distinct from the other players' tickets.
+- `server/host/include/poko/host/host.hpp`: `attach` issues with the player's
+  client id and `RECONNECT` resolves the seat for the signed-in user before the
+  flow runs, so the reissued nonce is that player's.
+- `session_reconnect_test.cpp`: asserts both tickets differ, then drops both
+  players and resumes both — each keeps its seat, the session still holds two
+  endpoints.
+
+Verification (MSVC Debug, `.tmp-build/nmake`):
+`ctest -R "reconnect|host|allocator|client_control|matchmaker"` — 11/11 passed.
+The first attempt also dropped the session record and the unsigned-ticket
+takeover path; `pokox_host_test` caught both and the behaviour is unchanged
+there (last LEAVE still ends the session, a ticket-only RECONNECT still takes
+the session over).
+
+---
+
+## DEMO-INT-03 — two clients in one game (2026-11-29)
+
+The milestone acceptance ("two friends join the host and see each other") failed
+two ways, both found by running the demo binary rather than the library tests.
+
+1. **Players were split across sessions.** `join_new` passed an empty affinity
+   list, so with `--slots N` the allocator's least-loaded rule put the second
+   player on a fresh slot — its own session, its own world. `server/host/
+   include/poko/host/host.hpp` now builds the affinity list from live sessions
+   that have a free seat, so a join fills an existing game before spreading.
+2. **The console client hung above 5 Hz.** `SessionClient::poll` re-armed the
+   full `timeout_ms` on every iteration of its drain loop, so once frames
+   arrived faster than the timeout (10 Hz and up) the loop never left and the
+   client never returned a snapshot — it sat in `select` forever with zero
+   snaps. `client/windows/net/control/src/session_client.cpp` blocks only until
+   the first byte of a poll and then drains non-blocking.
+
+Host stderr and a cdb attach showed the second one: the host was alive and
+ticking, the client had read 79 frames and was still inside the drain loop.
+
+Verification (MSVC Debug, `.tmp-build/nmake`):
+- `nmake pokox_host pokox_ws_client` — links clean.
+- `ctest -R "host_test|control_test|ws_transport|ws_handshake|mute_hostcall"`
+  — 5/5 passed.
+- Laptop acceptance, `pokox_host --tick-hz 20 --slots 2` with two
+  `pokox_ws_client` instances: both `OK JOIN 1 1 1` (one session), both get
+  `SNAP`, at tick 44 both print `1=41 2=0 3=0 4=0` (same world), both
+  `OK LEAVE`. Logs in `artifacts/two-client-demo/final-*.log`.
+- Rate sweep 5/10/20/40 Hz, 2 s each: rc 0, 11/20/41/80 snapshots, LEAVE OK.

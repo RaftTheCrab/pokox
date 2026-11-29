@@ -35,7 +35,12 @@ the first release tag exists.
   required before ship).
 - Planning specs under `docs/plan/` (31 documents).
 - Character asset work: BlockyR6 and BoyR6 adapted `.blend`/`.glb` sources,
-  animation v2 sets, and preservation-first prototypes under `assets/`.
+  animation v2 sets, and preservation-first prototypes under `assets/`
+  (later removed; superseded by Poko).
+- Poko, the PokoX player character: original blocky R6 model, rigid rig,
+  four 30 fps clips, measured face decal, generated textures, glTF export and
+  14 verification renders under `assets/characters/` — see
+  `assets/characters/Poko.md`.
 - Identity module under `server/identity`: sign-in from a verified Firebase
   identity to an idempotent PokoX account record (IDN-01), device keypair
   TOFU binding with five-device cap and revocation (IDN-02), OTP

@@ -1583,6 +1583,18 @@ set_target_properties(pokox_client_control_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME pokox_client_control_test COMMAND pokox_client_control_test)
 set_tests_properties(pokox_client_control_test PROPERTIES TIMEOUT 30)
 
+add_executable(pokox_client_reconnect_test
+  client/windows/net/control/tests/unit/session_reconnect_test.cpp
+  mute/src/state/state.cpp)
+target_include_directories(pokox_client_reconnect_test
+  PRIVATE server/host/include server/authority/include server/matchmaker/include
+          server/net/include server/identity/include mute/include)
+target_link_libraries(pokox_client_reconnect_test PRIVATE poko_client_control)
+target_compile_features(pokox_client_reconnect_test PRIVATE cxx_std_20)
+set_target_properties(pokox_client_reconnect_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_client_reconnect_test COMMAND pokox_client_reconnect_test)
+set_tests_properties(pokox_client_reconnect_test PROPERTIES TIMEOUT 30)
+
 add_executable(pokox_matchmaker_match_queue_test
   server/matchmaker/tests/unit/match_queue_test.cpp)
 target_include_directories(pokox_matchmaker_match_queue_test
@@ -1979,4 +1991,44 @@ if(BUILD_TESTING)
   add_test(NAME pokox_client_world_projection_test
     COMMAND pokox_client_world_projection_test)
   set_tests_properties(pokox_client_world_projection_test PROPERTIES TIMEOUT 30)
+endif()
+
+# G2-RERUN — the client demo tick loop, headless. One tick is the order the shell
+# runs: scripted input, the scene's Mute rule over the world hostcall surface,
+# the flush delta, then the projected pose per scene entity. The hash of that
+# state is what the determinism probe prints and the pinned trace test guards.
+add_library(poko_client_demo_loop STATIC
+  client/windows/bridge/src/demo_loop.cpp)
+target_include_directories(poko_client_demo_loop PUBLIC
+  client/windows/bridge/include)
+target_link_libraries(poko_client_demo_loop PUBLIC
+  poko_client_demo_world
+  poko_client_scene_startup
+  poko_mute_program
+  poko_mute_semantic
+  poko_mute_stdlib_world
+  poko_scene)
+target_compile_features(poko_client_demo_loop PUBLIC cxx_std_20)
+set_target_properties(poko_client_demo_loop PROPERTIES CXX_EXTENSIONS OFF)
+
+if(BUILD_TESTING)
+  add_executable(poko_client_demo_determinism
+    client/windows/bridge/tools/demo_determinism_probe.cpp)
+  target_link_libraries(poko_client_demo_determinism PRIVATE poko_client_demo_loop)
+
+  add_executable(pokox_demo_loop_test
+    client/windows/bridge/tests/unit/demo_loop_test.cpp)
+  target_link_libraries(pokox_demo_loop_test PRIVATE poko_client_demo_loop)
+  target_compile_definitions(pokox_demo_loop_test PRIVATE
+    POKO_ARENA_DEMO_PKX_PATH="${CMAKE_CURRENT_SOURCE_DIR}/assets/scenes/arena_demo.pkx"
+    POKO_DEMO_RULE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/assets/rules/demo_arena_score.mute")
+  set_target_properties(pokox_demo_loop_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_demo_loop_test COMMAND pokox_demo_loop_test)
+  set_tests_properties(pokox_demo_loop_test PROPERTIES TIMEOUT 60)
+
+  add_test(NAME pokox_client_demo_determinism
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/client/windows/bridge/tests/unit/test_demo_determinism.py"
+      "$<TARGET_FILE:poko_client_demo_determinism>")
+  set_tests_properties(pokox_client_demo_determinism PROPERTIES TIMEOUT 120)
 endif()
