@@ -40,6 +40,24 @@ bool migrate_v1_to_v2(Value& root) {
   return true;
 }
 
+bool migrate_a_to_b(Value& root) {
+  for (auto& m : root.entries) {
+    if (m.first.type == Type::text && m.first.string == "schemaWord") {
+      m.second = make_text("CycleB");
+    }
+  }
+  return true;
+}
+
+bool migrate_b_to_a(Value& root) {
+  for (auto& m : root.entries) {
+    if (m.first.type == Type::text && m.first.string == "schemaWord") {
+      m.second = make_text("CycleA");
+    }
+  }
+  return true;
+}
+
 void test_unmigrated_schema_fails_explicitly() {
   Value doc;
   doc.type = Type::map;
@@ -94,11 +112,32 @@ void test_migration_required_and_unknown_warnings() {
   assert(bad_loaded.error.code == SchemaErrc::missing_required_field);
 }
 
+void test_migration_loop_detected() {
+  Value doc;
+  doc.type = Type::map;
+  const VersionedSaveResult saved = save_versioned_cbor(doc, "CycleA");
+  assert(!saved.error);
+
+  SchemaSpec spec;
+  spec.target_word = "CrispFalcon";
+  spec.migrations.push_back(
+      SchemaMigration{"CycleA", "CycleB", &migrate_a_to_b});
+  spec.migrations.push_back(
+      SchemaMigration{"CycleB", "CycleA", &migrate_b_to_a});
+
+  const std::string_view sv(
+      reinterpret_cast<const char*>(saved.bytes.data()), saved.bytes.size());
+  const VersionedLoadResult loaded = load_versioned_cbor(sv, spec);
+  assert(loaded.error);
+  assert(loaded.error.code == SchemaErrc::migration_loop);
+}
+
 }  // namespace
 
 int main() {
   test_unmigrated_schema_fails_explicitly();
   test_migration_required_and_unknown_warnings();
+  test_migration_loop_detected();
   std::cout << "cbor_schema_test: all checks passed\n";
   return 0;
 }
