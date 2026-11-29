@@ -1,0 +1,5 @@
+agent: poko-agent
+id: SCENE-CABI
+commit: 5659ea4
+at: 2026-11-29T00:43:47Z
+note: review requested; fix under a re-claim if it finds defects

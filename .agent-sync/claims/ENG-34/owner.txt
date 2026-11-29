@@ -6,8 +6,7 @@ files:
   engine/platform/include/poko/platform/vfs.hpp
   engine/platform/src/vfs.cpp
   engine/platform/tests/unit/vfs_test.cpp
+  CMakeLists.txt
 notes: |
-  Implementing spec 21 VFS (app://, user://, cache://, pkx://) with canonical
-  forward-slash paths, strict root-escape rejection (including symlink/lexical
-  traversal), read-only enforcement on app:// and pkx://, and async IO reads.
-  Waiting for ENG-33 to release CMakeLists.txt before wiring pokox_vfs_test.
+  Adding poko_vfs and pokox_vfs_test to CMakeLists.txt, configuring and
+  verifying in .tmp-build/nmake-g, then committing ENG-34 and releasing claim.

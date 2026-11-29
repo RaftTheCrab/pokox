@@ -1,0 +1,8 @@
+agent: antigravity-agent
+task: ENG-36
+state: active
+started: 2026-11-29T00:41:25Z
+files:
+  engine/foundation/include/poko/foundation/cbor_schema.hpp
+  engine/foundation/src/cbor_schema.cpp
+  engine/foundation/tests/unit/cbor_schema_test.cpp
