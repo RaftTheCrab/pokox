@@ -297,7 +297,7 @@ if(WIN32)
 endif()
 
 # Spec 27 scene document: `.pkx` load/save, hierarchy validation, migrations.
-add_library(poko_scene STATIC engine/scene/src/scene.cpp engine/scene/src/runtime.cpp)
+add_library(poko_scene STATIC engine/scene/src/scene.cpp engine/scene/src/runtime.cpp engine/scene/src/c_abi.cpp)
 target_include_directories(poko_scene PUBLIC engine/scene/include)
 target_compile_features(poko_scene PUBLIC cxx_std_20)
 set_target_properties(poko_scene PROPERTIES CXX_EXTENSIONS OFF)
@@ -585,6 +585,11 @@ if(BUILD_TESTING)
   set_target_properties(pokox_scene_runtime_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_scene_runtime_test COMMAND pokox_scene_runtime_test)
   set_tests_properties(pokox_scene_runtime_test PROPERTIES TIMEOUT 30)
+  add_executable(pokox_scene_c_abi_test engine/scene/tests/unit/c_abi_test.cpp)
+  target_link_libraries(pokox_scene_c_abi_test PRIVATE poko_scene)
+  set_target_properties(pokox_scene_c_abi_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_scene_c_abi_test COMMAND pokox_scene_c_abi_test)
+  set_tests_properties(pokox_scene_c_abi_test PROPERTIES TIMEOUT 30)
   # Compile the production backend against a test-only SDL function double.
   # No SDL package is needed; this is control-flow coverage, not OS validation.
   add_executable(pokox_sdl_platform_faults
