@@ -43,6 +43,27 @@ bool has_path_prefix(const std::filesystem::path& candidate,
   return true;
 }
 
+bool is_windows_reserved_device(std::string_view seg) noexcept {
+  // Strip any trailing extension (Windows treats CON.txt as CON).
+  const std::size_t dot = seg.find('.');
+  const std::string_view stem = (dot == std::string_view::npos) ? seg : seg.substr(0, dot);
+  if (stem.empty() || stem.size() > 4) return false;
+
+  char upper[4]{};
+  for (std::size_t i = 0; i < stem.size(); ++i) {
+    const unsigned char c = static_cast<unsigned char>(stem[i]);
+    upper[i] = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : static_cast<char>(c);
+  }
+  const std::string_view u(upper, stem.size());
+  if (u == "CON" || u == "PRN" || u == "AUX" || u == "NUL") return true;
+  if (u.size() == 4 &&
+      (u.starts_with("COM") || u.starts_with("LPT")) &&
+      u[3] >= '1' && u[3] <= '9') {
+    return true;
+  }
+  return false;
+}
+
 // Normalizes a relative VFS path to forward slashes and rejects any escape
 // attempt (null bytes, drive letters, leading slashes, or `..` underflow).
 bool canonicalize_relative(std::string_view rel,
@@ -95,6 +116,11 @@ bool canonicalize_relative(std::string_view rel,
       segments.pop_back();
       continue;
     }
+    if (is_windows_reserved_device(seg)) {
+      out_error = make_error(VfsErrc::invalid_path,
+                             "reserved device name in path");
+      return false;
+    }
     segments.emplace_back(seg);
   }
 
@@ -138,7 +164,12 @@ struct Vfs::Impl {
         job = std::move(queue.front());
         queue.pop_front();
       }
-      job.promise.set_value(read_sync(job.path));
+      try {
+        job.promise.set_value(read_sync(job.path));
+      } catch (...) {
+        // Caller may have dropped the future or an unexpected error occurred;
+        // never let an exception escape a worker thread.
+      }
     }
   }
 

@@ -119,6 +119,10 @@ void test_no_path_escapes_root(const TempSandbox& sb) {
   assert(vfs.resolve("user://.").error.code == VfsErrc::invalid_path);
   assert(vfs.resolve(std::string_view("user://a\0b", 10)).error.code ==
          VfsErrc::invalid_path);
+  assert(vfs.resolve("user://CON").error.code == VfsErrc::invalid_path);
+  assert(vfs.resolve("user://nul.txt").error.code == VfsErrc::invalid_path);
+  assert(vfs.resolve("cache://sub/COM1").error.code == VfsErrc::invalid_path);
+  assert(vfs.resolve("user://lpt9.bin").error.code == VfsErrc::invalid_path);
 
   // Unmounted root fails cleanly.
   vfs.unmount(VfsRoot::cache);
@@ -167,6 +171,12 @@ void test_async_io_and_shutdown(const TempSandbox& sb) {
 
   const VfsReadResult r3 = f3.get();
   assert(r3.error.code == VfsErrc::not_found);
+
+  // Fire-and-forget: dropping the future without calling get() must not crash.
+  {
+    auto dropped = vfs.read_async("app://boot.cfg");
+    (void)dropped;
+  }
 
   vfs.shutdown();
   auto f4 = vfs.read_async("app://boot.cfg");
