@@ -1959,3 +1959,24 @@ if(BUILD_TESTING)
     COMMAND pokox_client_scene_startup_test)
   set_tests_properties(pokox_client_scene_startup_test PROPERTIES TIMEOUT 30)
 endif()
+
+# DEMO-PROJ: script handles projected onto the scene entities the renderer draws.
+add_library(poko_client_demo_world STATIC
+  client/windows/bridge/src/world_projection.cpp)
+target_include_directories(poko_client_demo_world PUBLIC
+  client/windows/bridge/include)
+target_link_libraries(poko_client_demo_world PUBLIC
+  poko_scene poko_mute_stdlib_world)
+target_compile_features(poko_client_demo_world PUBLIC cxx_std_20)
+set_target_properties(poko_client_demo_world PROPERTIES CXX_EXTENSIONS OFF)
+
+if(BUILD_TESTING)
+  add_executable(pokox_client_world_projection_test
+    client/windows/bridge/tests/unit/world_projection_test.cpp)
+  target_link_libraries(pokox_client_world_projection_test
+    PRIVATE poko_client_demo_world)
+  set_target_properties(pokox_client_world_projection_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_client_world_projection_test
+    COMMAND pokox_client_world_projection_test)
+  set_tests_properties(pokox_client_world_projection_test PROPERTIES TIMEOUT 30)
+endif()
