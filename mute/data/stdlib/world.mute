@@ -1,0 +1,22 @@
+// World queries and queued structural changes, as a Mute rule sees them.
+//
+// One declaration per WorldHostcall in mute/include/poko/mute/stdlib_world.hpp.
+// This file is the script's half of that surface: a rule calls entity_count(),
+// entity_at(), entity_transform(), entity_set_transform(), entity_spawn() and
+// entity_despawn() by name, and the ids below are what the host resolves them
+// to. They are pinned against the C++ enum by
+// mute/tests/unit/stdlib_world_surface_test.cpp, so moving an id on either side
+// without the other fails the build instead of silently calling the wrong
+// function at runtime.
+//
+// Handles are generation-checked i32 values, 0 means "no entity", and a handle
+// retired by a queued despawn is dropped rather than resurrected. Transforms are
+// raw Q16.16. Queries and transform writes are the approved script surface;
+// spawn and despawn additionally need the Spawn capability.
+
+host 131 entity_count(tag_mask: i32) -> i32
+host 132 entity_at(tag_mask: i32, rank: i32) -> i32
+host 133 entity_transform(handle: i32, field: i32) -> i32
+host 134 entity_set_transform(handle: i32, x: i32, y: i32, z: i32, yaw: i32) -> i32
+host 135 entity_spawn(tag_mask: i32, x: i32, y: i32, z: i32) -> i32
+host 136 entity_despawn(handle: i32) -> i32
