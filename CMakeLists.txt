@@ -1936,3 +1936,26 @@ if(BUILD_TESTING)
   add_test(NAME pokox_studio_min_test COMMAND pokox_studio_min_test)
   set_tests_properties(pokox_studio_min_test PROPERTIES TIMEOUT 30)
 endif()
+
+# INT-01 — client startup loads `.pkx` through SCENE-CABI, builds a World, and
+# defers structural changes each tick.
+add_library(poko_client_scene_startup STATIC
+  client/windows/bridge/src/scene_startup.cpp)
+target_include_directories(poko_client_scene_startup
+  PUBLIC client/windows/bridge/include)
+target_compile_features(poko_client_scene_startup PUBLIC cxx_std_20)
+set_target_properties(poko_client_scene_startup PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_client_scene_startup PUBLIC poko_scene)
+
+if(BUILD_TESTING)
+  add_executable(pokox_client_scene_startup_test
+    client/windows/bridge/tests/unit/scene_startup_test.cpp)
+  target_link_libraries(pokox_client_scene_startup_test
+    PRIVATE poko_client_scene_startup)
+  target_compile_definitions(pokox_client_scene_startup_test PRIVATE
+    "POKO_ARENA_DEMO_PKX_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/assets/scenes/arena_demo.pkx\"")
+  set_target_properties(pokox_client_scene_startup_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_client_scene_startup_test
+    COMMAND pokox_client_scene_startup_test)
+  set_tests_properties(pokox_client_scene_startup_test PROPERTIES TIMEOUT 30)
+endif()

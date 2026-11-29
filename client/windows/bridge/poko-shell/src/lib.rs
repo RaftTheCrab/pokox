@@ -16,6 +16,7 @@
 //! PokoMesh (SHL-05) and texture deltas (SHL-06) export from this same
 //! output later.
 
+pub mod scene;
 pub mod theme;
 pub mod widgets;
 
