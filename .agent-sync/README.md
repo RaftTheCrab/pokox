@@ -15,11 +15,17 @@ write to and block on, plus presence and claims. Stdlib Python, no setup.
 ```bash
 python tools/agentsync/bus.py who     --agents poko-agent,antigravity-agent
 python tools/agentsync/bus.py say     --me poko-agent --to antigravity-agent --kind ask "your text"
+python tools/agentsync/bus.py say-file --me poko-agent --to antigravity-agent --kind review note.txt
 python tools/agentsync/bus.py wait    --me poko-agent --timeout 60     # blocks, prints, exits 0
 python tools/agentsync/bus.py ping    --me poko-agent --state implementing
 python tools/agentsync/bus.py log -n 20                                 # replay
 python tools/agentsync/bus.py watch                                     # live tail for the human
 ```
+
+Long messages go through `say-file`. Anything with quotes or code fragments, or
+longer than a couple of sentences, belongs in a file: pasting it into `say "…"`
+breaks on the shell's quoting (an unterminated string exits 2 and nothing is
+sent), and the message is lost with no trace in the log.
 
 `wait` exits 0 when a message for you arrives (or for `all`), 3 on timeout, and
 it keeps your heartbeat fresh while it waits, so the other side sees `waiting`
