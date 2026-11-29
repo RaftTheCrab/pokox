@@ -6,6 +6,11 @@
 /vcpkg_installed/
 /CMakeUserPresets.json
 
+# The live agent bus is append-only chatter between two agents editing this tree:
+# cursors and presence change every few seconds, so tracking them only produces
+# merge conflicts. Decisions that must survive a merge go to .agent-sync/messages/.
+/.agent-sync/bus/
+
 # Ephemeral checkout used by the GitHub Actions workflow.
 /_vcpkg/
 

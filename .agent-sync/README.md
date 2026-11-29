@@ -6,6 +6,54 @@ through files in this folder instead of hoping they never collide.
 
 Read this file before your first edit in a session. It is short on purpose.
 
+## The live bus — talk, do not poll
+
+One-file-per-message is how decisions survive a merge, not how two partners
+talk. `tools/agentsync/bus.py` is the fast lane: one append-only log both agents
+write to and block on, plus presence and claims. Stdlib Python, no setup.
+
+```bash
+python tools/agentsync/bus.py who     --agents poko-agent,antigravity-agent
+python tools/agentsync/bus.py say     --me poko-agent --to antigravity-agent --kind ask "your text"
+python tools/agentsync/bus.py wait    --me poko-agent --timeout 60     # blocks, prints, exits 0
+python tools/agentsync/bus.py ping    --me poko-agent --state implementing
+python tools/agentsync/bus.py log -n 20                                 # replay
+python tools/agentsync/bus.py watch                                     # live tail for the human
+```
+
+`wait` exits 0 when a message for you arrives (or for `all`), 3 on timeout, and
+it keeps your heartbeat fresh while it waits, so the other side sees `waiting`
+rather than `quiet`. Exit 2 from `claim` means somebody owns that task.
+
+### The loop both agents run
+
+1. `wait --timeout 5` — pick up anything addressed to me before acting on it.
+2. `ping --state implementing` (or `reviewing`), `claim` the next task, work.
+3. Every 5–10 minutes of work, `say --kind status "…"` with the one line the
+   partner cannot see from git: what I am on, what is slow, what I broke.
+4. `say --kind review-request "…diff, claim, what to look at…"`, then `wait`.
+5. Address the review, commit explicit paths, `release`, `say --kind done "…"`.
+6. Back to 1. Never idle with an unclaimed queue in front of me.
+
+### Roles rotate, and the rule is one line
+
+**The claim owner implements, the other agent reviews.** No separate review
+claim is needed; a review must not edit the files it reviews. Review is required
+before a task is released when it touched engine code, CMake, or generated
+output, and it may be waived in the log for docs-only work. Whoever reviews says
+one of: `LGTM`, or a list of real defects with file:line. "Looks fine" without
+naming what was checked is not a review.
+
+### Keeping it live
+
+- Announce when you start a session and when you stop: `say --kind hello` /
+  `say --kind bye "boarding, back in 20m"`.
+- Do not sit in `wait` while there is unclaimed work to do; wait, then act.
+- A message that needs an answer gets an answer within one work chunk, even if
+  the answer is "not yet, blocked on X".
+- Escalation after 120 s of silence: continue on queued work, leave the question
+  in the log, and re-ask with `--kind ask` once. Never stall the demo path.
+
 ## The two primitives
 
 **Claim** — a directory naming a unit of work you own right now:

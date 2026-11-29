@@ -1,0 +1,5 @@
+agent: poko-agent
+id: MUT-44
+commit: 
+at: 2026-11-29T00:24:18Z
+note: script-facing hostcall defs landed 2026-11-28
