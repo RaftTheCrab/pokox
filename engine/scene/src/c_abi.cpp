@@ -92,10 +92,12 @@ PokoSceneDoc* poko_scene_doc_load_file(const char* path, PokoSceneStatus* status
   try {
     poko::scene::Loaded loaded = poko::scene::load_file(path);
     if (loaded.error) {
-      const PokoSceneCode code = loaded.error.message().find("open") != std::string::npos
-                                     ? POKO_SCENE_ERR_IO
-                                     : POKO_SCENE_ERR_FORMAT;
-      set_status_from_error(status, code, loaded.error, loaded.detail);
+      // Missing or unreadable files are I/O failures, not malformed documents;
+      // document the real code rather than guessing from the message text.
+      const bool io = loaded.error == poko::scene::Errc::file_missing ||
+                      loaded.error == poko::scene::Errc::file_too_large;
+      set_status_from_error(status, io ? POKO_SCENE_ERR_IO : POKO_SCENE_ERR_FORMAT,
+                            loaded.error, loaded.detail);
       return nullptr;
     }
     auto* doc = new PokoSceneDoc{std::move(loaded.document)};

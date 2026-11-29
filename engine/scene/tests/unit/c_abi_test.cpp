@@ -105,6 +105,9 @@ int main() {
   CHECK(poko_scene_doc_load(rubbish, sizeof(rubbish), &status) == nullptr);
   CHECK(status.code == POKO_SCENE_ERR_FORMAT);
   CHECK(!status_text(status).empty());
+  // A missing file is an I/O failure, not a malformed document.
+  CHECK(poko_scene_doc_load_file("no_such_scene_000.pkx", &status) == nullptr);
+  CHECK(status.code == POKO_SCENE_ERR_IO);
   CHECK(poko_scene_world_build(nullptr, assets, &status) == nullptr);
   CHECK(status.code == POKO_SCENE_ERR_ARGUMENT);
   CHECK(poko_scene_commands_spawn(commands, 0, "zero", nullptr, 0) == 0);
