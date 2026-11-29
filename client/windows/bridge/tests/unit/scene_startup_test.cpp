@@ -63,8 +63,7 @@ void test_missing_file_reports_io_error() {
   SceneStartupSession session;
   PokoSceneStatus status{};
   assert(!session.start_from_file("assets/scenes/does_not_exist.pkx", &status));
-  assert(status.code == POKO_SCENE_ERR_IO ||
-         status.code == POKO_SCENE_ERR_FORMAT);
+  assert(status.code == POKO_SCENE_ERR_IO);
 }
 
 }  // namespace

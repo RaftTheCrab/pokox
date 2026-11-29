@@ -65,6 +65,9 @@ bool SceneStartupSession::start_from_file(const char* pkx_path,
   assets_ = poko_scene_assets_create();
   commands_ = poko_scene_commands_create();
   if (assets_ == nullptr || commands_ == nullptr) {
+    if (out_status != nullptr) {
+      out_status->code = POKO_SCENE_ERR_INTERNAL;
+    }
     reset();
     return false;
   }
