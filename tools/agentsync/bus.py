@@ -127,23 +127,51 @@ def load_cursor(root: Path, me: str) -> int:
 
 def save_cursor(root: Path, me: str, offset: int) -> None:
     path = cursor_path(root, me)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"agent": me, "offset": offset}), encoding="utf-8")
-    os.replace(tmp, path)
+    # A name unique per process, because two readers of the same agent (a wait
+    # and a log replay, say) would otherwise replace one temp file at once and
+    # one of them gets WinError 5.
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    payload = json.dumps({"agent": me, "offset": offset})
+    for attempt in range(LOCK_TRIES):
+        try:
+            tmp.write_text(payload, encoding="utf-8")
+            os.replace(tmp, path)
+            return
+        except OSError:
+            if attempt == LOCK_TRIES - 1:
+                # The cursor is a convenience, not state: losing it re-delivers
+                # a message, which beats killing a wait a partner is using.
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+                return
+            time.sleep(LOCK_SLEEP)
 
 
 def ping(root: Path, me: str, state: str) -> None:
     ensure_dirs(root)
     path = presence_path(root, me)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(
-        json.dumps(
-            {"agent": me, "state": state, "at": now_stamp(), "epoch": time.time()},
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    payload = json.dumps(
+        {"agent": me, "state": state, "at": now_stamp(), "epoch": time.time()},
+        ensure_ascii=False,
     )
-    os.replace(tmp, path)
+    for attempt in range(LOCK_TRIES):
+        try:
+            tmp.write_text(payload, encoding="utf-8")
+            os.replace(tmp, path)
+            return
+        except OSError:
+            # Losing a heartbeat costs one 'quiet' reading; it must never throw
+            # out of a wait loop the partner is relying on.
+            if attempt == LOCK_TRIES - 1:
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+                return
+            time.sleep(LOCK_SLEEP)
 
 
 def read_presence(root: Path, me: str) -> dict | None:
