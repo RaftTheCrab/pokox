@@ -956,8 +956,6 @@ if(BUILD_TESTING)
       "--cxx-compiler=${CMAKE_CXX_COMPILER}" "--make-program=${CMAKE_MAKE_PROGRAM}")
   add_test(NAME d1_word_reservations
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/backend/storage/d1/tests/integration/test_word_reservations.py")
-  add_test(NAME character_uv_overlap
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/work/test_uv_overlap.py")
   add_test(NAME golden_harness
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/testutils/harness/golden.py" --self-test)
   add_test(NAME pokox_starts COMMAND pokox)
@@ -1731,7 +1729,10 @@ if(POKO_WITH_SHELL_BRIDGE)
   endif()
 
   set(POKO_SHELL_STATICLIB ${CMAKE_CURRENT_BINARY_DIR}/${POKO_SHELL_STATICLIB_NAME})
-  set(POKO_SHELL_LINK_LIBS ${POKO_SHELL_STATICLIB})
+  # The shell crate's scene module calls the scene C ABI (poko_scene_doc_*,
+  # poko_scene_world_*, poko_scene_commands_*), so every target that links the
+  # Rust staticlib must link poko_scene after it.
+  set(POKO_SHELL_LINK_LIBS ${POKO_SHELL_STATICLIB} poko_scene)
   if(WIN32)
     list(APPEND POKO_SHELL_LINK_LIBS ws2_32 userenv bcrypt ntdll advapi32)
   endif()

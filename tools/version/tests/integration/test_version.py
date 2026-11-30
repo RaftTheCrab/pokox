@@ -12,7 +12,7 @@ import unittest
 OPTIONS = None
 PROJECT = Path(__file__).resolve().parents[4]
 SOURCE_FILES = ("CMakeLists.txt",)
-SOURCE_TREES = ("engine", "mute", "client/windows", "server/identity", "server/net", "server/authority", "server/matchmaker", "server/host", "tools/version/cmake")
+SOURCE_TREES = ("engine", "mute", "client/windows", "server/identity", "server/net", "server/authority", "server/matchmaker", "server/host", "studio", "tools/assetpack", "tools/version/cmake")
 COPY_IGNORE = shutil.ignore_patterns(
     ".git", "__pycache__", "*.py[cod]", "build-*", "artifacts", "graphify-out",
     ".workbuddy-ai", ".serena", "target", "node_modules", ".vs", "*.exe", "*.lib",
