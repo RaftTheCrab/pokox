@@ -94,6 +94,21 @@ public:
       throw std::runtime_error("udp bind failed: " + last_socket_error_string());
   }
 
+  // The port the socket is actually bound to. Needed after bind(0), where the
+  // OS picks a free port, so tests never have to reserve a fixed one.
+  std::uint16_t bound_port() const {
+    if (!is_open()) throw std::runtime_error("socket not open");
+    sockaddr_in addr{};
+#ifdef _WIN32
+    int len = static_cast<int>(sizeof(addr));
+#else
+    socklen_t len = sizeof(addr);
+#endif
+    if (::getsockname(fd_, reinterpret_cast<sockaddr*>(&addr), &len) != 0)
+      throw std::runtime_error("udp getsockname failed: " + last_socket_error_string());
+    return ntohs(addr.sin_port);
+  }
+
   void close() {
 #ifdef _WIN32
     if (fd_ != INVALID_SOCKET) ::closesocket(fd_);
@@ -189,16 +204,23 @@ private:
 
 // Echo server body: replying each datagram to its sender's address until
 // should_stop() is true. One process can host this while the test acts as
-// the client.
+// the client. Same loop on a socket the caller already opened and bound, so a
+// caller that bound port 0 can read bound_port() and start traffic without
+// probing for a fixed port to become free.
 template <typename ShouldStop>
-void echo_server_loop(UdpSocket& socket, std::uint16_t port, ShouldStop should_stop) {
-  socket.open();
-  socket.bind(port);
+void echo_server_loop_on(UdpSocket& socket, ShouldStop should_stop) {
   while (!should_stop()) {
     RecvResult recv = socket.receive(100);
     if (recv.error == SocketError::none && !recv.payload.empty())
       socket.send_to(recv.sender_host, recv.sender_port, recv.payload);
   }
+}
+
+template <typename ShouldStop>
+void echo_server_loop(UdpSocket& socket, std::uint16_t port, ShouldStop should_stop) {
+  socket.open();
+  socket.bind(port);
+  echo_server_loop_on(socket, should_stop);
 }
 
 } // namespace poko::net
