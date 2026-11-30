@@ -26,7 +26,8 @@ namespace poko::job {
 // slots, which invalidates their tokens; the next submit() reuses those slots
 // with a new generation. A stale token handed to wait() reports false and one
 // handed to submit() as a dependency yields a null token, so a recycled slot is
-// never addressed by an old token.
+// never addressed by an old token until its 16-bit generation wraps (65,536
+// retirements of that slot).
 //
 // Sizing: the system is created with an explicit worker count. 0 runs bodies
 // inline on the submitting thread in submission order (a single-threaded
