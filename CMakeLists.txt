@@ -745,6 +745,18 @@ if(BUILD_TESTING)
   add_test(NAME pokox_rhi_retirement_test COMMAND pokox_rhi_retirement_test)
   set_tests_properties(pokox_rhi_retirement_test PROPERTIES TIMEOUT 15)
 
+  # ENG-42: bindless descriptor table with a per-draw fallback. Slot reuse,
+  # generation staleness, the upload window and both material paths run
+  # against opaque fake resources; no device is opened.
+  add_executable(pokox_rhi_descriptor_table_test
+    engine/rhi/src/device/descriptor_table.cpp
+    engine/rhi/tests/unit/descriptor_table_test.cpp)
+  target_include_directories(pokox_rhi_descriptor_table_test PRIVATE engine/rhi/include)
+  target_compile_features(pokox_rhi_descriptor_table_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_rhi_descriptor_table_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_rhi_descriptor_table_test COMMAND pokox_rhi_descriptor_table_test)
+  set_tests_properties(pokox_rhi_descriptor_table_test PROPERTIES TIMEOUT 15)
+
   # Production triangle/depth pass against isolated SDK doubles; not GPU acceptance.
   add_executable(pokox_mesh_pass_faults
     engine/rhi/src/device/vulkan_mesh_pass.cpp
@@ -1235,7 +1247,8 @@ if(POKO_WITH_VULKAN_DEMO)
     message(FATAL_ERROR "Pinned Diligent Vulkan backend is unavailable; configure with DILIGENT_NO_VULKAN=OFF")
   endif()
   add_library(poko_rhi_vulkan STATIC
-    engine/rhi/src/device/vulkan_clear_renderer.cpp engine/rhi/src/debug/vulkan_diagnostics.cpp engine/rhi/src/debug/vulkan_diagnostics_filter.cpp)
+    engine/rhi/src/device/vulkan_clear_renderer.cpp engine/rhi/src/debug/vulkan_diagnostics.cpp engine/rhi/src/debug/vulkan_diagnostics_filter.cpp
+    engine/rhi/src/device/descriptor_table.cpp)
   target_include_directories(poko_rhi_vulkan PUBLIC engine/rhi/include
     PRIVATE "${diligentcore_SOURCE_DIR}/Common/interface")
   target_link_libraries(poko_rhi_vulkan PUBLIC poko_platform_sdl
