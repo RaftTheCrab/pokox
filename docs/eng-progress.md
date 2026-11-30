@@ -2224,3 +2224,43 @@ MSVC 19.44; `ctest -R "pokox_ui_editor_test|pokox_ui_canvas_test|
 pokox_ui_layout_test|pokox_ui_document_test"` → 4/4 passed. Next queue item is
 STU-05 (preview runtime with the theme tokens), which renders the documents
 this editor produces.
+
+## STU-05 — state binding to Mute symbols (2026-11-30)
+
+`studio/shared/ui_document/include/poko/studio/ui_binding.hpp` (+`src/ui_binding.cpp`)
+resolves the binding fields of a document against the Mute state table, so a
+`.ui.json` that names a state field the script no longer has fails at build
+time instead of at runtime in the maker.
+
+`MuteSymbols` holds the state fields the runtime exposes as `StateSymbol{name,
+type, authority}`. `SymbolAuthority` is `client` or `server_owned`: the client
+may read either, but `bindTwoWay` only accepts `client`, because a server-owned
+field has a single writer. `index_of` is the identity a resolved binding keeps,
+so a rename in the script is a hard break rather than a silent miss.
+
+`resolve_bindings(document, symbols)` walks the tree pre-order and collects a
+`ResolvedBinding{node_id, field, symbol}` for every `bind` and `listSource`,
+which may name any state field, and for `bindTwoWay`, which is additionally
+authority-checked. `visible` is an expression rather than a name, so the
+resolver scans it for identifiers, skipping the `true`/`false`/`and`/`or`/`not`/
+`nil` keywords, and reports each unknown name once per expression (a name used
+twice in one condition is one error). Failures come back as `BindingError{code,
+node_id, field, symbol}` with `missing_symbol` or `server_owned_write`, and a
+result with any error carries no bindings, so a caller cannot half-bind a
+document.
+
+The acceptance case is the rename: resolving a document against a table whose
+`score` field was renamed to `points` yields two `missing_symbol` errors (the
+`title` bind and the `visible` condition), and renaming the bindings with it
+compiles again to the same symbol indices.
+
+*Verified 2026-11-30:* `pokox_ui_binding_test` asserts the symbol table lookup
+and duplicate handling, the five resolved bindings with their pre-order indices,
+`missing_symbol` for a bad bind, a bad `listSource` and an unknown `visible`
+name, the dedupe of a name repeated in one expression, the rejection of a
+two-way binding to a server-owned field with the read of the same field still
+allowed, and the rename round trip. Build clean under MSVC 19.44;
+`ctest -R "pokox_ui_binding_test|pokox_ui_editor_test|pokox_ui_canvas_test|
+pokox_ui_layout_test|pokox_ui_document_test"` → 5/5 passed. Next queue item is
+STU-06 (event wiring to Mute), which resolves `events[].handler` against the
+script's function symbols.
