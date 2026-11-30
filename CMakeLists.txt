@@ -288,6 +288,16 @@ target_include_directories(poko_loop PUBLIC engine/foundation/include)
 target_compile_features(poko_loop PUBLIC cxx_std_20)
 set_target_properties(poko_loop PROPERTIES CXX_EXTENSIONS OFF)
 
+# ENG-31: dependency-token job system. Work is submitted as a body plus the
+# tokens it depends on; a token is only queued once every dependency finished,
+# and results are reproducible regardless of how workers interleave.
+find_package(Threads REQUIRED)
+add_library(poko_job STATIC engine/foundation/src/job.cpp)
+target_include_directories(poko_job PUBLIC engine/foundation/include)
+target_compile_features(poko_job PUBLIC cxx_std_20)
+target_link_libraries(poko_job PUBLIC Threads::Threads)
+set_target_properties(poko_job PROPERTIES CXX_EXTENSIONS OFF)
+
 # Dependency-free canonical CBOR codec (ENG-14): decode for config/scene, and
 # the deterministic encoder scene files are written with.
 add_library(poko_cbor STATIC engine/foundation/src/cbor.cpp)
@@ -535,6 +545,12 @@ if(BUILD_TESTING)
   set_target_properties(pokox_loop_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_loop_test COMMAND pokox_loop_test)
   set_tests_properties(pokox_loop_test PROPERTIES TIMEOUT 15)
+
+  add_executable(pokox_job_test engine/foundation/tests/unit/job_test.cpp)
+  target_link_libraries(pokox_job_test PRIVATE poko_job)
+  set_target_properties(pokox_job_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_job_test COMMAND pokox_job_test)
+  set_tests_properties(pokox_job_test PROPERTIES TIMEOUT 60)
   # ENG-60: header-only Q16.16 fixed-point primitives; the sqrt reference
   # sweep makes this heavier than a typical unit test.
   add_executable(pokox_fixed_test engine/foundation/tests/unit/fixed_test.cpp)
