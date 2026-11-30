@@ -2072,3 +2072,35 @@ gone and the returning player still resumes on the tick broadcast. ENG-42's
 ctest #45 also re-ran green in the full suite (177/178; the one failure,
 `pokox_net_udp_echo_test`, passed standalone — the known loopback timing flake
 under `-j 12`).
+
+## STU-01 — `.ui.json` node schema and typed parser (2026-11-30)
+
+The shared read-side JSON was promoted out of the glTF importer into
+`poko/foundation/json.{hpp,cpp}` (target `poko_json`); `gltf_import.cpp` now
+aliases `poko::json` instead of carrying its own copy, so the importer and the
+studio authoring formats cannot drift. The reader keeps the importer's strict
+behavior: raw control bytes, lone surrogates, non-finite numbers, trailing
+bytes and nesting deeper than `kMaxDepth` (64) are errors, and strings decode
+`\uXXXX` escapes (including surrogate pairs) to UTF-8.
+
+`studio/shared/ui_document` (target `poko_studio_ui_document`) is the STU-01
+schema the UI maker emits and the retained-mode runtime consumes. A document
+is a tree of typed nodes — 28 node types from Panel through ToastArea — each with an id (unique across the tree), a
+layout (anchor, fixed/percent/fill width and height, offset, min size,
+constraints), a style (theme, bevel, padding and margin insets, optional
+nine-slice), text/bind/events, and children. Every failure is a typed
+`UiDocError` carrying a document path (`root.children[1].id`) so the maker can
+point at the offending key; unknown keys do not fail, they surface as
+warnings. `pokox_ui_document_test` asserts the fully typed result of a valid
+document, the node-type name round trip, and each error class (invalid JSON,
+non-object root, missing/duplicate id, unknown type, bad anchor, fractional or
+over-100% size, `fill` in a min-size slot, wrong value types, malformed
+events/insets/nine-slice) with its path. `pokox_json_test` covers the shared
+reader directly: member order and typed access, escape/surrogate decoding,
+numbers, and the reject list above.
+
+*Verified 2026-11-30:* `cmake --build build-msvc --target pokox_json_test
+pokox_ui_document_test poko_glb2pmes pokox_pokomesh_test` clean under MSVC
+19.44; `ctest -R "pokox_json_test|pokox_ui_document_test|pokox_pokomesh_test"`
+→ 3/3 passed; the full suite before the change → 178/178. Next queue item is
+STU-02 (constraint layout solver), which now has a typed tree to operate on.

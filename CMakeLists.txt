@@ -262,11 +262,19 @@ add_executable(poko_mute_pkb_schema_draft mute/tools/pkb_schema_draft.cpp)
 target_link_libraries(poko_mute_pkb_schema_draft PRIVATE poko_mute_program)
 target_compile_features(poko_mute_pkb_schema_draft PRIVATE cxx_std_20)
 
+# Shared read-side JSON (STU-01): promoted from the glTF importer so the
+# studio `.ui.json` parser and other authoring formats share one reader.
+add_library(poko_json STATIC engine/foundation/src/json.cpp)
+target_include_directories(poko_json PUBLIC engine/foundation/include)
+target_compile_features(poko_json PUBLIC cxx_std_20)
+set_target_properties(poko_json PROPERTIES CXX_EXTENSIONS OFF)
+
 # Dependency-free refcounted asset handles (ENG-16).
 add_library(poko_resource STATIC engine/resource/src/asset_store.cpp engine/resource/src/gltf_import.cpp engine/resource/src/ktx2.cpp engine/resource/src/pokomesh.cpp)
 target_include_directories(poko_resource PUBLIC engine/resource/include)
 target_compile_features(poko_resource PUBLIC cxx_std_20)
 set_target_properties(poko_resource PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_resource PRIVATE poko_json)
 
 # AST-04: GLB -> runtime PMES v2, the conversion step between the Blender
 # character export and the mesh a frame draws.
@@ -664,6 +672,11 @@ if(BUILD_TESTING)
   set_target_properties(pokox_cbor_encode_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_cbor_encode_test COMMAND pokox_cbor_encode_test)
   set_tests_properties(pokox_cbor_encode_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_json_test engine/foundation/tests/unit/json_test.cpp)
+  target_link_libraries(pokox_json_test PRIVATE poko_json)
+  set_target_properties(pokox_json_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_json_test COMMAND pokox_json_test)
+  set_tests_properties(pokox_json_test PROPERTIES TIMEOUT 15)
   add_executable(pokox_scene_test engine/scene/tests/unit/scene_test.cpp)
   target_link_libraries(pokox_scene_test PRIVATE poko_scene)
   set_target_properties(pokox_scene_test PROPERTIES CXX_EXTENSIONS OFF)
@@ -2057,6 +2070,25 @@ if(BUILD_TESTING)
   set_target_properties(pokox_studio_min_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_studio_min_test COMMAND pokox_studio_min_test)
   set_tests_properties(pokox_studio_min_test PROPERTIES TIMEOUT 30)
+endif()
+
+# STU-01 — `.ui.json` node schema and typed parser shared by the UI maker and
+# the retained-mode runtime.
+add_library(poko_studio_ui_document STATIC
+  studio/shared/ui_document/src/ui_document.cpp)
+target_include_directories(poko_studio_ui_document
+  PUBLIC studio/shared/ui_document/include)
+target_compile_features(poko_studio_ui_document PUBLIC cxx_std_20)
+set_target_properties(poko_studio_ui_document PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_studio_ui_document PUBLIC poko_json)
+
+if(BUILD_TESTING)
+  add_executable(pokox_ui_document_test
+    studio/shared/ui_document/tests/unit/ui_document_test.cpp)
+  target_link_libraries(pokox_ui_document_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_document_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_document_test COMMAND pokox_ui_document_test)
+  set_tests_properties(pokox_ui_document_test PROPERTIES TIMEOUT 15)
 endif()
 
 # INT-01 — client startup loads `.pkx` through SCENE-CABI, builds a World, and
