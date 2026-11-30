@@ -312,6 +312,17 @@ target_compile_features(poko_cbor_schema PUBLIC cxx_std_20)
 set_target_properties(poko_cbor_schema PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(poko_cbor_schema PUBLIC poko_cbor)
 
+# ENG-103: crash handler, redacted crash.cbor report and live log/frame rings.
+add_library(poko_crash STATIC engine/foundation/src/crash.cpp)
+target_include_directories(poko_crash PUBLIC engine/foundation/include)
+target_compile_features(poko_crash PUBLIC cxx_std_20)
+set_target_properties(poko_crash PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_crash PUBLIC poko_cbor)
+if(WIN32)
+  # MiniDumpWriteDump (spec 28: a minidump next to crash.cbor on Windows).
+  target_link_libraries(poko_crash PRIVATE dbghelp)
+endif()
+
 # Dependency-free CBOR decoder and typed engine config loader (ENG-14).
 add_library(poko_config STATIC engine/foundation/src/config.cpp)
 target_include_directories(poko_config PUBLIC engine/foundation/include)
@@ -516,6 +527,11 @@ if(BUILD_TESTING)
   set_target_properties(pokox_cbor_schema_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_cbor_schema_test COMMAND pokox_cbor_schema_test)
   set_tests_properties(pokox_cbor_schema_test PROPERTIES TIMEOUT 30)
+  add_executable(pokox_crash_report_test engine/foundation/tests/unit/crash_report_test.cpp)
+  target_link_libraries(pokox_crash_report_test PRIVATE poko_crash)
+  set_target_properties(pokox_crash_report_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_crash_report_test COMMAND pokox_crash_report_test)
+  set_tests_properties(pokox_crash_report_test PROPERTIES TIMEOUT 60)
   # Test the logging bridge without the optional spdlog dependency.
   add_executable(pokox_config_logging_guard_test engine/foundation/tests/unit/config_logging_guard_test.cpp)
   target_include_directories(pokox_config_logging_guard_test PRIVATE engine/foundation/include)
