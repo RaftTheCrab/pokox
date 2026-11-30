@@ -2076,7 +2076,8 @@ endif()
 # the retained-mode runtime.
 add_library(poko_studio_ui_document STATIC
   studio/shared/ui_document/src/ui_document.cpp
-  studio/shared/ui_document/src/ui_layout.cpp)
+  studio/shared/ui_document/src/ui_layout.cpp
+  studio/shared/ui_document/src/ui_canvas.cpp)
 target_include_directories(poko_studio_ui_document
   PUBLIC studio/shared/ui_document/include)
 target_compile_features(poko_studio_ui_document PUBLIC cxx_std_20)
@@ -2096,6 +2097,12 @@ if(BUILD_TESTING)
   set_target_properties(pokox_ui_layout_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_ui_layout_test COMMAND pokox_ui_layout_test)
   set_tests_properties(pokox_ui_layout_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_canvas_test
+    studio/shared/ui_document/tests/unit/ui_canvas_test.cpp)
+  target_link_libraries(pokox_ui_canvas_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_canvas_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_canvas_test COMMAND pokox_ui_canvas_test)
+  set_tests_properties(pokox_ui_canvas_test PROPERTIES TIMEOUT 15)
 endif()
 
 # INT-01 — client startup loads `.pkx` through SCENE-CABI, builds a World, and

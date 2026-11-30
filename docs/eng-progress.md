@@ -2139,3 +2139,42 @@ duplicate ids. Build of `pokox_ui_layout_test` and `pokox_ui_document_test`
 clean under MSVC 19.44; `ctest -R "pokox_ui_layout_test|pokox_ui_document_test"`
 → 2/2 passed. Next queue item is STU-03 (maker canvas with rulers and
 9-slice), which can now draw from solved boxes.
+
+## STU-03 — maker canvas model: rulers, snap, selection, 9-slice (2026-11-30)
+
+`studio/shared/ui_document/include/poko/studio/ui_canvas.hpp` (+`src/ui_canvas.cpp`)
+is the headless half of the maker canvas: everything about the view, guides,
+selection and nine-slice editing that can be decided without a window, over the
+absolute boxes STU-02 solves.
+
+The view transform is `screen = pan + design * zoom` with zoom clamped to
+0.1–8; `zoom_around(zoom, screen_anchor)` rescales the pan so the design point
+under the cursor does not move. Rulers emit typed ticks (`design`, `screen`,
+`major`) per axis. Major steps come from a 1-2-5 decade ladder (1, 2, 5, 10,
+20, 25, 50, …) with the smallest step whose on-screen size is at least 64 px;
+minor ticks are a fifth of that, and the tick run is clamped so a pathological
+zoom cannot emit unbounded ticks.
+
+Hit-testing walks the solved pre-order list backwards, so the topmost painted
+node wins; the root is skipped unless `include_root` is set. Clicks replace the
+selection, additive clicks toggle one id, and marquee selection keeps document
+order while excluding the root. Snapping adjusts a node position so the
+left/centre/right (x) or top/middle/bottom (y) edge lands within a screen-space
+threshold of a guide or grid line; when a guide and a grid line are equally
+close the guide wins, and the first edge considered wins an exact tie.
+
+Nine-slice editing works on the same view: `nine_slice_regions` clamps the
+insets so the left/top pillars win and the opposite side takes the remainder,
+`nine_slice_handle_at` distance-tests the four slice lines in screen space, and
+`nine_slice_drag` converts back to design units and clamps at
+`w - right` / `h - bottom`.
+
+*Verified 2026-11-30:* `pokox_ui_canvas_test` (8 test bodies, ~70 asserts) covers
+the view transform and zoom clamp, zoom-around invariance, ruler steps at
+zoom 1/pan 0 and zoom 2/pan 37, hit order and view-relative hits, additive
+selection and marquee order, guide add/move/remove, guide/grid/equal-tie snaps,
+unknown-id passthrough, the nine regions with inset clamping, and handle
+hit/drag through zoom and pan. Build clean under MSVC 19.44;
+`ctest -R "pokox_ui_canvas_test|pokox_ui_layout_test|pokox_ui_document_test"`
+→ 3/3 passed. Next queue item is STU-04 (tree, inspector, undo stack), which
+edits the tree this canvas selects into.
