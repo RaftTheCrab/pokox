@@ -1820,3 +1820,30 @@ pokox_camera_test pokox_demo_loop_test poko_client_demo_determinism` → exit 0;
 `ctest --test-dir .tmp-build/dev-camera -R
 "mute_stdlib_camera|mute_stdlib_world|pokox_camera|demo_loop|demo_determinism"`
 → 7/7 passed.
+
+## MUT-45 follow-up — the arena demo in a real window (2026-11-30)
+
+`pokox_demo_window` (`client/windows/bridge/tools/demo_window.cpp`, built under
+`POKO_WITH_SDL_PLATFORM=ON`) runs the arena scene and the demo rule at 60 Hz in
+an SDL3 window and draws a wireframe through `poko::render::OrbitCamera`. The
+camera tracks the player each frame through a new `DemoLoop::set_camera_aim`,
+which writes the MUT-45 surface directly, so the window and a script share one
+host-owned viewport camera. Mouse drag orbits, the wheel zooms and `T` toggles
+the track; the HUD prints tick, score, target and aim. `--frames N` plus
+`--capture out.bmp` give an evidence run without a human at the keyboard.
+
+Build and run (MSVC, local SDL3 headers with the `artifacts/sdl-msvc` import
+library via `-DSDL3_DIR`):
+
+```
+cmake -S . -B .tmp-build/demo-window -G "NMake Makefiles" -DBUILD_TESTING=OFF
+      -DPOKO_WITH_SDL_PLATFORM=ON -DSDL3_DIR=<sdl3 package dir>
+cmake --build .tmp-build/demo-window --target pokox_demo_window
+./.tmp-build/demo-window/pokox_demo_window.exe --frames 420 --capture frame.bmp
+```
+
+*Verified 2026-11-30:* a 420-frame real window on the Windows desktop (captured
+from the desktop and from the app's own `--capture`) showed the player box
+centred under the track marker with tick and score advancing (final line
+`frames 420 ticks 452 score 20 tracking on`); `pokox_demo_loop_test` passes with
+the new host-aim case (`demo loop tests passed`).

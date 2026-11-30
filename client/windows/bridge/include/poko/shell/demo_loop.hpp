@@ -52,6 +52,10 @@ class DemoLoop {
   // this tick. Presentation state — not part of the tick hash.
   [[nodiscard]] const mute::CameraHostContext& cameras() const noexcept;
   [[nodiscard]] std::optional<mute::CameraView> camera() const noexcept;
+  // Host-side aim of the viewport camera, straight through the MUT-45 surface:
+  // the windowed shell uses it to track the player and to take mouse input.
+  // Pitch and distance are clamped like any other aim; a closed loop refuses.
+  [[nodiscard]] bool set_camera_aim(const mute::CameraView& view) noexcept;
   [[nodiscard]] const scene::World& scene_world() const noexcept;
 
  private:

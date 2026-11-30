@@ -320,6 +320,11 @@ std::optional<mute::CameraView> DemoLoop::camera() const noexcept {
   if (slot == nullptr) return std::nullopt;
   return slot->view;
 }
+
+bool DemoLoop::set_camera_aim(const mute::CameraView& view) noexcept {
+  if (!is_open()) return false;
+  return mute::camera_write_view(impl_->camera, impl_->camera_handle, view);
+}
 const scene::World& DemoLoop::scene_world() const noexcept { return impl_->world; }
 
 }  // namespace poko::shell

@@ -158,6 +158,41 @@ void test_camera_aim_is_outside_the_tick_hash(const std::string& scene,
   check(poko::mute::camera_flush(detached) == 0, "an empty camera buffer applies nothing");
 }
 
+// The windowed host drives the same surface: an aim write lands at once, keeps
+// the values it was given, and a closed loop refuses it.
+void test_host_aim_write(const std::string& scene, const std::string& rule) {
+  poko::shell::DemoLoop loop;
+  std::string error;
+  check(loop.open(scene, "demo_arena_score", rule, &error), "host aim loop opens");
+  auto view = loop.camera();
+  check(view.has_value(), "host aim starts from a readable camera");
+  if (!view.has_value()) return;
+
+  view->yaw = poko::math::Fixed::from_raw(32768);
+  view->pitch = poko::math::Fixed::from_raw(-16384);
+  view->distance = poko::math::Fixed::from_raw(98304);
+  view->target = poko::math::FixedVec3{poko::math::Fixed::from_raw(65536),
+                                       poko::math::Fixed::zero(),
+                                       poko::math::Fixed::from_raw(-131072)};
+  check(loop.set_camera_aim(*view), "the host aim write is accepted");
+  const auto applied = loop.camera();
+  check(applied.has_value(), "the host aim is readable after the write");
+  if (!applied.has_value()) return;
+  check(applied->yaw.raw() == 32768 && applied->pitch.raw() == -16384 &&
+            applied->distance.raw() == 98304,
+        "the host aim keeps its angles and distance");
+  check(applied->target.x.raw() == 65536 && applied->target.z.raw() == -131072,
+        "the host aim keeps its target");
+
+  check(run(loop, 1).size() == 1, "a tick still runs after a host aim");
+  const auto after = loop.camera();
+  check(after.has_value() && after->target.z.raw() == -131072,
+        "the rule leaves the host aim alone");
+
+  poko::shell::DemoLoop closed;
+  check(!closed.set_camera_aim(*view), "a closed loop refuses a host aim");
+}
+
 }  // namespace
 
 int main() {
@@ -169,6 +204,7 @@ int main() {
   test_hashes_move_and_the_rule_acts(scene, rule);
   test_open_rejects_the_wrong_rule(scene, rule);
   test_camera_aim_is_outside_the_tick_hash(scene, rule);
+  test_host_aim_write(scene, rule);
 
   if (failures != 0) {
     std::cerr << failures << " failure(s)\n";

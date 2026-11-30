@@ -361,6 +361,14 @@ if(POKO_WITH_SDL_PLATFORM)
   add_executable(pokox_window_demo engine/platform/src/window/sdl_window_demo.cpp)
   target_link_libraries(pokox_window_demo PRIVATE poko_platform_sdl SDL3::SDL3)
   set_target_properties(pokox_window_demo PROPERTIES CXX_EXTENSIONS OFF)
+  # The arena demo in a real window: demo ticks in real time, drawn through the
+  # host camera that tracks the player.
+  add_executable(pokox_demo_window
+    client/windows/bridge/tools/demo_window.cpp
+    engine/render/src/camera.cpp)
+  target_include_directories(pokox_demo_window PRIVATE engine/render/include)
+  target_link_libraries(pokox_demo_window PRIVATE poko_client_demo_loop SDL3::SDL3)
+  set_target_properties(pokox_demo_window PROPERTIES CXX_EXTENSIONS OFF)
 endif()
 
 # CPU-only frame graph skeleton, independent of SDL and graphics SDKs.
