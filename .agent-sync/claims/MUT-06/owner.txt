@@ -1,6 +1,0 @@
-agent: poko-mute
-role: mute
-task: MUT-06
-state: active
-started: 2026-11-30T02:39:54Z
-files:

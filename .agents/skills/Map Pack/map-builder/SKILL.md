@@ -1,19 +1,15 @@
 ---
-name: roblox-map-builder
-description: Build a whole Roblox map / world / level / hub / lobby (forest, village, tycoon plots, obby, arena, city, cave, island chain ...) in headless Blender from scripts - hand-modelled stylised props with close-up QA renders, a scripted layout with paths, districts and a hero landmark, palette sheets and lighting, stylised or opt-in realistic alpha-card trees, a stud/Parts mode - then export it Roblox-ready: per-prop GLB MeshParts, a generated idempotent Luau setup module and a validator that fails on hard triangle budgets and on clipping or floating foliage. Covers Studio import and a Studio-tested route through the Blender "Upload to Roblox" add-on. Use when asked to build, block out, dress, polish, preview, export or import a map, zone, lobby or environment, to place props, for world building, to get a Blender map into Roblox, or when a map looks empty, cluttered, floating or messy, even if Blender is not named.
+name: universal-map-builder
+description: Build a whole 3D map / world / level / hub / lobby (forest, village, arena, city, cave, island chain ...) in headless Blender from scripts - hand-modelled stylised or PBR props with close-up QA renders, a scripted layout with paths, districts and a hero landmark, palette sheets and lighting, stylised or realistic alpha-card trees, a stud/voxel mode - then export as engine-agnostic GLB/FBX meshes (ready for PokoX .pmes via tools/assetpack/glb_to_pmes.cpp, Godot, Unity, Unreal, or any 3D engine) with hard triangle budgets and anti-clipping/floating validation. Use when asked to build, block out, dress, polish, preview or export a map, zone, lobby or environment.
 ---
 
-# Roblox Map Builder (Blender, scripted, Roblox-ready)
+# Universal Map Builder (Blender, scripted, GLB/Engine-ready)
 
-> Part of roblox-map-builder. Proprietary, see `LICENSE.md` (personal use by the licensee; no redistribution).
-> Maps and assets you make with it are yours. Version history: `CHANGELOG.md`.
+> Target-agnostic 3D world builder for **Project Poko (PokoX)** and any GLB/FBX engine. Export clean `.glb` meshes and convert to PokoX `.pmes` via `tools/assetpack/glb_to_pmes.cpp` when targeting PokoX.
 
 ![pipeline](references/images/pipeline.png)
 
-Builds a complete map in **headless Blender** from Python: a prop kit (`<build>_props.py`), a layout + scatter + look
-script (`<build>_map.py`), preview renders you LOOK at, then a Roblox export (`scripts/roblox_export.py`) that writes
-importable meshes and a generated setup ModuleScript. 20 worked example maps plus a tree set, with renders, plans
-and sample exports (`examples/`).
+Builds a complete map in **headless Blender** from Python: a prop kit (`<build>_props.py`), a layout + scatter + look script (`<build>_map.py`), preview renders you visually inspect, and clean `.glb` / `.fbx` exports with triangle & placement validation.
 
 | Read | When |
 |---|---|

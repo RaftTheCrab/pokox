@@ -1,13 +1,13 @@
 ---
-name: lihfolk-stud-voxel
-description: LihFolk Stud Voxel Pack. Build stud/LEGO-style voxel models for Roblox in headless Blender - cute critters and pets (box rig with bones + clips exported to Luau) and bosses, mobs, machines, objects and vehicles (brick pipeline). Ships 25 examples that rebuild exactly (7 chibi critters; 12 animal bosses incl. rhino, dragon, griffin, hydra, kraken, T-rex, spider, angler, tortoise; 5 non-animal enemies: war mech, living armor, lich, scarecrow, mimic chest; a train), each boss with its concept sheet. Use for any stud, voxel, blocky or LEGO-style animal, creature, pet, mob, boss or vehicle, "make a duck / fox / rhino / train", "like the rhino", or matching a voxel reference image, even if Blender or Roblox is not named.
+name: universal-stud-voxel
+description: Universal Stud Voxel Pack. Build stud/blocky voxel models in headless Blender - cute critters and pets (box rig with bones + GLB/JSON animation clips) and bosses, mobs, machines, objects and vehicles (brick pipeline). Ships 25 examples that rebuild exactly (7 chibi critters; 12 animal bosses; 5 non-animal enemies; a train), each boss with its concept sheet. Use for any stud, voxel, blocky or brick-style animal, creature, pet, mob, boss or vehicle, exporting clean GLB/FBX for PokoX (.pmes) or any 3D engine.
 ---
 
-# LihFolk Stud Voxel Pack
+# Universal Stud Voxel Pack
 
-Made by LihFolk (LihFolk Studios). Part of the LihFolk pack.
+Target-agnostic stud/voxel character, mob, boss, and vehicle builder for **Project Poko (PokoX)** and any GLB/FBX engine.
 
-Always copy the closest example and edit it. Every model uses the **default Roblox square stud as a texture** (`assets/roblox_square_studs.png`); never round or modelled studs.
+Always copy the closest example and edit it. Every model uses a clean square stud texture (`assets/roblox_square_studs.png` or custom PBR stud atlas); never round or modelled studs. Export `.glb` / `.fbx` meshes + skeletal animations for your target engine (or convert `.glb` → `.pmes` for PokoX).
 
 | Method | For | Examples | Run |
 |---|---|---|---|

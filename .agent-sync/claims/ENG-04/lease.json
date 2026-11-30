@@ -1,9 +1,0 @@
-{
-  "agent": "poko-engine",
-  "lease": 900.0,
-  "lease_until": 1795996914.0019772,
-  "role": "engine",
-  "started": "2026-11-29T23:46:54Z",
-  "state": "active",
-  "task": "ENG-04"
-}

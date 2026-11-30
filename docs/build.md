@@ -13,6 +13,7 @@ The minimal CMake executable, vcpkg dependencies and pinned DiligentCore source 
 
 - Windows x64, MSVC 19.44.35230 (BuildTools 14.44.35207), Windows SDK 10.0.26100, CMake with the NMake Makefiles generator, Debug, `BUILD_TESTING=ON`, `POKO_WITH_DEPENDENCIES=OFF`, `POKO_WITH_VULKAN_DEMO=OFF`: configuration and the minimal executable both succeed in a fresh build directory. `pokox.exe --build-info` prints `POKO_IMGUI=0`, `POKO_D3D12=0`, `POKO_DEBUG=0` and exits 0; `pokox.exe` with no arguments also exits 0. `ctest -R ^pokox_starts$` passed.
 - MSYS2 is not verifiable on this machine: `C:/msys64` contains only `ucrt64/share` (no `bin`, no gcc or make) and no MinGW compiler is on PATH. The dependency-enabled Windows build was not attempted here: no vcpkg checkout exists and `VCPKG_ROOT` is unset.
+- Full suite (`ctest -j 4`, 161 cases): 156 passed, 5 failed. `pokox_cube_golden_encoder`, `pokox_desktop_evidence_tests`, `version_integration` and `golden_harness` fail during temp-dir cleanup: they leave directories or files read-only (`os.chmod(0o444)`) and `shutil.rmtree`/`Path.write_bytes` cannot clear the Windows read-only attribute the way POSIX permits. `character_uv_overlap` fails because `assets/characters/work/test_uv_overlap.py`, registered at `CMakeLists.txt:951`, is not present in the tree.
 
 ### Verified on 2026-11-20
 
