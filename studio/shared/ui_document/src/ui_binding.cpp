@@ -93,6 +93,7 @@ std::string_view binding_field_name(BindingField field) {
 BindingResult resolve_bindings(const UiDocument& document, const MuteSymbols& symbols) {
   BindingResult result;
   resolve_node(result, symbols, document.root);
+  if (!result.ok()) result.bindings.clear();
   return result;
 }
 

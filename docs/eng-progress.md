@@ -2264,3 +2264,39 @@ allowed, and the rename round trip. Build clean under MSVC 19.44;
 pokox_ui_layout_test|pokox_ui_document_test"` → 5/5 passed. Next queue item is
 STU-06 (event wiring to Mute), which resolves `events[].handler` against the
 script's function symbols.
+
+## STU-06 — event wiring to Mute (2026-11-30)
+
+`studio/shared/ui_document/include/poko/studio/ui_events.hpp` (+`src/ui_events.cpp`)
+turns a node's `events[].handler` names into the Mute functions that implement
+them, so the maker can show the wiring on the canvas and open the function when
+a handler is clicked.
+
+`collect_handlers(DeclarationAst)` reads the module a `.ui.json` ships beside and
+takes every `fn` declaration in source order as a `HandlerSymbol{name, line,
+column}`, the position being the declaration's `fn` token. `poko_studio_ui_document`
+now links `poko_mute_parser` for that AST, which is the first studio-to-Mute
+dependency; the document itself stays parser-agnostic.
+
+`resolve_events(document, symbols)` walks the document pre-order and reports a
+`ResolvedEvent{node_id, event, handler, function_index, line, column}` for every
+event binding that names a declaration. The line and column are copied from the
+symbol, which is the jump target the acceptance asks for: clicking `onClick` on
+a button lands on the line that declares `on_click`. An unknown name is
+`missing_handler`, an event entry with no handler is `empty_handler`, and the
+errors carry the node id, the event name and the offending handler. A failed
+resolve hands back no events, the same no-partial-result rule the binding pass
+follows, so a document is never half-wired.
+
+`resolve_bindings` (STU-05) was brought in line with that rule in the same edit:
+a result with errors clears its bindings instead of leaving the partial list.
+
+*Verified 2026-11-30:* `pokox_ui_events_test` parses a two-function module and
+asserts the collected names, lines and columns, the click-to-declaration-line
+jump, the pre-order order of a three-event document with repeated handlers, both
+error codes with their fields, the empty-events rule, and that a duplicated
+declaration name resolves to its first declaration. Build clean under MSVC
+19.44; `ctest -R "pokox_ui_events_test|pokox_ui_binding_test|
+pokox_ui_editor_test|pokox_ui_canvas_test|pokox_ui_layout_test|
+pokox_ui_document_test"` → 6/6 passed. Next queue item is STU-07 (live preview
+and device presets).

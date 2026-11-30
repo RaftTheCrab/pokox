@@ -2079,12 +2079,13 @@ add_library(poko_studio_ui_document STATIC
   studio/shared/ui_document/src/ui_layout.cpp
   studio/shared/ui_document/src/ui_canvas.cpp
   studio/shared/ui_document/src/ui_editor.cpp
-  studio/shared/ui_document/src/ui_binding.cpp)
+  studio/shared/ui_document/src/ui_binding.cpp
+  studio/shared/ui_document/src/ui_events.cpp)
 target_include_directories(poko_studio_ui_document
   PUBLIC studio/shared/ui_document/include)
 target_compile_features(poko_studio_ui_document PUBLIC cxx_std_20)
 set_target_properties(poko_studio_ui_document PROPERTIES CXX_EXTENSIONS OFF)
-target_link_libraries(poko_studio_ui_document PUBLIC poko_json)
+target_link_libraries(poko_studio_ui_document PUBLIC poko_json poko_mute_parser)
 
 if(BUILD_TESTING)
   add_executable(pokox_ui_document_test
@@ -2117,6 +2118,12 @@ if(BUILD_TESTING)
   set_target_properties(pokox_ui_binding_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_ui_binding_test COMMAND pokox_ui_binding_test)
   set_tests_properties(pokox_ui_binding_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_events_test
+    studio/shared/ui_document/tests/unit/ui_events_test.cpp)
+  target_link_libraries(pokox_ui_events_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_events_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_events_test COMMAND pokox_ui_events_test)
+  set_tests_properties(pokox_ui_events_test PROPERTIES TIMEOUT 15)
 endif()
 
 # INT-01 — client startup loads `.pkx` through SCENE-CABI, builds a World, and
