@@ -29,6 +29,29 @@ def classify(runtime):
     return dict(status='automated_checks_passed_visual_review_required', accepted=False,
                 visual_output_verified=False, validation_layer_verified=False, runtime=runtime)
 
+def await_log_release(log, timeout=2.0):
+    """Wait until no killed child still holds the log's stdout handle.
+
+    A process killed on timeout keeps its duplicated stdout handle open for a
+    few milliseconds after it exits on Windows, which makes removing the log
+    fail with WinError 32. Renaming needs the same delete access, so a
+    successful round-trip proves the handle is gone.
+    """
+    if os.name != 'nt':
+        return True
+    deadline = time.monotonic() + timeout
+    probe = Path(str(log) + '.release-probe')
+    while True:
+        try:
+            os.replace(log, probe)
+            os.replace(probe, log)
+            return True
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.01)
+
+
 def run_step(command, log, timeout):
     command = [str(x) for x in command]
     result = dict(command=command, log=str(log), timed_out=False)
@@ -56,6 +79,7 @@ def run_step(command, log, timeout):
                 except ProcessLookupError: pass
             proc.wait(timeout=15)
         result['returncode'] = proc.returncode
+    await_log_release(Path(log))
     return dict(result, elapsed_seconds=round(time.monotonic() - started, 3))
 
 def main(argv=None):

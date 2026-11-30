@@ -15,6 +15,12 @@ The minimal CMake executable, vcpkg dependencies and pinned DiligentCore source 
 - MSYS2 is not verifiable on this machine: `C:/msys64` contains only `ucrt64/share` (no `bin`, no gcc or make) and no MinGW compiler is on PATH. The dependency-enabled Windows build was not attempted here: no vcpkg checkout exists and `VCPKG_ROOT` is unset.
 - Full suite (`ctest -j 4`, 161 cases): 156 passed, 5 failed. `pokox_cube_golden_encoder`, `pokox_desktop_evidence_tests`, `version_integration` and `golden_harness` fail during temp-dir cleanup: they leave directories or files read-only (`os.chmod(0o444)`) and `shutil.rmtree`/`Path.write_bytes` cannot clear the Windows read-only attribute the way POSIX permits. `character_uv_overlap` fails because `assets/characters/work/test_uv_overlap.py`, registered at `CMakeLists.txt:951`, is not present in the tree.
 
+### Fixed on 2026-11-30 (Windows x64, MSVC, Ninja)
+
+- **The read-only diagnosis above was wrong.** No test in the tree calls `os.chmod`. The real cause is a killed child holding its stdout handle: `test_process_timeout` starts a process, kills it on timeout, and the kernel keeps the duplicated `log` handle open for a few milliseconds after exit, so `TemporaryDirectory` cleanup hits `PermissionError: [WinError 32]`. It reproduces on ~2 of 8 concurrent runs. `verify_desktop.await_log_release` now waits (renaming needs the same delete access as unlinking) until the handle is gone, bounded to 2 s; `run_step` returns only after that. `pokox_cube_golden_encoder`, `version_integration` and `golden_harness` passed here without a change; only `pokox_desktop_evidence_tests` reproduced.
+- **`character_uv_overlap` removed:** `assets/characters/work/` went with the BoyR6/BlockyR6 study rigs, so the registration pointed at a script that never existed in the tree. `verify_poko.py` is the current UV check but needs Blender's `bpy`, so it cannot run under `ctest`.
+- Full suite (`.tmp-build/owner2`, Ninja, Debug, `ctest -j 6`, 160 cases): **160 passed, 0 failed**, exit 0, 178 s. The 161st case was the removed `character_uv_overlap`.
+
 ### Verified on 2026-11-20
 
 - Linux x64; GCC 11.5.0; CMake 4.4.5: the dependency-free Debug build succeeded and `pokox_starts` passed.
