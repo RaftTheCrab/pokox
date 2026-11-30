@@ -73,11 +73,15 @@ struct Size {
   SizeKind kind = SizeKind::Fixed;
   std::int32_t px = 0;
   std::int32_t percent = 0;
+
+  [[nodiscard]] bool operator==(const Size&) const = default;
 };
 
 struct Offset {
   Size x{};
   Size y{};
+
+  [[nodiscard]] bool operator==(const Offset&) const = default;
 };
 
 struct EdgeInsets {
@@ -85,6 +89,8 @@ struct EdgeInsets {
   std::int32_t top = 0;
   std::int32_t right = 0;
   std::int32_t bottom = 0;
+
+  [[nodiscard]] bool operator==(const EdgeInsets&) const = default;
 };
 
 struct NineSlice {
@@ -93,6 +99,8 @@ struct NineSlice {
   std::int32_t top = 0;
   std::int32_t right = 0;
   std::int32_t bottom = 0;
+
+  [[nodiscard]] bool operator==(const NineSlice&) const = default;
 };
 
 struct Style {
@@ -101,6 +109,8 @@ struct Style {
   EdgeInsets padding{};
   EdgeInsets margin{};
   std::optional<NineSlice> nine_slice;
+
+  [[nodiscard]] bool operator==(const Style&) const = default;
 };
 
 // Constraint relations (`"a.right == b.left"`) stay raw strings here: reading
@@ -116,11 +126,15 @@ struct Layout {
   std::optional<Size> max_width;
   std::optional<Size> max_height;
   std::vector<std::string> constraints;
+
+  [[nodiscard]] bool operator==(const Layout&) const = default;
 };
 
 struct EventBinding {
   std::string event;  // "onClick" for now; the schema grows downward
   std::string handler;
+
+  [[nodiscard]] bool operator==(const EventBinding&) const = default;
 };
 
 struct Node {
@@ -137,10 +151,14 @@ struct Node {
   std::int32_t columns = 0;  // InventoryGrid
   std::vector<EventBinding> events;
   std::vector<Node> children;
+
+  [[nodiscard]] bool operator==(const Node&) const = default;
 };
 
 struct UiDocument {
   Node root;
+
+  [[nodiscard]] bool operator==(const UiDocument&) const = default;
 };
 
 enum class UiDocErrorCode : std::uint8_t {

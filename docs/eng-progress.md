@@ -2178,3 +2178,49 @@ hit/drag through zoom and pan. Build clean under MSVC 19.44;
 `ctest -R "pokox_ui_canvas_test|pokox_ui_layout_test|pokox_ui_document_test"`
 → 3/3 passed. Next queue item is STU-04 (tree, inspector, undo stack), which
 edits the tree this canvas selects into.
+
+## STU-04 — tree, inspector and undo stack (2026-11-30)
+
+`studio/shared/ui_document/include/poko/studio/ui_editor.hpp` (+`src/ui_editor.cpp`)
+is the headless editor model behind the maker's tree and inspector panels.
+
+The tree helpers address nodes by id or by an index path from the document
+root (`find_node_path`, `node_at`) and report counts, depth and pre-order ids
+for the outline view. `UiEditor` owns the document and applies the tree edits:
+add, remove, rename and reparent. Each rejects what the plan forbids — empty or
+duplicate ids, moving a node into its own subtree, moves past the 32-node depth
+cap, and any edit touching a locked node — and leaves the document untouched
+when it does. Locks live in the editor, not the document, so a lock is UI state
+and never shows up in document equality.
+
+The inspector is a typed property grid over the STU-01 schema. `UiProperty`
+names the editable rows (anchor, offset/width/height as `Size`, clearable
+min/max, the four padding and margin edges, the four nine-slice insets,
+text/visible/columns) and `PropertyValue` is a variant of monostate, int, string,
+anchor and size. `set_node_property` validates the alternative and range —
+negative insets and columns and percent sizes outside 0..100 are rejected — and
+`get_node_property` reads the same typed value back; an unset nine-slice inset
+reads as 0 and setting one materializes the slice.
+
+`UndoStack` is command-based: each `Edit` carries a label plus its own undo and
+redo closures, pushing clears the redo tail, and edits older than the capacity
+fall off. `UiEditor` routes every accepted change through it, so an edit
+sequence — including structural moves — can be undone and redone exactly.
+A property write that changes nothing pushes no entry.
+
+The document structs gained defaulted C++20 equality (`Size`, `Offset`,
+`EdgeInsets`, `NineSlice`, `Style`, `Layout`, `EventBinding`, `Node`,
+`UiDocument`) so tests can compare whole documents bit-exactly.
+
+*Verified 2026-11-30:* `pokox_ui_editor_test` covers the path/count/depth
+helpers, defaults and every property row including invalid-value rejection,
+min/max clearing and nine-slice materialization, lock enforcement across all
+five edit kinds, add/remove/rename/reparent each undone and redone, cycle and
+depth rejections, and the stack's capacity/clear/redo-tail rules. The
+acceptance case performs exactly 1,000 mixed edits (property writes, renames,
+reparents), checks that 1,000 undos restore the original document exactly and
+that 1,000 redos restore the post-edit document exactly. Build clean under
+MSVC 19.44; `ctest -R "pokox_ui_editor_test|pokox_ui_canvas_test|
+pokox_ui_layout_test|pokox_ui_document_test"` → 4/4 passed. Next queue item is
+STU-05 (preview runtime with the theme tokens), which renders the documents
+this editor produces.
