@@ -186,6 +186,30 @@ public:
   }
   [[nodiscard]] const HostConfig& config() const { return cfg_; }
 
+  // A dropped socket (WsHost notices a close, a fault or a refused write):
+  // the endpoint leaves the session at once, so it stops counting in
+  // `session_clients` and stops receiving ticks, but the seat stays — the
+  // user's authority client waits for a RECONNECT that presents the ticket
+  // nonce, and `attach` hands back that same client. Before this hook the
+  // dead endpoint sat in the session until the host happened to evict it on
+  // that reconnect, or forever when the player never came back. An
+  // anonymous socket has no user to wait for, so its client goes too; a
+  // queued socket leaves the queue the same way LEAVE would.
+  void peer_disconnected(const std::string& peer_key) {
+    const auto pit = peers_.find(peer_key);
+    if (pit == peers_.end()) return;
+    if (pit->second.session_id != 0) {
+      const auto sit = sessions_.find(pit->second.session_id);
+      if (sit != sessions_.end()) {
+        sit->second.clients.erase(peer_key);
+        if (pit->second.user_id.empty() && pit->second.client_id != 0)
+          sit->second.game.authority().remove_client(pit->second.client_id);
+      }
+    }
+    if (!pit->second.queued_request_id.empty()) queue_.remove(kRealm, pit->second.queued_request_id);
+    peers_.erase(pit);
+  }
+
 private:
   struct Peer {
     std::string user_id;          // set by SIGNIN

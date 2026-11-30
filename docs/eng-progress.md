@@ -2019,3 +2019,56 @@ exhaustion, stale and double free, the leak report and handle lifetime. One test
 fix: `Storage` was `alignas(std::max_align_t)`, which is 8 on MSVC, so a 256-byte
 arena could not yield a 256-byte 16-aligned block; it is now `alignas(64)`.
 Passed in the suite and under ASan.
+
+## ENG-42 — bindless descriptors with a fallback path (2026-11-30)
+
+`poko::rhi::DescriptorTable` (`engine/rhi/include/poko/rhi/device/descriptor_table.hpp`,
+`engine/rhi/src/device/descriptor_table.cpp`) owns no GPU object: it maps stable
+integer slots to opaque resource pointers, with separate index spaces for
+textures and buffers matching the two bindless sets. A released index returns to
+a LIFO free list and its generation is bumped, so a handle taken before the
+release resolves to null instead of aliasing whatever took the slot; replace
+keeps index and generation so materials holding the integer keep working. Each
+kind tracks a half-open dirty window so the mirrored bindless set uploads only
+the slots that changed.
+
+`MaterialLayout` declares a material's bindings once in authoring order, and
+`MaterialBinding::bind` resolves one material against a live table, filling both
+representations the renderer needs: `descriptor_index()` for bindless push
+constants and `descriptor_resource()` for the per-draw fallback set. Validation
+(unknown/duplicate/missing binding, kind mismatch, stale slot) is identical on
+both paths, so material code does not branch on the backend; a failed bind
+leaves the previous binding untouched.
+
+`pokox_rhi_descriptor_table_test` (ctest #45) covers slot reuse and generation
+staleness, capacity as a hard stop, dirty-window exactness per kind, layout
+order and duplicate names, both path representations of one material, every
+bind failure and rebinding after a slot replace. Passed in the suite.
+
+## G2-RERUN follow-ups closed — per-client nonces and the WsHost disconnect hook (2026-11-30)
+
+The 2026-11-29 re-run left two rows open. Per-client nonces were already in
+the tree when this session audited them (`TicketSigner::issue` mixes
+`client_id` into the nonce, and `ReconnectFlow` consumes it per client);
+`pokox_client_reconnect_test` (ctest #151) asserts two joins in one
+session-second hold distinct nonces and that each player's own nonce still
+resumes after the other player's reconnect spent theirs. That test is the
+acceptance, so the row closes with the test as evidence and no code change.
+
+The disconnect hook was the real gap: `WsHost::poll` reaped a dead socket
+without telling the host, so the endpoint stayed in `session.clients` until a
+RECONNECT evicted it, or forever when the player never came back.
+`HostServer::peer_disconnected(peer_key)` now evicts the endpoint from its
+session on drop while keeping the seat (`user_clients`) and the authority
+client, so a returning player's RECONNECT still hands back the same client and
+entity. An anonymous socket has no seat to keep, so its client is removed; a
+queued socket leaves the queue the same way LEAVE would. The hook is
+idempotent, so the poll reap and the RECONNECT eviction path can both run.
+
+*Verified 2026-11-30:* `ctest -R "client_reconnect|host_test"` (`build-msvc`,
+MSVC 19.44) → 2/2 passed; the reconnect test now asserts the endpoint leaves
+before any reconnect, both seats survive the drop, the dead peer record is
+gone and the returning player still resumes on the tick broadcast. ENG-42's
+ctest #45 also re-ran green in the full suite (177/178; the one failure,
+`pokox_net_udp_echo_test`, passed standalone — the known loopback timing flake
+under `-j 12`).

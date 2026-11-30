@@ -132,6 +132,18 @@ int main() {
   check(bob.ticket().nonce != alice.ticket().nonce,
         "two players joining in the same second hold distinct nonces");
   bob.close();
+  // The disconnect hook notices the dropped socket on the next poll: the
+  // endpoint leaves the session immediately instead of waiting for (or
+  // missing) the reconnect, while Bob's seat waits for his ticket nonce.
+  for (int i = 0; i < 200 && host->session_clients(session) != 1; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  check(host->session_clients(session) == 1,
+        "the dropped endpoint leaves the session before any reconnect");
+  check(host->session_client_of(session, "u-000000000002") == bob_seat,
+        "the dropped player's seat survives the disconnect");
+  check(host->session_client_of(session, "u-000000000001") == alice_seat,
+        "the disconnect does not touch the other player's endpoint");
+  check(host->peer_count() == 1, "the dead peer record is gone");
   std::this_thread::sleep_for(std::chrono::milliseconds(120));
 
   poko::client::control::SessionClient bob_back;

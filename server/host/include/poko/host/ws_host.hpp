@@ -51,6 +51,9 @@ public:
       if (service(i, now_tick, handled)) {
         ++i;
       } else {
+        // One notification per dead connection: it may be a drop the host
+        // never hears a LEAVE for, and re-notifying would be a no-op anyway.
+        host_.peer_disconnected(conns_[i].peer_key);
         conns_.erase(conns_.begin() + static_cast<std::ptrdiff_t>(i));
       }
     }
