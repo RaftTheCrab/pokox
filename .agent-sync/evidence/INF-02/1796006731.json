@@ -1,0 +1,13 @@
+{
+  "agent": "poko-tester",
+  "at": "2026-11-30T02:45:31Z",
+  "commit": "",
+  "exit": 0,
+  "files": [
+    "docs/build.md"
+  ],
+  "fingerprint": "f1049c7e9c2d5752c5c782fa221b222d668165cfed2d7ed654ae42a53827214b",
+  "note": "MSVC leg only: NMake tree configured from scratch with MSVC 19.44.35230 and SDK 10.0.26100; pokox builds and runs, --build-info prints POKO_IMGUI=0 POKO_D3D12=0 POKO_DEBUG=0. MSYS2 not runnable here (C:/msys64 has no bin/compiler) and tracked as INF-07. Evidence in docs/build.md, 2026-11-30 section.",
+  "ran": "cmd.exe /c \".tmp-build\\msvc-tester.bat pokox\" && ./.tmp-build/poko-tester/pokox.exe --build-info",
+  "task": "INF-02"
+}

@@ -1,0 +1,14 @@
+{
+  "agent": "poko-client",
+  "budget_tokens": 0,
+  "joined": "2026-11-29T22:52:21Z",
+  "lanes": [
+    "SHL",
+    "STU",
+    "CLI"
+  ],
+  "model": "",
+  "pubkey": "RcQVIvAPrjWDKNqgD4LRLEYWqm+aSbsVSNQThSqGK2c=",
+  "rejoined": "",
+  "role": "client"
+}

@@ -1,0 +1,13 @@
+{
+  "agent": "implementer",
+  "at": "2026-11-29T23:57:50Z",
+  "commit": "",
+  "exit": 0,
+  "files": [
+    "tools/agentsync/tests/test_gen_queue.py"
+  ],
+  "fingerprint": "94fd1e38cd7498f72eab84cf68392a6c5d9f7cc5d6f628e694557c42684f71a0",
+  "note": "tools/agentsync/tests/test_gen_queue.py, 5 tests OK. gen_queue loaded by path (importlib.util.spec_from_file_location), no packages added. Cases: FIX-05 verified prose lands; LEG-01 'Not implemented or verified in this scaffold' does not; a note that only says 'remains open' does not; 'Never shipped' and 'unimplemented' do not; plus the real plan doc (FIX-05 in, LEG-01 and ENG-04 out) and build_rows landed flags. Red-capable: dropping 'verified' from PROGRESS_RE fails 3 of them, dropping NEGATION_RE fails 2. Protocol eval still 20/20 (python tools/agentsync/eval_team.py), gen_queue.py --check exits 0.",
+  "ran": "python -m unittest discover -s tools/agentsync/tests -p test_gen_queue.py -v",
+  "task": "FIX-10"
+}

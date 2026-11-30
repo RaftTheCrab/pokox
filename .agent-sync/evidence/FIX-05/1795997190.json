@@ -1,0 +1,11 @@
+{
+  "agent": "implementer",
+  "at": "2026-11-30T00:06:30Z",
+  "commit": "",
+  "exit": 0,
+  "files": [],
+  "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "note": "Re-claimed after the earlier release so the done marker can be written. Ran 5 tests, OK: global publish row exists, global scope cannot name a game, global reservation unique with NULL game_id, game scope independent, reapplication fails instead of masking a schema conflict. Migration unchanged: backend/storage/d1/schema/0001_word_reservations.sql (commit 12fb1b2).",
+  "ran": "python -m unittest backend.storage.d1.tests.integration.test_word_reservations -v",
+  "task": "FIX-05"
+}

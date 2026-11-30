@@ -1,0 +1,12 @@
+{
+  "agent": "poko-engine",
+  "budget_tokens": 0,
+  "joined": "2026-11-29T22:52:17Z",
+  "lanes": [
+    "ENG"
+  ],
+  "model": "",
+  "pubkey": "R+1jFGhvfwRqQKXax0e/gNdym1MMyctcjeOyGIVec4M=",
+  "rejoined": "2026-11-29T23:48:32Z",
+  "role": "engine"
+}

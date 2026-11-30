@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-30T00:06:40Z",
+  "commit": "",
+  "exit": 0,
+  "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "implementer": "implementer",
+  "pubkey": "J0l0HWwkeK1sEPPQ8Mck90Y3ROgFT2fXORHc04DTvYo=",
+  "ran": "python backend/storage/d1/tests/integration/test_word_reservations.py -v",
+  "sig": "AqXrLBSQc8+AYNDqgLw2ptzhUAYjInwTDthFd6VFJmFqd2b3CoVFIDknni7Ku9ImqchQ+N+tck8F4pt2B/BSBQ==",
+  "sig_alg": "ed25519",
+  "task": "FIX-05",
+  "verifier": "poko-tester"
+}

@@ -2,12 +2,17 @@
 
 ## INF-02 — implementation in place; Windows acceptance pending
 
-The minimal CMake executable, vcpkg dependencies and pinned DiligentCore source integration are in place. **Do not mark INF-02 complete yet:** the plan requires builds on both MSYS2/MinGW and MSVC, and neither has been run in this Linux environment. INF-03 flag contracts are implemented and tested on Linux; Windows checks remain pending. The INF-04 CI workflow has run on GitHub (around 40 runs; the last fully green run was 2026-11-24, after which Actions billing blocked new jobs). The INF-05 golden harness and INF-06 build versioning pass local tests. Standalone SDL window and Vulkan clear-color demos are implemented; no product-ready application is implemented. Historical notes from the supplied archive are preserved in [build-historical.md](build-historical.md).
+The minimal CMake executable, vcpkg dependencies and pinned DiligentCore source integration are in place. **Do not mark INF-02 complete yet:** the plan requires builds on both MSYS2/MinGW and MSVC; the MSVC leg is now proven on a Windows host (see the 2026-11-30 entry), while the MSYS2 leg has not been run. INF-03 flag contracts are implemented and tested on Linux; Windows checks remain pending. The INF-04 CI workflow has run on GitHub (around 40 runs; the last fully green run was 2026-11-24, after which Actions billing blocked new jobs). The INF-05 golden harness and INF-06 build versioning pass local tests. Standalone SDL window and Vulkan clear-color demos are implemented; no product-ready application is implemented. Historical notes from the supplied archive are preserved in [build-historical.md](build-historical.md).
 
 ### Server-wave status (2026-11-27)
 
 - Full suite on Linux: **131/131 tests passed** (cmake --build + ctest, ~25 s), including `pokox_authority_*` (BAK-02/05/06/07/08) and `pokox_matchmaker_allocator_test` (BAK-09), `pokox_identity_*` (IDN-01..04) and `pokox_net_*` (NET-01..09).
 - `server/authority` (spec 05): `session.hpp`, `pkb_schema.hpp`, `rule_evaluator.hpp`, `projection_gate.hpp`, `replay_ring.hpp`, each with a unit test; audit of BAK-01..06 fixed signed-shift UB in `validate_value`, a `1ULL << 64` quantize scale at `float_bits=64`, and missing suspicion on out-of-width probes.
+
+### Verified on 2026-11-30 (Windows x64, MSVC)
+
+- Windows x64, MSVC 19.44.35230 (BuildTools 14.44.35207), Windows SDK 10.0.26100, CMake with the NMake Makefiles generator, Debug, `BUILD_TESTING=ON`, `POKO_WITH_DEPENDENCIES=OFF`, `POKO_WITH_VULKAN_DEMO=OFF`: configuration and the minimal executable both succeed in a fresh build directory. `pokox.exe --build-info` prints `POKO_IMGUI=0`, `POKO_D3D12=0`, `POKO_DEBUG=0` and exits 0; `pokox.exe` with no arguments also exits 0. `ctest -R ^pokox_starts$` passed.
+- MSYS2 is not verifiable on this machine: `C:/msys64` contains only `ucrt64/share` (no `bin`, no gcc or make) and no MinGW compiler is on PATH. The dependency-enabled Windows build was not attempted here: no vcpkg checkout exists and `VCPKG_ROOT` is unset.
 
 ### Verified on 2026-11-20
 

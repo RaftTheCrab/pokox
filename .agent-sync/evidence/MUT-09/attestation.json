@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-30T02:43:29Z",
+  "commit": "",
+  "exit": 0,
+  "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "implementer": "poko-mute",
+  "pubkey": "9rMKD6sw0iAeG0nZfS+oBq2iMONo5j7Odng5pWojn8M=",
+  "ran": "ctest --test-dir .tmp-build/implementer-nmake3 -R math -j 4 --output-on-failure",
+  "sig": "qjfBJlsvEVxVZRd3+XRh4w9zCb2q9yJJV6x9ImWwJXN4mjvLeRs3WAiDysAwrckvjmOVPQ0o5GKdVMI+2MR/Dw==",
+  "sig_alg": "ed25519",
+  "task": "MUT-09",
+  "verifier": "implementer"
+}

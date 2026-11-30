@@ -1,0 +1,10 @@
+agent: poko-net
+verifier: poko-engine
+id: NET-10
+commit: 
+fingerprint: a3d39bea0527248c37d5882ed83fcc9ed124c8f469eb86f9505d290c58eb5739
+ran: cmake --build .tmp-build/pe-nmake --target pokox_net_cube_sync_test && ctest --test-dir .tmp-build/pe-nmake -R pokox_net_cube_sync_test --output-on-failure
+verified_exit: 0
+submitted: 2026-11-30T00:09:10Z
+at: 2026-11-30T00:11:37Z
+note: 

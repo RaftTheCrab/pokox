@@ -1,0 +1,12 @@
+{
+  "agent": "poko-mute",
+  "budget_tokens": 0,
+  "joined": "2026-11-29T22:52:18Z",
+  "lanes": [
+    "MUT"
+  ],
+  "model": "",
+  "pubkey": "QEemNNLCZnMBiXiOxeIrnQ1EKA6tN0zwPt7fr/h/W+I=",
+  "rejoined": "2026-11-29T23:47:55Z",
+  "role": "mute"
+}

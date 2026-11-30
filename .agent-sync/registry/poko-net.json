@@ -1,0 +1,13 @@
+{
+  "agent": "poko-net",
+  "budget_tokens": 0,
+  "joined": "2026-11-29T22:52:18Z",
+  "lanes": [
+    "NET",
+    "BAK"
+  ],
+  "model": "",
+  "pubkey": "VMjwe1ST+RFp+XKE/LpofywVfXonf4NmET1YnQj5O6s=",
+  "rejoined": "2026-11-29T23:50:55Z",
+  "role": "net"
+}

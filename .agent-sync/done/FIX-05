@@ -1,0 +1,10 @@
+agent: implementer
+verifier: poko-tester
+id: FIX-05
+commit: 
+fingerprint: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+ran: python backend/storage/d1/tests/integration/test_word_reservations.py -v
+verified_exit: 0
+submitted: 2026-11-30T00:06:30Z
+at: 2026-11-30T00:06:40Z
+note: independent rerun

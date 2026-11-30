@@ -1,0 +1,11 @@
+{
+  "agent": "implementer",
+  "at": "2026-11-29T23:44:30Z",
+  "commit": "12fb1b2",
+  "exit": 0,
+  "files": [],
+  "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "note": "Migration backend/storage/d1/schema/0001_word_reservations.sql already present in scaffold and matches docs/plan/08-publishing-and-versions.md (table, global-only CHECK, partial unique index, seeded publish row). 5/5 tests pass, including the global-entry assertion.",
+  "ran": "python backend/storage/d1/tests/integration/test_word_reservations.py -v",
+  "task": "FIX-05"
+}

@@ -1,0 +1,11 @@
+{
+  "agent": "poko-mute",
+  "at": "2026-11-30T00:10:34Z",
+  "commit": "",
+  "exit": 0,
+  "files": [],
+  "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "note": "Tree-walk evaluator arithmetic already in tree from wave 1; re-ran the arithmetic acceptance: 3/3 pass.",
+  "ran": "ctest --test-dir .tmp-build/nmake -R mute_evaluator_unit|mute_math_accuracy|mute_math_bits",
+  "task": "MUT-03"
+}

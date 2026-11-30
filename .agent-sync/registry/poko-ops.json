@@ -1,0 +1,16 @@
+{
+  "agent": "poko-ops",
+  "budget_tokens": 0,
+  "joined": "2026-11-29T22:52:22Z",
+  "lanes": [
+    "PUB",
+    "VER",
+    "MOD",
+    "COM",
+    "OPS"
+  ],
+  "model": "",
+  "pubkey": "2AeXBi9cTaQUp9vab7f1iA9ivtOyDoVQJXUreAR6ZQQ=",
+  "rejoined": "",
+  "role": "ops"
+}

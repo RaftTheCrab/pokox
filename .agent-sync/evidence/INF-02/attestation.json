@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-30T02:46:29Z",
+  "commit": "",
+  "exit": 0,
+  "fingerprint": "f1049c7e9c2d5752c5c782fa221b222d668165cfed2d7ed654ae42a53827214b",
+  "implementer": "poko-tester",
+  "pubkey": "9rMKD6sw0iAeG0nZfS+oBq2iMONo5j7Odng5pWojn8M=",
+  "ran": "cmake --build .tmp-build/implementer-nmake3 --target pokox && .tmp-build/implementer-nmake3/pokox.exe --build-info",
+  "sig": "nC5/n8Mk2ZzynYipoafAkzAxovunEBmJCPRI4kvCN14cubRymcX1RavLqPydOf+wE+q71cjMqpZ9ZpEM6f+AAg==",
+  "sig_alg": "ed25519",
+  "task": "INF-02",
+  "verifier": "implementer"
+}

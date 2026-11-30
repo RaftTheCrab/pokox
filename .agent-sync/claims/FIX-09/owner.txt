@@ -1,0 +1,7 @@
+agent: implementer
+role: implementer
+task: FIX-09
+state: active
+started: 2026-11-29T23:46:57Z
+files:
+  tools/agentsync/gen_queue.py

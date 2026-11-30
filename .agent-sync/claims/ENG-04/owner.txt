@@ -1,0 +1,13 @@
+agent: poko-engine
+role: engine
+task: ENG-04
+state: active
+started: 2026-11-29T23:46:53Z
+files:
+  engine/rhi/src/device/opengl_clear_renderer.cpp
+  engine/rhi/include/poko/rhi/device/opengl_clear_renderer.hpp
+  engine/platform/src/window/sdl_platform.cpp
+  engine/platform/include/poko/platform/window/sdl_platform.hpp
+  engine/rhi/tests/unit/opengl_clear_faults.cpp
+  engine/rhi/tests/unit/run_seed_checks.py
+  docs/eng04-progress.md

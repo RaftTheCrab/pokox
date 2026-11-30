@@ -1,0 +1,14 @@
+{
+  "agent": "poko-economy",
+  "budget_tokens": 0,
+  "joined": "2026-11-29T22:52:22Z",
+  "lanes": [
+    "ECO",
+    "EXC",
+    "SIM"
+  ],
+  "model": "",
+  "pubkey": "ewE4h3KXedrC34QQGeR4MA6vGaDeai+RvoPf+MEapgw=",
+  "rejoined": "",
+  "role": "economy"
+}

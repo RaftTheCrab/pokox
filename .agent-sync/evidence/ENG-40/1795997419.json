@@ -1,0 +1,16 @@
+{
+  "agent": "poko-engine",
+  "at": "2026-11-30T00:10:19Z",
+  "commit": "none",
+  "exit": 0,
+  "files": [
+    "engine/rhi/include/poko/rhi/device/resource_retirement.hpp",
+    "engine/rhi/src/device/resource_retirement.cpp",
+    "engine/rhi/tests/unit/resource_retirement_test.cpp",
+    "CMakeLists.txt"
+  ],
+  "fingerprint": "12364bb768686f8420e56b1dfe12ce942d478af859d59241dfbea7f40934253d",
+  "note": "Adds poko/rhi/device/resource_retirement.hpp + resource_retirement.cpp (3-frame ring; retire() never destroys or waits; FIFO collect; flush for shutdown; throwing hook counted, not stranded; null owner/hook ignored) and pokox_rhi_retirement_test (10 cases, 1000-item bulk order check). Not called by a renderer yet: wiring the Vulkan/GL clear renderers onto it is the follow-up. 4/4 ctest passed in .tmp-build/pe-nmake, Debug MSVC 19.44, NMake.",
+  "ran": "cmake --build .tmp-build/pe-nmake --target pokox_rhi_retirement_test pokox_swapchain_frame_loop_test pokox_clear_backend_selection pokox_asset_store_test && cd .tmp-build/pe-nmake && ctest -R 'rhi_retirement|swapchain_frame_loop|clear_backend_selection|asset_store' -j 4 --output-on-failure",
+  "task": "ENG-40"
+}

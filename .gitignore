@@ -11,6 +11,10 @@
 # merge conflicts. Decisions that must survive a merge go to .agent-sync/messages/.
 /.agent-sync/bus/
 
+# Private keys for the verifier seats. The public half is in .agent-sync/registry/;
+# a private key in the tree would let the repo sign as any seat.
+/.agent-sync/keys/
+
 # Ephemeral checkout used by the GitHub Actions workflow.
 /_vcpkg/
 
@@ -114,3 +118,6 @@ desktop.ini
 # Local AI-tool state (Serena, Workbuddy and similar agents)
 .serena/
 .workbuddy-ai/
+
+# The Office runtime state (agent memory log, LLM traces)
+/office/data/

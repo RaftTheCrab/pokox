@@ -667,6 +667,17 @@ if(BUILD_TESTING)
   add_test(NAME pokox_swapchain_frame_loop_test COMMAND pokox_swapchain_frame_loop_test)
   set_tests_properties(pokox_swapchain_frame_loop_test PROPERTIES TIMEOUT 15)
 
+  # ENG-40: dropped GPU resources are freed only after the frames-in-flight
+  # ring has passed them, with no device wait on the release path.
+  add_executable(pokox_rhi_retirement_test
+    engine/rhi/src/device/resource_retirement.cpp
+    engine/rhi/tests/unit/resource_retirement_test.cpp)
+  target_include_directories(pokox_rhi_retirement_test PRIVATE engine/rhi/include)
+  target_compile_features(pokox_rhi_retirement_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_rhi_retirement_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_rhi_retirement_test COMMAND pokox_rhi_retirement_test)
+  set_tests_properties(pokox_rhi_retirement_test PROPERTIES TIMEOUT 15)
+
   # Production triangle/depth pass against isolated SDK doubles; not GPU acceptance.
   add_executable(pokox_mesh_pass_faults
     engine/rhi/src/device/vulkan_mesh_pass.cpp

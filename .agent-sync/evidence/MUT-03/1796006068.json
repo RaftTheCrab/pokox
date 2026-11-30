@@ -1,0 +1,11 @@
+{
+  "agent": "poko-mute",
+  "at": "2026-11-30T02:34:28Z",
+  "commit": "",
+  "exit": 0,
+  "files": [],
+  "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "note": "Pre-existing work: tree-walk evaluator committed 2026-11-23 (04fcd7c), before this queue was generated; row open only because the plan prose never said landed. I changed nothing - this claim lists no files. Acceptance re-run just now: ctest -R mute_evaluator_unit -> 1/1 pass; arithmetic asserted at evaluator_test.cpp:83 (f32 7.5, bits 0x40700000), :86 (f64 bits c012000000000000), overflow trap at :133. Pattern selects this row's test binary only.",
+  "ran": "ctest --test-dir .tmp-build/nmake -R mute_evaluator_unit",
+  "task": "MUT-03"
+}

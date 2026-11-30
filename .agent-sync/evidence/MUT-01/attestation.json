@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-30T00:29:42Z",
+  "commit": "617fa79",
+  "exit": 0,
+  "fingerprint": "dff33dcfb2d11999cf9648bd8971bce82cea8b63e1496b496bf70764d9ab98f7",
+  "implementer": "poko-mute",
+  "pubkey": "VMjwe1ST+RFp+XKE/LpofywVfXonf4NmET1YnQj5O6s=",
+  "ran": "ctest --test-dir .tmp-build/poko-net -R \"mute_lexer_golden|mute_parser_golden|mute_statement_golden|mute_declaration_golden|mute_semantic_golden|mute_evaluator_golden|mute_parser_reference|mute_evaluator_reference|mute_pkb_schema_draft_cli\"",
+  "sig": "Gyo+DscnBUcHyojsfBpXpSqtF6ZaZ1I4SFBIDphcTZ2FRI+X01RISNv9lMBi21/Zcv5v55/O7v1/JBbw8y37CA==",
+  "sig_alg": "ed25519",
+  "task": "MUT-01",
+  "verifier": "poko-net"
+}

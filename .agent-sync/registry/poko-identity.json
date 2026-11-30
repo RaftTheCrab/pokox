@@ -1,0 +1,13 @@
+{
+  "agent": "poko-identity",
+  "budget_tokens": 0,
+  "joined": "2026-11-29T22:52:19Z",
+  "lanes": [
+    "IDN",
+    "LEG"
+  ],
+  "model": "",
+  "pubkey": "KFe0A2hGfNbI684kkgbQP7k+nhApfcKwnQZemK6ZPn4=",
+  "rejoined": "",
+  "role": "identity"
+}

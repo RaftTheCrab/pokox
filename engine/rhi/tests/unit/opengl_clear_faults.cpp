@@ -101,7 +101,11 @@ int main() {
     CHECK(r.shutdown()); CHECK(fake::devices==0 && fake::contexts==0 && fake::chains==0 && glfake::contexts==0);
   }
   glfake::no_device=glfake::no_device_context=glfake::no_chain=glfake::throw_device=false;
-  glfake::non_srgb=true; CHECK(r.initialize(w)==RenderError::backend_failure); CHECK(r.shutdown()); glfake::non_srgb=false;
+  glfake::non_srgb=true; CHECK(r.initialize(w)==RenderError::backend_failure);
+  // The swapchain description alone can refuse the start: the probe must show
+  // the framebuffer itself was fine and name the swapchain as the failing check.
+  CHECK(!r.color_probe().swapchain_srgb && r.color_probe().queried && r.color_probe().framebuffer_srgb);
+  CHECK(r.shutdown()); glfake::non_srgb=false;
   glfake::old_version=true; CHECK(r.initialize(w)==RenderError::backend_failure); CHECK(r.shutdown()); glfake::old_version=false;
   for (int failure=0; failure<5; ++failure) {
     glfake::load_fails=failure==0; glfake::missing_proc=failure==1;
@@ -110,11 +114,19 @@ int main() {
     // A failed initialize() now cleans up immediately (pending impl), so the
     // GL library is unloaded for every failure mode, not just load failure.
     CHECK(glfake::library_refs==0 && glfake::framebuffer_binding==7);
+    // Each failure mode must be distinguishable in the probe, so a target run
+    // that refuses the start can say which check refused it.
+    const auto probe=r.color_probe();
+    if (failure==1 || failure==4) CHECK(probe.missing_procedure && !probe.queried);
+    else if (failure==2) CHECK(probe.queried && !probe.framebuffer_srgb && probe.encoding==0x2601 && probe.gl_error==0);
+    else if (failure==3) CHECK(probe.gl_error==0x0500 && !probe.queried);
+    else CHECK(!probe.queried && !probe.missing_procedure);
     CHECK(r.shutdown());
     CHECK(glfake::library_refs==0);
   }
   glfake::load_fails=glfake::missing_proc=glfake::invalid_proc=glfake::framebuffer_linear=glfake::gl_error=false;
   CHECK(r.initialize(w,false)==RenderError::none); CHECK(!fake::validation);
+  CHECK(r.color_probe().swapchain_srgb && r.color_probe().queried && r.color_probe().framebuffer_srgb && r.color_probe().gl_error==0);
   CHECK(glfake::library_refs==1 && glfake::framebuffer_binding==7);
   CHECK(r.initialize(w)==RenderError::already_initialized);
   CHECK(r.clear_and_present(blue)==RenderError::none && fake::color==blue);

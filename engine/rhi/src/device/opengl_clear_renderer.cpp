@@ -18,7 +18,7 @@ namespace {
 #else
 #define POKO_GL_CALL
 #endif
-bool default_framebuffer_is_srgb() noexcept {
+bool query_default_framebuffer(OpenGLClearRenderer::ColorProbe& probe) noexcept {
   constexpr unsigned draw_framebuffer = 0x8CA9, draw_binding = 0x8CA6;
   constexpr unsigned back_left = 0x0402, color_encoding = 0x8210, srgb = 0x8C40;
   using GetInt = void (POKO_GL_CALL *)(unsigned, int*);
@@ -37,16 +37,20 @@ bool default_framebuffer_is_srgb() noexcept {
   const auto bind = reinterpret_cast<Bind>(proc("glBindFramebuffer"));
   const auto get_attachment = reinterpret_cast<GetAttachment>(proc("glGetFramebufferAttachmentParameteriv"));
   const auto get_error = reinterpret_cast<GetError>(proc("glGetError"));
-  bool ok = false;
-  if (get_int && bind && get_attachment && get_error && get_error() == 0) {
-    int old_binding = 0, encoding = 0;
-    get_int(draw_binding, &old_binding);
-    if (old_binding != 0) bind(draw_framebuffer, 0);
-    get_attachment(draw_framebuffer, back_left, color_encoding, &encoding);
-    if (old_binding != 0) bind(draw_framebuffer, static_cast<unsigned>(old_binding));
-    ok = get_error() == 0 && encoding == static_cast<int>(srgb);
-  }
-  return ok;
+  probe.missing_procedure = !(get_int && bind && get_attachment && get_error);
+  if (probe.missing_procedure) return false;
+  probe.gl_error = get_error();
+  if (probe.gl_error != 0) return false;
+  int old_binding = 0, encoding = 0;
+  get_int(draw_binding, &old_binding);
+  if (old_binding != 0) bind(draw_framebuffer, 0);
+  get_attachment(draw_framebuffer, back_left, color_encoding, &encoding);
+  if (old_binding != 0) bind(draw_framebuffer, static_cast<unsigned>(old_binding));
+  probe.encoding = encoding;
+  probe.gl_error = get_error();
+  probe.queried = probe.gl_error == 0;
+  probe.framebuffer_srgb = probe.queried && encoding == static_cast<int>(srgb);
+  return probe.framebuffer_srgb;
 }
 #undef POKO_GL_CALL
 RenderError native_window(SDL_Window* window, Diligent::NativeWindow& native) {
@@ -108,6 +112,7 @@ OpenGLClearRenderer::OpenGLClearRenderer() noexcept = default;
 OpenGLClearRenderer::~OpenGLClearRenderer() { (void)shutdown(); }
 RenderError OpenGLClearRenderer::initialize(platform::SdlPlatform& platform, bool validation) noexcept {
   if (impl_) return RenderError::already_initialized;
+  probe_ = ColorProbe{};
   auto* window = platform.native_window();
   if (!window || platform.graphics_api() != platform::WindowGraphicsApi::opengl) return RenderError::invalid_window;
   if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0) return RenderError::not_drawable;
@@ -156,10 +161,19 @@ RenderError OpenGLClearRenderer::initialize(platform::SdlPlatform& platform, boo
     if (version.Major < 4 || (version.Major == 4 && version.Minor < 6))
       return RenderError::backend_failure;
     // Check both Diligent's description and the actual default framebuffer.
-    // Either check can fail independently, particularly with legacy WGL formats.
-    if (pending->swapchain->GetDesc().ColorBufferFormat != Diligent::TEX_FORMAT_RGBA8_UNORM_SRGB ||
-        !default_framebuffer_is_srgb()) {
-      std::fputs("OpenGL default framebuffer is not confirmed sRGB; refusing color-parity claim.\n", stderr);
+    // Either check can fail independently, particularly with legacy WGL formats,
+    // so the diagnostic below names the one that refused the start.
+    probe_.swapchain_srgb =
+        pending->swapchain->GetDesc().ColorBufferFormat == Diligent::TEX_FORMAT_RGBA8_UNORM_SRGB;
+    const bool framebuffer_srgb = query_default_framebuffer(probe_);
+    if (!probe_.swapchain_srgb || !framebuffer_srgb) {
+      std::fprintf(stderr,
+          "OpenGL color probe: swapchain=%s framebuffer=%s encoding=0x%04X gl_error=0x%04X missing_proc=%s;"
+          " refusing color-parity claim.\n",
+          probe_.swapchain_srgb ? "rgba8-srgb" : "not-srgb",
+          probe_.queried ? (probe_.framebuffer_srgb ? "srgb" : "not-srgb") : "unknown",
+          static_cast<unsigned>(probe_.encoding), probe_.gl_error,
+          probe_.missing_procedure ? "yes" : "no");
       return RenderError::backend_failure;
     }
     pending->initialized = true;
@@ -202,4 +216,5 @@ bool OpenGLClearRenderer::shutdown() noexcept {
   if (!impl_->cleanup()) return false;
   impl_.reset(); return true;
 }
+OpenGLClearRenderer::ColorProbe OpenGLClearRenderer::color_probe() const noexcept { return probe_; }
 } // namespace poko::rhi

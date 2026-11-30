@@ -1,0 +1,12 @@
+{
+  "agent": "poko-tester",
+  "budget_tokens": 0,
+  "joined": "2026-11-29T22:52:23Z",
+  "lanes": [
+    "INF"
+  ],
+  "model": "",
+  "pubkey": "J0l0HWwkeK1sEPPQ8Mck90Y3ROgFT2fXORHc04DTvYo=",
+  "rejoined": "2026-11-29T23:45:53Z",
+  "role": "tester"
+}
