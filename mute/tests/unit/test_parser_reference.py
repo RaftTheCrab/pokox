@@ -57,8 +57,8 @@ def reference(source):
 
 # The driver takes a file to match the golden test's I/O contract.
 import pathlib
-import tempfile
-with tempfile.TemporaryDirectory(prefix='poko parser reference ') as directory:
+from scratch import workspace
+with workspace(prefix='poko parser reference ') as directory:
     source_file = pathlib.Path(directory) / 'input.expr'
     for _ in range(500):
         source = expression(4)

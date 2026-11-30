@@ -3,7 +3,7 @@
 import pathlib
 import subprocess
 import sys
-import tempfile
+from scratch import workspace
 
 root = pathlib.Path(__file__).resolve().parents[3]
 fixture = root / 'mute/tests/fixtures/golden'
@@ -12,7 +12,7 @@ cases = [('arithmetic_precedence', 0), ('arithmetic_unary', 0),
          ('arithmetic_missing_close', 1), ('arithmetic_extra_close', 1),
          ('arithmetic_extra_token', 1), ('arithmetic_lex_error', 1),
          ('arithmetic_invalid_utf8', 1)]
-with tempfile.TemporaryDirectory(prefix='poko parser golden ') as tmp:
+with workspace(prefix='poko parser golden ') as tmp:
     actual = pathlib.Path(tmp) / 'actual.ast'
     for stem, expected_exit in cases:
         result = subprocess.run([sys.argv[1], str(fixture / (stem + '.expr'))], capture_output=True)

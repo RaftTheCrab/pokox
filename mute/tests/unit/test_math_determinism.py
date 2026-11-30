@@ -2,7 +2,7 @@ import copy
 import importlib.util
 import json
 from pathlib import Path
-import tempfile
+from scratch import workspace
 import unittest
 
 spec = importlib.util.spec_from_file_location('math_determinism', Path(__file__).parents[2] / 'tools' / 'math_determinism.py')
@@ -11,7 +11,7 @@ spec.loader.exec_module(m)
 
 class TraceTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        self.temp = workspace()
         self.addCleanup(self.temp.cleanup)
         self.p = Path(self.temp.name)
         self.corpus = m.load_corpus()

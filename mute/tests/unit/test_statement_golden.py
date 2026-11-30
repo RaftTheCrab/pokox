@@ -3,7 +3,7 @@
 import pathlib
 import subprocess
 import sys
-import tempfile
+from scratch import workspace
 
 root = pathlib.Path(__file__).resolve().parents[3]
 fixture = root / 'mute/tests/fixtures/golden'
@@ -16,7 +16,7 @@ cases = [
     ('statement_missing_rbrace', 1), ('statement_for_missing_in', 1),
     ('statement_match_missing_arrow', 1),
 ]
-with tempfile.TemporaryDirectory(prefix='poko statement golden ') as tmp:
+with workspace(prefix='poko statement golden ') as tmp:
     actual = pathlib.Path(tmp) / 'actual.ast'
     for stem, expected_exit in cases:
         result = subprocess.run([sys.argv[1], str(fixture / (stem + '.mute'))], capture_output=True)

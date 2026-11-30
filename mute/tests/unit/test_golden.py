@@ -3,14 +3,14 @@
 import pathlib
 import subprocess
 import sys
-import tempfile
+from scratch import workspace
 root = pathlib.Path(__file__).resolve().parents[3]
 fixture = root / 'mute/tests/fixtures/golden'
 spec = (root / 'docs/plan/04-mute.md').read_text(encoding='utf-8')
 example = spec.split('```', 2)[1].lstrip('\n').encode('utf-8')
 if (fixture / 'spec_example.mute').read_bytes() != example:
     raise SystemExit('Mute syntax example changed; review its golden fixture')
-with tempfile.TemporaryDirectory() as tmp:
+with workspace() as tmp:
     actual = pathlib.Path(tmp) / 'actual.txt'
     for stem, expected_exit in [('core', 0), ('newlines', 0), ('spec_example', 0), ('invalid', 1),
                                 ('bom', 1), ('utf8_error', 1), ('escape_error', 1),

@@ -4,10 +4,10 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tempfile
+from scratch import workspace
 
 root = Path(__file__).resolve().parents[2]
-with tempfile.TemporaryDirectory(prefix='poko mute unicode ') as directory:
+with workspace(prefix='poko mute unicode ') as directory:
     temp = Path(directory)
     for name in ('tools/generate_unicode_xid.py', 'src/lexer/unicode_xid.hpp',
                  'data/unicode/DerivedCoreProperties-15.1.0.txt'):

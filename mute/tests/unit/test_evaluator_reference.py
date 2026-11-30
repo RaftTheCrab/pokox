@@ -4,7 +4,7 @@ from pathlib import Path
 import random
 import subprocess
 import sys
-import tempfile
+from scratch import workspace
 rng=random.Random(0x4d555433)
 def make(depth):
     if depth==0 or rng.randrange(4)==0:
@@ -23,7 +23,7 @@ def make(depth):
         if -(1<<31)<=value<(1<<31):
             return '('+left+') '+op+' ('+right+')',value
     return '0',0
-with tempfile.TemporaryDirectory(prefix='poko evaluator reference ') as directory:
+with workspace(prefix='poko evaluator reference ') as directory:
     source=Path(directory)/'input.expr'
     for _ in range(600):
         expression,expected=make(4)
@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='poko evaluator reference ') as director
         if actual.returncode or actual.stdout!=wanted:
             raise SystemExit(f'{expression!r}: expected {wanted!r}, got {actual.stdout!r}, exit {actual.returncode}')
 # Independently exercise width boundaries and signed/unsigned overflow.
-with tempfile.TemporaryDirectory(prefix='poko evaluator widths ') as directory:
+with workspace(prefix='poko evaluator widths ') as directory:
     source=Path(directory)/'input.expr'
     for _ in range(500):
         signed=rng.choice([True,False]); bits=rng.choice([8,16,32,64])
@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix='poko evaluator widths ') as directory:
 # Compare bounded f32/f64 operations with explicit IEEE binary bit patterns.
 import struct
 import math
-with tempfile.TemporaryDirectory(prefix='poko evaluator floats ') as directory:
+with workspace(prefix='poko evaluator floats ') as directory:
     source=Path(directory)/'input.expr'
     for _ in range(400):
         width=rng.choice([32,64]); a=rng.randint(-4000,4000)/4; b=rng.randint(-4000,4000)/4

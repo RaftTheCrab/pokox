@@ -3,7 +3,7 @@
 import pathlib
 import subprocess
 import sys
-import tempfile
+from scratch import workspace
 
 root = pathlib.Path(__file__).resolve().parents[3]
 fixture = root / 'mute/tests/fixtures/golden'
@@ -17,7 +17,7 @@ cases = [
     ('semantic_trait', 1), ('semantic_unknown_type', 1),
     ('semantic_generic_arity', 1),
 ]
-with tempfile.TemporaryDirectory(prefix='poko semantic golden ') as tmp:
+with workspace(prefix='poko semantic golden ') as tmp:
     actual = pathlib.Path(tmp) / 'actual.ast'
     for stem, expected_exit in cases:
         result = subprocess.run([sys.argv[1], str(fixture / (stem + '.mute'))], capture_output=True)
