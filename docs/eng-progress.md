@@ -2104,3 +2104,38 @@ pokox_ui_document_test poko_glb2pmes pokox_pokomesh_test` clean under MSVC
 19.44; `ctest -R "pokox_json_test|pokox_ui_document_test|pokox_pokomesh_test"`
 → 3/3 passed; the full suite before the change → 178/178. Next queue item is
 STU-02 (constraint layout solver), which now has a typed tree to operate on.
+
+## STU-02 — constraint layout solver (2026-11-30)
+
+`solve_layout` (`poko/studio/ui_layout.hpp`, part of `poko_studio_ui_document`)
+turns a STU-01 document into absolute boxes for one viewport. It is
+deterministic and resolution-independent by construction: every size is
+resolved from the parent content box at solve time, so fixed boxes stay put
+and percent/fill boxes scale exactly with the viewport (the test asserts exact
+2x and 4x equality, not a tolerance).
+
+The box model: a child lives inside its parent's content box (parent rect
+minus the parent's padding), and its margin insets its own available area, so
+percent and fill are relative to what is actually available. Nine anchors
+place the box, with `offset` shifting it — positive offsets move inward from
+right/bottom anchors; `Stretch` pins all four edges and ignores width/height.
+min/max clauses are resolved against the same basis and win over fill; when a
+min and max conflict the min wins, and sizes never go negative.
+
+Constraints are absolute-edge equalities (`buyBtn.left == list.right + 8`)
+over left/right/top/bottom/width/height. After the intrinsic pass the solver
+orders relations so every relation runs after the ones that can change the
+edge it reads (and ancestors before descendants), applies each by moving or
+resizing the left-hand box, and re-solves that box's subtree so children
+follow. Malformed syntax, unknown node ids, duplicate ids and circular
+relations are errors with a `<node>.layout.constraints[i]` location; there is
+no half-solved result.
+
+*Verified 2026-11-30:* `pokox_ui_layout_test` (11 test bodies) covers the root
+fill rule, centered percent sizing, every anchor position with offsets,
+stretch, padding/margin insets, min/max clamps, exact 2x/4x resolution
+scaling, edge relations with offsets, subtree re-solve, every error code and
+duplicate ids. Build of `pokox_ui_layout_test` and `pokox_ui_document_test`
+clean under MSVC 19.44; `ctest -R "pokox_ui_layout_test|pokox_ui_document_test"`
+→ 2/2 passed. Next queue item is STU-03 (maker canvas with rulers and
+9-slice), which can now draw from solved boxes.
