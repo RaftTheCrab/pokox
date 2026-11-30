@@ -298,6 +298,13 @@ target_compile_features(poko_job PUBLIC cxx_std_20)
 target_link_libraries(poko_job PUBLIC Threads::Threads)
 set_target_properties(poko_job PROPERTIES CXX_EXTENSIONS OFF)
 
+# ENG-32: arena allocator over caller-owned storage, with per-arena watermarks
+# and a leak report naming each outstanding block by arena and tag.
+add_library(poko_allocator STATIC engine/foundation/src/allocator.cpp)
+target_include_directories(poko_allocator PUBLIC engine/foundation/include)
+target_compile_features(poko_allocator PUBLIC cxx_std_20)
+set_target_properties(poko_allocator PROPERTIES CXX_EXTENSIONS OFF)
+
 # Dependency-free canonical CBOR codec (ENG-14): decode for config/scene, and
 # the deterministic encoder scene files are written with.
 add_library(poko_cbor STATIC engine/foundation/src/cbor.cpp)
@@ -573,6 +580,12 @@ if(BUILD_TESTING)
   set_target_properties(pokox_job_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_job_test COMMAND pokox_job_test)
   set_tests_properties(pokox_job_test PROPERTIES TIMEOUT 60)
+
+  add_executable(pokox_allocator_test engine/foundation/tests/unit/allocator_test.cpp)
+  target_link_libraries(pokox_allocator_test PRIVATE poko_allocator)
+  set_target_properties(pokox_allocator_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_allocator_test COMMAND pokox_allocator_test)
+  set_tests_properties(pokox_allocator_test PROPERTIES TIMEOUT 30)
   # ENG-60: header-only Q16.16 fixed-point primitives; the sqrt reference
   # sweep makes this heavier than a typical unit test.
   add_executable(pokox_fixed_test engine/foundation/tests/unit/fixed_test.cpp)

@@ -1939,3 +1939,83 @@ Still open, named so nobody mistakes this for a drawn avatar:
   imported — PokoMesh has no skeleton.
 - Nothing renders it yet: there is no windowed `pokox_client`, so the demo
   keeps its placeholder avatar even though `Poko.pmes` now loads.
+
+## ENG-31 — dependency-token job system (2026-11-30)
+
+The header and implementation were written in an earlier session but were not
+part of the build and had no test. This entry finishes the unit.
+
+`poko::job::JobSystem` (`engine/foundation/include/poko/foundation/job.hpp`,
+`engine/foundation/src/job.cpp`, target `poko_job`) takes work as a body plus the
+tokens it depends on. A job is queued only when every named dependency finished,
+a throwing body is counted by `failures()` and treated as finished so dependents
+still run, and `wait_all()` blocks until nothing is outstanding and then retires
+the finished slots. `submit(workers = 0)` runs bodies inline, which gives the
+same results without threads. The constructor caps workers at 64 and slots at
+65,535; the token is a 16-bit slot index plus a 16-bit generation, so a recycled
+slot cannot be addressed by an old token until that slot has been retired 65,536
+times.
+
+`engine/foundation/tests/unit/job_test.cpp` (`pokox_job_test`) checks dependency
+order (a body sees its dependencies' effects), fan-in on two branches, one token
+used by several dependents and waited on repeatedly, rejection of null and stale
+tokens and of empty bodies, failure isolation, and the counters. The determinism
+check is the acceptance for this task: a 64-leaf → 4-merge → 1-reduce graph
+writes per-index slots, and the whole vector plus the final total must be
+bit-identical to the inline run for worker counts 1, 2, 3, 4, 8 and 16, five
+repeats each, with every body also asserting it observed only finished inputs.
+A 2,048-job independent workload is run three times and compared slot by slot.
+
+Evidence:
+
+- `ctest -R pokox_job_test` in `.tmp-build/nmake` (Debug MSVC): `100% tests
+  passed, 0 tests failed out of 1`, 1.32 s.
+- The same binary run ten times in a row: ten passes, no flakes.
+- AddressSanitizer build (`-DCMAKE_CXX_FLAGS="/fsanitize=address /EHsc"`,
+  `-DCMAKE_EXE_LINKER_FLAGS="/fsanitize=address"` in `.tmp-build/owner-job-asan`):
+  `PASS: job system dependency order, token lifetime, failures, determinism`,
+  exit 0.
+
+Corrected while writing the test, both documented in the header: `completed()`
+counts bodies that returned normally (a throwing body is counted by
+`failures()`, so the two add up to every finished body), and a token from
+another `JobSystem` is only detected as dead when its bits do not match a live
+slot here, so tokens must never cross systems.
+
+Nothing consumes `poko_job` yet; the first caller is the frame-graph work that
+follows ENG-31 in the queue.
+
+## ENG-31 — dependency-token job system (2026-11-30)
+
+`poko::job::JobSystem` (`engine/foundation/include/poko/foundation/job.hpp`,
+`engine/foundation/src/job.cpp`, target `poko_job`) runs each body after the
+tokens it names. A token is submitted, waited on and passed as a dependency; it
+stays live until `wait_all()` retires finished slots and bumps their generation,
+so a recycled slot is not addressed by an old token until its 16-bit generation
+wraps (65,536 retirements of that slot). Workers are bounded at 64; 0 runs
+bodies inline on the submitting thread in submission order. A throwing body is
+counted by `failures()` and treated as complete so dependents still run; the
+exception never escapes a worker. Determinism contract: a body only observes its
+own transitive dependencies, so results keyed by the body's slot are identical
+however independent jobs interleave.
+
+`pokox_job_test` (ctest #20, TIMEOUT 60) covers dependency order, token lifetime
+and stale-token rejection, failure isolation, counters, and reruns one sim graph
+under different worker counts expecting identical results. Passed repeatedly and
+under ASan.
+
+## ENG-32 — tracked arena allocator (2026-11-30)
+
+`poko::memory::Allocator` (`engine/foundation/include/poko/foundation/allocator.hpp`,
+`engine/foundation/src/allocator.cpp`, target `poko_allocator`) carves arenas from
+caller-owned storage. Each arena tracks used and peak; live blocks are handles
+with a slot index and generation, so a stale, double-freed or foreign handle
+returns false and changes nothing. `leak_report()` names every outstanding block
+by arena and tag. Allocation never throws; exhaustion returns `{}` and leaves the
+arena untouched. One thread owns an allocator (no internal locking).
+
+`pokox_allocator_test` (ctest #21) covers watermarks, 16/128-byte alignment,
+exhaustion, stale and double free, the leak report and handle lifetime. One test
+fix: `Storage` was `alignas(std::max_align_t)`, which is 8 on MSVC, so a 256-byte
+arena could not yield a 256-byte 16-aligned block; it is now `alignas(64)`.
+Passed in the suite and under ASan.
