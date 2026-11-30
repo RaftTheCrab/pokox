@@ -100,6 +100,64 @@ void test_open_rejects_the_wrong_rule(const std::string& scene, const std::strin
   check(!error.empty(), "a rejected open explains itself");
 }
 
+// MUT-45: the loop opens exactly one host-owned viewport camera, and a rule that
+// re-aims it every tick changes what is drawn and nothing that is hashed.
+void test_camera_aim_is_outside_the_tick_hash(const std::string& scene,
+                                              const std::string& rule) {
+  poko::shell::DemoLoop plain;
+  std::string error;
+  check(plain.open(scene, "demo_arena_score", rule, &error), "camera test loop opens");
+  check(poko::mute::camera_count(plain.cameras()) == 1, "the loop opens one viewport camera");
+
+  const auto default_aim = plain.camera();
+  check(default_aim.has_value(), "the viewport camera is readable");
+  if (!default_aim.has_value()) return;
+  check(default_aim->yaw.raw() == 39322, "viewport yaw starts at the shell default");
+  check(default_aim->distance.raw() == 157286, "viewport distance starts at the shell default");
+
+  // Same rule, one extra hostcall: orbit the camera a quarter radian per tick and
+  // then run the unmodified body.
+  const std::string marker = "fn tick(n: i32) -> i32 {";
+  const std::size_t at = rule.find(marker);
+  check(at != std::string::npos, "the demo rule has a tick function to wrap");
+  if (at == std::string::npos) return;
+  std::string camera_rule =
+      "host 141 camera_orbit(handle: i32, delta_yaw: i32, delta_pitch: i32) -> i32\n";
+  camera_rule += rule.substr(0, at);
+  camera_rule += "fn tick_body(n: i32) -> i32 {";
+  camera_rule += rule.substr(at + marker.size());
+  camera_rule +=
+      "\nfn tick(n: i32) -> i32 {\n"
+      "  camera_orbit(65537, 16384, 0);\n"
+      "  return tick_body(n);\n"
+      "}\n";
+
+  poko::shell::DemoLoop orbiting;
+  check(orbiting.open(scene, "demo_arena_score", camera_rule, &error),
+        "the camera-driving rule opens");
+
+  const auto plain_hashes = run(plain, 600);
+  const auto orbiting_hashes = run(orbiting, 600);
+  check(plain_hashes.size() == 600 && orbiting_hashes.size() == 600, "both runs complete");
+  check(plain_hashes == orbiting_hashes,
+        "re-aiming the camera leaves every tick hash unchanged");
+  check(plain.score() == orbiting.score(), "re-aiming the camera leaves the score unchanged");
+
+  const auto plain_aim = plain.camera();
+  const auto aimed = orbiting.camera();
+  check(plain_aim.has_value() && aimed.has_value(), "both viewport cameras are readable");
+  if (!plain_aim.has_value() || !aimed.has_value()) return;
+  check(plain_aim->yaw.raw() == 39322, "the plain rule never re-aims the camera");
+  check(aimed->yaw.raw() == 39322 + 600 * 16384, "the camera rule's orbit lands once per tick");
+
+  // A stale camera handle fails at the handler and changes nothing.
+  poko::mute::CameraHostContext detached;
+  poko::mute::HostcallTable table;
+  for (const auto& def : poko::mute::camera_hostcall_defs(detached))
+    check(table.add(def) == poko::mute::HostcallTable::AddError::ok, "camera defs register");
+  check(poko::mute::camera_flush(detached) == 0, "an empty camera buffer applies nothing");
+}
+
 }  // namespace
 
 int main() {
@@ -110,6 +168,7 @@ int main() {
   test_two_runs_agree(scene, rule);
   test_hashes_move_and_the_rule_acts(scene, rule);
   test_open_rejects_the_wrong_rule(scene, rule);
+  test_camera_aim_is_outside_the_tick_hash(scene, rule);
 
   if (failures != 0) {
     std::cerr << failures << " failure(s)\n";

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "poko/mute/stdlib_camera.hpp"
 #include "poko/mute/stdlib_world.hpp"
 #include "poko/scene/runtime.hpp"
 #include "poko/scene/scene.hpp"
@@ -47,6 +48,10 @@ class DemoLoop {
   [[nodiscard]] std::uint32_t tick_index() const noexcept;
   [[nodiscard]] std::int32_t score() const noexcept;
   [[nodiscard]] const mute::WorldHostContext& world() const noexcept;
+  // MUT-45: the host-owned cameras and, for the viewport, the aim in effect for
+  // this tick. Presentation state — not part of the tick hash.
+  [[nodiscard]] const mute::CameraHostContext& cameras() const noexcept;
+  [[nodiscard]] std::optional<mute::CameraView> camera() const noexcept;
   [[nodiscard]] const scene::World& scene_world() const noexcept;
 
  private:

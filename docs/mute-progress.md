@@ -1751,3 +1751,72 @@ script that queues `entity_spawn(4, 131072, 0, 0)`, flushes it to a `created`
 delta and then reads the x transform back through `entity_at` +
 `entity_transform` (131072).
 
+
+# MUT-45 — approved camera controls (2026-11-30)
+
+The camera is the second presentation surface behind the MUT-35 hostcall boundary
+(MUT-43/44 was the world). `mute/include/poko/mute/stdlib_camera.hpp` +
+`mute/src/stdlib/stdlib_camera.cpp` publish six ids, and
+`mute/data/stdlib/camera.mute` declares them to scripts:
+
+| id | script signature | effect |
+|---|---|---|
+| 137 | `camera_count() -> i32` | live host-owned cameras |
+| 138 | `camera_at(rank) -> i32` | handle in ascending slot order, 0 past the end |
+| 139 | `camera_view(handle, field) -> i32` | raw Q16.16 yaw/pitch/distance/target x,y,z |
+| 140 | `camera_set_view(h, yaw, pitch, distance, tx, ty, tz) -> i32` | queues the whole aim |
+| 141 | `camera_orbit(h, d_yaw, d_pitch) -> i32` | queues an aim delta |
+| 142 | `camera_zoom(h, d_distance) -> i32` | queues a distance delta |
+
+Cameras are host-owned. `camera_open`/`camera_close` are C++ host calls with no
+script binding: a rule can find and re-aim a camera but cannot create one, so the
+set of cameras a client frames is the set its host opened. Eight live cameras are
+the cap. Handles reuse the MUT-43 encoding, `(generation << 16) | (slot + 1)`,
+`0` is never issued, and a released slot's generation advances, so a stale handle
+fails instead of addressing whatever reused the slot. A generation that reaches
+the 16-bit ceiling retires the slot for good rather than wrapping, because
+wrapping would reissue handles that old scripts may still hold.
+
+View changes are deferred. `camera_set_view`, `camera_orbit` and `camera_zoom`
+queue a `CameraCommand` (cap 64) and never touch the camera inside the tick;
+`camera_flush` applies the buffer in submission order at the tick boundary, so a
+script sees one camera per tick, an orbit lands on the view a preceding set_view
+wrote, and a command whose handle a `camera_close` retired earlier in the same
+flush is dropped and not counted. Pitch clamps to ±91 750 raw (±1.4 rad), inside
+the ±π/2 where the look-at basis degenerates, and distance to 32 768–1 310 720 raw
+(0.5–20 m), the same window `render::OrbitCamera` clamps to, so an approved aim is
+never silently re-clamped later.
+
+Authority and replay. Every def requires `capability_ui` — a camera is
+presentation, not simulation — and every def is marked non-serializable: a replay
+whose result depended on framing would make the tick hash presentation-dependent.
+Camera state is deliberately outside `hash_tick`.
+
+Host side, `render::OrbitCamera` gained `set_aim(yaw, pitch, distance)` with the
+same clamps as `orbit()`/`zoom()`, and `set_target(x, y, z)` with origin as the
+default, so every existing projection is unchanged and a host can apply an
+approved view directly. `DemoLoop` opens one viewport camera at yaw 39 322
+(0.6 rad), pitch 22 938 (0.35 rad) and distance 157 286 (2.4 m) — the renderer's
+defaults — registers the camera surface with `capability_ui` granted, flushes it
+after the world flush, and exposes `cameras()` and `camera()`.
+
+Coverage. `mute/tests/unit/stdlib_camera_test.cpp` pins the handle layout, slot
+reuse, the live-camera cap, clamping on open and on flush, submission order,
+in-flush staleness, the pending cap, each def's id/arity/capability/version, and
+runs a real script through `camera_hostcall_defs`: the orbit and set_view queue,
+`camera_view` still reads the tick's camera before the flush and the new yaw
+(65 536) after it, and the same script traps with `capability_denied` and changes
+nothing when Ui is withheld. `mute/tests/unit/stdlib_camera_surface_test.cpp`
+pins the six script declarations (names, ids, arities) against the C++ enum.
+`engine/render/tests/unit/camera_test.cpp` now covers `set_target` (the target
+maps to NDC 0,0,0) and `set_aim` clamping. `client/windows/bridge` gains the
+decisive case: the demo rule wrapped to orbit 0.25 rad every tick produces the
+same 600 tick hashes and the same score as the unmodified rule, while its camera
+yaw advances exactly 600 × 16 384 raw.
+
+*Verified 2026-11-30:* `cmake --build .tmp-build/dev-camera --target
+poko_mute_stdlib_camera_test poko_mute_stdlib_camera_surface_test
+pokox_camera_test pokox_demo_loop_test poko_client_demo_determinism` → exit 0;
+`ctest --test-dir .tmp-build/dev-camera -R
+"mute_stdlib_camera|mute_stdlib_world|pokox_camera|demo_loop|demo_determinism"`
+→ 7/7 passed.

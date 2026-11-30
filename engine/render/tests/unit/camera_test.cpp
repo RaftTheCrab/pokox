@@ -51,7 +51,23 @@ int main() {
   CHECK(camera.pitch() < 1.57f);
   camera.zoom(100.f);
   CHECK(camera.distance() >= 0.5f);
+
+  // MUT-45: a host applying an approved view can aim at a point and set all three
+  // aim fields at once, with the same clamps orbit() and zoom() apply.
+  camera.set_target(1.f, 2.f, 3.f);
+  CHECK(camera.target()[0] == 1.f && camera.target()[1] == 2.f && camera.target()[2] == 3.f);
+  const auto on_target = transform(camera.view_proj(), {1.f, 2.f, 3.f, 1.f});
+  CHECK(near(on_target[0] / on_target[3], 0.f));
+  CHECK(near(on_target[1] / on_target[3], 0.f));
+  CHECK(on_target[3] > 0.f);
+  CHECK(on_target[2] / on_target[3] > 0.f && on_target[2] / on_target[3] < 1.f);
+  camera.set_aim(-0.4f, 5.f, 0.01f);
+  CHECK(camera.yaw() == -0.4f);
+  CHECK(camera.pitch() < 1.57f);
+  CHECK(camera.distance() >= 0.5f);
+  camera.set_aim(0.f, 0.f, 1e9f);
+  CHECK(camera.distance() <= 20.f);
   if (failures) return 1;
-  std::puts("PASS: camera target, Vulkan depth, aspect, orbit and zoom");
+  std::puts("PASS: camera target, Vulkan depth, aspect, orbit, zoom and absolute aim");
   return 0;
 }

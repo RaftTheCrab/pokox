@@ -57,16 +57,21 @@ void OrbitCamera::zoom(float wheel_detents) noexcept {
   // Wheel up (positive) dollies in; scale is exponential for smooth feel.
   distance_ = std::clamp(distance_ * std::pow(0.9f, wheel_detents), kMinDist, kMaxDist);
 }
+void OrbitCamera::set_aim(float yaw, float pitch, float distance) noexcept {
+  yaw_ = yaw;
+  pitch_ = std::clamp(pitch, kMinPitch, kMaxPitch);
+  distance_ = std::clamp(distance, kMinDist, kMaxDist);
+}
 
 std::array<float, 16> OrbitCamera::view_proj() const noexcept {
   const float cp = std::cos(pitch_), sp = std::sin(pitch_);
   const float cy = std::cos(yaw_), sy = std::sin(yaw_);
-  const float eye[3] = {distance_ * cp * sy, distance_ * sp, distance_ * cp * cy};
-  const float target[3] = {0.f, 0.f, 0.f};
+  const float eye[3] = {target_[0] + distance_ * cp * sy, target_[1] + distance_ * sp,
+                        target_[2] + distance_ * cp * cy};
   const float up[3] = {0.f, 1.f, 0.f};
   std::array<float, 16> proj{}, view{};
   perspective(proj, kFovY, aspect_, kNear, kFar);
-  look_at(view, eye, target, up);
+  look_at(view, eye, target_, up);
   std::array<float, 16> out{};
   multiply(out, proj, view);
   return out;

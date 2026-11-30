@@ -90,6 +90,10 @@ struct DemoLoop::Impl {
   scene::World world;
   WorldProjection projection;
   mute::WorldHostContext script;
+  // MUT-45: one host-owned viewport camera a rule may re-aim. Its aim is
+  // presentation, so it stays out of hash_tick.
+  mute::CameraHostContext camera;
+  std::uint32_t camera_handle = mute::kCameraInvalidHandle;
   mute::HostcallTable table;
   mute::EmitResult emitted;
   mute::VmModule module;
@@ -241,7 +245,25 @@ bool DemoLoop::open(std::string_view pkx_bytes, std::string_view rule_name,
     }
   }
   s.environment.hostcalls = &s.table;
-  s.environment.capabilities = mute::capability_replicate | mute::capability_spawn;
+  s.environment.capabilities =
+      mute::capability_replicate | mute::capability_spawn | mute::capability_ui;
+
+  // The viewport camera the windowed shell draws through. A rule can re-aim it
+  // but cannot open or close one, so the camera set stays the host's.
+  s.camera_handle = mute::camera_open(
+      s.camera, mute::CameraView{math::Fixed::from_raw(39322),
+                                 math::Fixed::from_raw(22938),
+                                 math::Fixed::from_raw(157286),
+                                 math::FixedVec3{math::Fixed::zero(), math::Fixed::zero(),
+                                                 math::Fixed::zero()}});
+  if (s.camera_handle == mute::kCameraInvalidHandle) {
+    return fail(out_error, "loop: camera slot unavailable");
+  }
+  for (const mute::HostcallDef& def : mute::camera_hostcall_defs(s.camera)) {
+    if (s.table.add(def) != mute::HostcallTable::AddError::ok) {
+      return fail(out_error, "rule: hostcall registration failed");
+    }
+  }
 
   s.open = true;
   return true;
@@ -277,6 +299,11 @@ std::optional<std::uint64_t> DemoLoop::tick(std::string* out_error) {
   const std::size_t applied = mute::world_flush(s.script, &delta);
   (void)delta;
 
+  // Camera aim lands here too, in submission order, and is deliberately absent
+  // from the hash: re-aiming the camera changes what is drawn, never what is
+  // simulated.
+  (void)mute::camera_flush(s.camera);
+
   s.score += points;
   const std::uint64_t hash = s.hash_tick(points, applied);
   ++s.tick;
@@ -287,6 +314,12 @@ bool DemoLoop::is_open() const noexcept { return impl_ != nullptr && impl_->open
 std::uint32_t DemoLoop::tick_index() const noexcept { return impl_->tick; }
 std::int32_t DemoLoop::score() const noexcept { return impl_->score; }
 const mute::WorldHostContext& DemoLoop::world() const noexcept { return impl_->script; }
+const mute::CameraHostContext& DemoLoop::cameras() const noexcept { return impl_->camera; }
+std::optional<mute::CameraView> DemoLoop::camera() const noexcept {
+  const mute::CameraSlot* slot = mute::camera_find(impl_->camera, impl_->camera_handle);
+  if (slot == nullptr) return std::nullopt;
+  return slot->view;
+}
 const scene::World& DemoLoop::scene_world() const noexcept { return impl_->world; }
 
 }  // namespace poko::shell

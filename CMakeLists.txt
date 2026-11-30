@@ -189,6 +189,14 @@ target_link_libraries(poko_mute_stdlib_world PUBLIC poko_mute_program poko_build
 target_compile_features(poko_mute_stdlib_world PUBLIC cxx_std_20)
 set_target_properties(poko_mute_stdlib_world PROPERTIES CXX_EXTENSIONS OFF)
 
+# MUT-45: approved camera controls over the MUT-35 boundary. Host-owned cameras,
+# guest-visible handles, aims queued to the tick boundary.
+add_library(poko_mute_stdlib_camera STATIC mute/src/stdlib/stdlib_camera.cpp)
+target_include_directories(poko_mute_stdlib_camera PUBLIC mute/include)
+target_link_libraries(poko_mute_stdlib_camera PUBLIC poko_mute_program poko_build_options)
+target_compile_features(poko_mute_stdlib_camera PUBLIC cxx_std_20)
+set_target_properties(poko_mute_stdlib_camera PROPERTIES CXX_EXTENSIONS OFF)
+
 # MUT-54: tick-tagged lifecycle and game event dispatch.
 add_library(poko_mute_events STATIC mute/src/stdlib/events.cpp)
 target_include_directories(poko_mute_events PUBLIC mute/include)
@@ -772,6 +780,14 @@ if(BUILD_TESTING)
   target_compile_definitions(poko_mute_stdlib_world_surface_test PRIVATE
     MUTE_WORLD_SURFACE="${CMAKE_CURRENT_SOURCE_DIR}/mute/data/stdlib/world.mute")
   add_test(NAME mute_stdlib_world_surface COMMAND poko_mute_stdlib_world_surface_test)
+  add_executable(poko_mute_stdlib_camera_test mute/tests/unit/stdlib_camera_test.cpp)
+  target_link_libraries(poko_mute_stdlib_camera_test PRIVATE poko_mute_stdlib_camera poko_mute_semantic poko_mute_parser)
+  add_test(NAME mute_stdlib_camera_unit COMMAND poko_mute_stdlib_camera_test)
+  add_executable(poko_mute_stdlib_camera_surface_test mute/tests/unit/stdlib_camera_surface_test.cpp)
+  target_link_libraries(poko_mute_stdlib_camera_surface_test PRIVATE poko_mute_stdlib_camera poko_mute_parser)
+  target_compile_definitions(poko_mute_stdlib_camera_surface_test PRIVATE
+    MUTE_CAMERA_SURFACE="${CMAKE_CURRENT_SOURCE_DIR}/mute/data/stdlib/camera.mute")
+  add_test(NAME mute_stdlib_camera_surface COMMAND poko_mute_stdlib_camera_surface_test)
   add_executable(poko_mute_events_test mute/tests/unit/events_test.cpp)
   target_link_libraries(poko_mute_events_test PRIVATE poko_mute_events)
   add_test(NAME mute_events_unit COMMAND poko_mute_events_test)
@@ -2027,6 +2043,7 @@ target_link_libraries(poko_client_demo_loop PUBLIC
   poko_client_scene_startup
   poko_mute_program
   poko_mute_semantic
+  poko_mute_stdlib_camera
   poko_mute_stdlib_world
   poko_scene)
 target_compile_features(poko_client_demo_loop PUBLIC cxx_std_20)
