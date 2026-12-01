@@ -209,8 +209,14 @@ target_include_directories(poko_mute_build_tool PUBLIC mute/include)
 target_link_libraries(poko_mute_build_tool PUBLIC poko_mute_package)
 target_compile_features(poko_mute_build_tool PUBLIC cxx_std_20)
 set_target_properties(poko_mute_build_tool PROPERTIES CXX_EXTENSIONS OFF)
+add_library(poko_mute_preflight STATIC mute/src/package/preflight.cpp)
+target_include_directories(poko_mute_preflight PUBLIC mute/include)
+target_link_libraries(poko_mute_preflight PUBLIC poko_mute_build_tool poko_mute_semantic)
+target_compile_features(poko_mute_preflight PUBLIC cxx_std_20)
+set_target_properties(poko_mute_preflight PROPERTIES CXX_EXTENSIONS OFF)
+
 add_executable(poko_mute_build mute/tools/mute_build.cpp)
-target_link_libraries(poko_mute_build PRIVATE poko_mute_build_tool)
+target_link_libraries(poko_mute_build PRIVATE poko_mute_build_tool poko_mute_preflight)
 target_compile_features(poko_mute_build PRIVATE cxx_std_20)
 
 # MUT-06: bounded initial functions and locals interpreter.
@@ -881,6 +887,11 @@ if(BUILD_TESTING)
            "${CMAKE_CURRENT_SOURCE_DIR}/mute/tests/fixtures/mut55_sample")
   add_test(NAME mute_build_cli COMMAND poko_mute_build
            "${CMAKE_CURRENT_SOURCE_DIR}/mute/tests/fixtures/mut55_sample")
+  add_executable(poko_mute_preflight_test mute/tests/unit/preflight_test.cpp)
+  target_link_libraries(poko_mute_preflight_test PRIVATE poko_mute_preflight)
+  add_test(NAME mute_preflight_unit COMMAND poko_mute_preflight_test)
+  add_test(NAME mute_preflight_cli COMMAND poko_mute_build
+           "${CMAKE_CURRENT_SOURCE_DIR}/mute/tests/fixtures/mut55_sample" --preflight)
   add_executable(poko_mute_math_dump mute/tests/unit/deterministic_math_dump.cpp)
   target_link_libraries(poko_mute_math_dump PRIVATE poko_mute_math)
   add_executable(poko_mute_bytecode_vm_test mute/tests/unit/bytecode_vm_test.cpp)

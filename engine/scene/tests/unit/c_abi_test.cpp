@@ -118,10 +118,12 @@ int main() {
   CHECK(status.code == POKO_SCENE_ERR_ARGUMENT);
 
   // Free order the shell must use: worlds first, then the assets and the doc.
+  // Every world first: ~World gives its mesh references back to the asset
+  // table, so freeing the assets while any world is alive is a use-after-free.
   poko_scene_world_free(rebuilt);
-  poko_scene_assets_free(assets);  // a live world would have been a bug above
-  poko_scene_commands_free(commands);
   poko_scene_world_free(world);
+  poko_scene_commands_free(commands);
+  poko_scene_assets_free(assets);  // a live world would have been a bug above
   poko_scene_doc_free(doc);
   poko_scene_doc_free(nullptr);  // harmless
 

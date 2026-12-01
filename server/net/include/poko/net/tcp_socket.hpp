@@ -17,6 +17,7 @@
 #include <arpa/inet.h>
 #include <cerrno>
 #include <fcntl.h>
+#include <netdb.h> // addrinfo, getaddrinfo, freeaddrinfo (ws2tcpip.h on Win32)
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <sys/select.h>
@@ -55,6 +56,26 @@ inline bool socket_would_block() {
   return ::WSAGetLastError() == WSAEWOULDBLOCK;
 #else
   return errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR;
+#endif
+}
+
+// A non-blocking connect() reports "started, not finished" differently per
+// platform: Winsock raises WSAEWOULDBLOCK, POSIX raises EINPROGRESS. Kept
+// separate from socket_would_block() because EINPROGRESS is not a retryable
+// condition for read/write, only for an in-flight connect.
+//
+// Not WSAEINPROGRESS: on Winsock that means a blocking 1.1 call is already in
+// progress on this thread, a real misuse error, not a pending connect.
+// EINTR is listed because POSIX says a connect() interrupted by a signal is
+// NOT aborted; it completes asynchronously. So it must fall through to the
+// writability wait below and must never be reissued, which would give
+// EADDRINUSE or EISCONN rather than a fresh attempt.
+inline bool socket_connect_in_progress() {
+#ifdef _WIN32
+  const int err = ::WSAGetLastError();
+  return err == WSAEWOULDBLOCK;
+#else
+  return errno == EINPROGRESS || errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR;
 #endif
 }
 
@@ -305,7 +326,7 @@ inline TcpSocket tcp_connect(const std::string& host, std::uint16_t port, int ti
       continue;
     }
     const int rc = ::connect(fd, it->ai_addr, static_cast<int>(it->ai_addrlen));
-    if (rc != 0 && !socket_would_block()) {
+    if (rc != 0 && !socket_connect_in_progress()) {
       last_error = last_socket_error_string();
       continue;
     }

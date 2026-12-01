@@ -1,6 +1,9 @@
 // MUT-55 CLI: validate a local mute.toml/mute.lock project and print the
 // canonical build plan. --emit-lock writes the plan lock for bootstrapping.
+// --preflight (PUB-02) prints the publish preflight report: build verdict,
+// caps and determinism per source.
 #include "poko/mute/build_tool.hpp"
+#include "poko/mute/preflight.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -23,12 +26,13 @@ bool read_file(const std::filesystem::path& path, std::string& out) {
 
 int main(int argc, char** argv) {
   if (argc < 2 || argc > 3) {
-    std::cerr << "usage: poko_mute_build <project-dir> [--emit-lock]\n";
+    std::cerr << "usage: poko_mute_build <project-dir> [--emit-lock|--preflight]\n";
     return 64;
   }
   const std::filesystem::path root{argv[1]};
   const bool emit_lock = argc == 3 && std::string_view{argv[2]} == "--emit-lock";
-  if (argc == 3 && !emit_lock) {
+  const bool preflight = argc == 3 && std::string_view{argv[2]} == "--preflight";
+  if (argc == 3 && !emit_lock && !preflight) {
     std::cerr << "unknown option: " << argv[2] << '\n';
     return 64;
   }
@@ -61,6 +65,12 @@ int main(int argc, char** argv) {
       return 1;
     }
     lock_text = text;
+  }
+  if (preflight) {
+    const auto report = poko::mute::run_preflight(
+      *manifest, sources, lock_text ? std::optional<std::string_view>{*lock_text} : std::nullopt);
+    std::cout << poko::mute::dump_preflight(report);
+    return report.ok() ? 0 : 1;
   }
   const auto result = poko::mute::build_project(
     *manifest, sources, lock_text ? std::optional<std::string_view>{*lock_text} : std::nullopt);

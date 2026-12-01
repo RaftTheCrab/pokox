@@ -196,13 +196,19 @@ void test_released_description_is_created_again() {
   FakeCreate state;
   TransientRenderTargetPool pool({&state, create_target, destroy_target}, 1);
   void* first = pool.acquire(desc(4, 4, 1));
+  const int first_id = static_cast<Target*>(first)->id;
   pool.advance_frame();  // idle window of 1: released after one frame
   CHECK(pool.live() == 0);
+  // `first` is destroyed by now, so comparing the raw pointer to the next one
+  // is undefined: the allocator may legitimately hand back the same address.
+  // The target id is the stable identity, so assert a genuinely new target.
   void* second = pool.acquire(desc(4, 4, 1));
   CHECK(second != nullptr);
   CHECK(pool.created() == 2);
   CHECK(pool.reused() == 0);
-  CHECK(first != second);
+  CHECK(static_cast<Target*>(second)->id != first_id);
+  CHECK(state.destroyed.size() == 1);
+  CHECK(state.destroyed[0] == first_id);
 }
 
 void test_custom_idle_window() {

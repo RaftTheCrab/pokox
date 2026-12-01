@@ -16,7 +16,10 @@
 #pragma comment(lib, "ws2_32.lib")
 #else
 #include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>  // O_CLOEXEC for the wakeup pipe
 #include <netinet/in.h>
+#include <poll.h>   // poll() for the interruptible accept wait
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -138,6 +141,8 @@ void ensure_wsa() {}
 // must not wedge the listener or the caller. Both waits are bounded by these.
 constexpr int kSocketTimeoutMs = 2000;
 constexpr int kPumpWaitMs = 2000;
+// A console line is short; this only stops a peer growing the buffer forever.
+constexpr std::size_t kMaxRequestBytes = 64 * 1024;
 
 }  // namespace
 
@@ -296,6 +301,15 @@ struct LocalConsoleServer::Impl {
   SocketHandle listen_sock = kInvalidSocket;
   std::atomic<bool> stop_requested{false};
   std::thread thread;
+#ifndef _WIN32
+  // Closing a socket does NOT wake another thread already blocked in accept()
+  // on Linux; that thread stays parked and the join() in stop() never returns.
+  // (Winsock does unblock the call, which is why this only bites on POSIX.)
+  // So the accept wait goes through select() on the listener plus this pipe,
+  // and stop() writes a byte to wake it.
+  int wake_read = -1;
+  int wake_write = -1;
+#endif
 };
 
 LocalConsoleServer::LocalConsoleServer(Console& console)
@@ -339,17 +353,74 @@ bool LocalConsoleServer::start(std::uint16_t port) {
   port_ = ntohs(bound.sin_port);
   impl_->listen_sock = s;
   impl_->stop_requested = false;
+#ifndef _WIN32
+  int wake[2] = {-1, -1};
+  // O_CLOEXEC: the engine spawns tools, and an inherited read end would keep
+  // this pipe alive in the child.
+  if (pipe2(wake, O_CLOEXEC) != 0) {
+    close_socket(s);
+    impl_->listen_sock = kInvalidSocket;
+    return false;
+  }
+  impl_->wake_read = wake[0];
+  impl_->wake_write = wake[1];
+#endif
   running_ = true;
 
+  // std::thread construction can throw (EAGAIN under thread exhaustion); the
+  // listener and the pipe would leak if it did.
+  try {
   impl_->thread = std::thread([this] {
     while (!impl_->stop_requested.load()) {
+#ifndef _WIN32
+      // Wait on the listener and the wakeup pipe together so stop() can end
+      // this thread; a bare accept() here would be uninterruptible.
+      // poll() rather than select(): an fd >= FD_SETSIZE (1024) would make
+      // FD_SET write past the end of fd_set, and a long-running engine can
+      // hold more than 1024 descriptors by the time the console starts.
+      pollfd waits[2];
+      waits[0].fd = impl_->listen_sock;
+      waits[0].events = POLLIN;
+      waits[0].revents = 0;
+      waits[1].fd = impl_->wake_read;
+      waits[1].events = POLLIN;
+      waits[1].revents = 0;
+      const int ready = poll(waits, 2, -1);
+      if (ready < 0) {
+        if (errno == EINTR) continue;
+        break;
+      }
+      if (waits[1].revents != 0) break;  // stop() asked us to end
+      if ((waits[0].revents & POLLIN) == 0) continue;
+#endif
       SocketHandle client = accept(impl_->listen_sock, nullptr, nullptr);
-      if (client == kInvalidSocket) break;
+      if (client == kInvalidSocket) {
+#ifndef _WIN32
+        // A peer that vanished between poll() and accept(), a signal, or a
+        // momentary fd shortage must not kill the console for the rest of the
+        // process; only a genuinely broken listener ends the loop.
+        if (errno == EINTR || errno == ECONNABORTED || errno == EAGAIN ||
+            errno == EWOULDBLOCK || errno == EMFILE || errno == ENFILE) {
+          continue;
+        }
+#endif
+        break;
+      }
 
       set_socket_timeouts(client, kSocketTimeoutMs);
       std::string line;
       char buf[256];
-      for (;;) {
+      // SO_RCVTIMEO bounds ONE recv, not the whole read. A client that sends a
+      // byte just inside each timeout would keep this loop alive forever and
+      // wedge stop(), so the whole request gets a deadline and the stop flag is
+      // honoured between reads.
+      const auto read_deadline =
+          std::chrono::steady_clock::now() + std::chrono::milliseconds(kSocketTimeoutMs);
+      while (!impl_->stop_requested.load()) {
+        if (std::chrono::steady_clock::now() >= read_deadline) {
+          line.clear();  // incomplete request: answer nothing, drop the client
+          break;
+        }
 #ifdef _WIN32
         const int n = recv(client, buf, sizeof(buf), 0);
 #else
@@ -358,6 +429,14 @@ bool LocalConsoleServer::start(std::uint16_t port) {
         if (n <= 0) break;
         line.append(buf, static_cast<std::size_t>(n));
         if (line.find('\n') != std::string::npos) break;
+        if (line.size() > kMaxRequestBytes) {  // no unbounded growth from a peer
+          line.clear();
+          break;
+        }
+      }
+      if (impl_->stop_requested.load()) {
+        close_socket(client);
+        break;
       }
 
       // Execute on the owner thread: this thread only queues the line and
@@ -377,15 +456,47 @@ bool LocalConsoleServer::start(std::uint16_t port) {
       close_socket(client);
     }
   });
+  } catch (...) {
+    running_ = false;
+    port_ = 0;
+    close_socket(impl_->listen_sock);
+    impl_->listen_sock = kInvalidSocket;
+#ifndef _WIN32
+    if (impl_->wake_write >= 0) close(impl_->wake_write);
+    if (impl_->wake_read >= 0) close(impl_->wake_read);
+    impl_->wake_write = -1;
+    impl_->wake_read = -1;
+#endif
+    return false;
+  }
   return true;
 }
 
 void LocalConsoleServer::stop() {
   if (!impl_ || !running_) return;
   impl_->stop_requested = true;
+#ifndef _WIN32
+  // Wake the accept thread first: on POSIX, closing the listener underneath it
+  // would leave it blocked and the join() below would never return.
+  if (impl_->wake_write >= 0) {
+    const char byte = 1;
+    ssize_t written = 0;
+    do {
+      written = write(impl_->wake_write, &byte, 1);
+    } while (written < 0 && errno == EINTR);
+  }
+  if (impl_->thread.joinable()) impl_->thread.join();
+  close_socket(impl_->listen_sock);
+  impl_->listen_sock = kInvalidSocket;
+  if (impl_->wake_write >= 0) close(impl_->wake_write);
+  if (impl_->wake_read >= 0) close(impl_->wake_read);
+  impl_->wake_write = -1;
+  impl_->wake_read = -1;
+#else
   close_socket(impl_->listen_sock);
   impl_->listen_sock = kInvalidSocket;
   if (impl_->thread.joinable()) impl_->thread.join();
+#endif
   running_ = false;
   port_ = 0;
 }
