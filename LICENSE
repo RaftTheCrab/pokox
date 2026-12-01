@@ -1,31 +1,50 @@
-# PokoX Proprietary License
+# PokoX Source-Available Proprietary License
 
 Copyright (c) 2026 the PokoX project authors. All rights reserved.
+
+## Purpose: Transparency Without Permissive Copying
+
+This repository is made publicly visible for **transparency**, not as a
+permissive open-source license. Because PokoX is a **non-profit, zero-budget
+project**, we cannot spend money on commercial Windows 11 code-signing
+certificates or paid app-store signing infrastructure for Android APKs.
+Making the source code inspectable is how we show users and reviewers
+exactly how the applications, runtime, and network protocols work—and allow
+anyone to audit or build from source locally to verify binary behavior.
+
+Viewing this repository does **not** grant permission to copy, clone for
+external distribution, rebrand, sell, or re-release the Software.
 
 ## 1. Ownership
 
 PokoX, including all source code, documentation, specifications, assets,
 build scripts, and associated materials in this repository (the
-"Software"), is proprietary and confidential. No license, express or
-implied, is granted except as expressly stated in a separate written
+"Software"), is proprietary to the PokoX project. No license, express or
+implied, is granted except as expressly stated below or in a separate written
 agreement signed by an authorized representative of the PokoX project.
 
-## 2. No rights granted by access
+## 2. Permitted inspection and no external rights
 
-Access to this repository — including membership in the project
-distribution list, collaborator status, pull request access, or any other
-form of participation — does **not** grant any right to copy, modify for
-external use, redistribute, sublicense, publish, sell, or otherwise
-release any part of the Software outside of the project.
+Anyone may view this repository, inspect how the Software operates, and
+build it locally for personal verification or security auditing.
+
+However, access to this repository — including public visibility,
+collaborator status, pull request access, or any other form of
+participation — does **not** grant any right to copy, modify for external
+use, redistribute, sublicense, publish, sell, or otherwise release any
+part of the Software outside the project.
 
 ## 3. Permitted contributor activity
 
-A person who is a member of the project or who has been expressly
-authorized to contribute (a "Contributor") may, solely for the purpose of
-contributing to the Software within this repository:
+Anyone who contributes to the Software — including project members,
+expressly authorized contributors, and public users submitting bug fixes
+or pull requests (each a "Contributor", and recognized as a participating
+member of the project community upon contributing) — may, solely for the
+purpose of contributing to the Software within this repository:
 
 - view, edit, and save changes to the Software;
-- submit pull requests and participate in code review; and
+- fork within the hosting platform solely to submit pull requests and
+  participate in code review; and
 - build and test the Software locally for that purpose.
 
 Contributor rights are limited to the acts listed above. A Contributor
@@ -42,12 +61,13 @@ build, binary, asset, document, or other output derived from the Software
 to any third party. Release of any kind requires a separate written
 agreement.
 
-## 5. Confidentiality
+## 5. Non-public materials
 
-The Software and all non-public information encountered through it are
-confidential. Contributors must not disclose non-public information
-outside the project except as required by law or as authorized in
-writing.
+While this repository is publicly viewable for transparency, any
+non-public credentials, keys, private correspondence, or restricted
+materials encountered by a Contributor remain confidential and must not
+be disclosed outside the project except as required by law or as
+authorized in writing.
 
 ## 6. Third-party components
 

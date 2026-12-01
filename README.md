@@ -1,11 +1,22 @@
-# Project Poko (PokoX)
+# Project Poko (PokoX — pronounced *Poko-Ex*)
 
 ![PokoX](PokoX.jpg)
 
-**Project Poko** is a 3D game platform and creation kit for Windows and Android. Players use **PokoX** to launch and play games, creators use **Poko Studio** to build and publish them, moderators use **Poko Mod** to review reports and replays, and everything runs on **Mute**—a deterministic scripting language where client prediction and server authority share the same code.
+**Project Poko** (**PokoX**, read as **"Poko-Ex"**) is a free, non-profit 3D game platform and creation kit for Windows and Android. Players use **PokoX** to launch and play games, creators use **Poko Studio** to build and publish them, moderators use **Poko Mod** to review reports and replays, and everything runs on **Mute**—a deterministic scripting language where client prediction and server authority share the same code.
+
+## Why This Exists
+
+Project Poko started around **June 8, 2026** from a simple moment while playing a game with a friend: *"What if I made a sandboxed game platform similar to games like Roblox, but completely free?"*
+
+The first attempt failed miserably—the scope was huge, the architecture wasn't ready, and things broke faster than they could be built. After stepping back and rethinking the design over the next few months, the pieces finally clicked: a clean C++20 runtime, a deterministic scripting language (**Mute**), declarative `.pkB` authority validation, and native Windows/Android shells came together into a working system.
+
+- **Non-Profit & Not For Sale**: Project Poko is a non-profit initiative and is not for sale.
+- **Free for Players**: There are no paid tiers, no cash-ins, and nothing sold by PokoX for real money.
+- **Developer-Funded / Community Hosting**: The platform itself does not sell hosting or charge players. Beyond free-tier and donated community nodes, **developers** are the ones who spend on or bring their own servers (BYOS) for their games.
 
 ## Contents
 
+- [Platform Rules, Legal & Pokoins Policy](#platform-rules-legal--pokoins-policy)
 - [Applications](#applications) — [PokoX](#pokox) · [Poko Studio](#poko-studio) · [Poko Mod](#poko-mod)
 - [Mute](#mute)
 - [Player Features](#player-features)
@@ -13,6 +24,7 @@
 - [How It Works](#how-it-works)
 - [Building from Source](#building-from-source)
 - [Project Layout](#project-layout)
+- [Credits & Acknowledgements](#credits--acknowledgements)
 - [Third-Party Libraries & Credits](#third-party-libraries--credits)
 - [License](#license)
 
@@ -21,6 +33,39 @@
 | **PokoX** | Players | Windows, Android | Game launcher, `.pkx` chunk streaming, offline play, multiplayer client |
 | **Poko Studio** | Creators | Windows, Android | Visual UI Maker, asset packager, Mute editor/debugger, publishing preflight |
 | **Poko Mod** | Moderators | Windows | Live server/session browser, `.pkB` replay viewer, dual-vote case management |
+
+---
+
+## Platform Rules, Legal & Pokoins Policy
+
+> **Draft Notice**: The legal documents under [`docs/legal/`](docs/legal/) are engineering drafts prepared for formal legal counsel review prior to public launch. See [`docs/plan/20-legal-privacy.md`](docs/plan/20-legal-privacy.md) for the compliance checklist and data-retention map.
+
+- **Pokoins are not real money**: Pokoins have **zero cash value**. They **cannot be bought, sold, or traded for real currency**, and they are **non-transferable outside PokoX**.
+- **Developer external sales (allowed) vs. player RMT (prohibited)**: Creators may sell their own copyright-owned games, access keys, or standalone assets **externally** outside PokoX (with PokoX taking 0% and never touching payments), provided they accept sole responsibility for taxes/refunds, disclose that PokoX is not the seller, and do not tie sales to Pokoins. **Player-to-player real-money trading (RMT)**—such as players selling in-game pets, items, or accounts for cash—is strictly prohibited, and developers are required to include these terms.
+- **No secondary market or cash-out**: There is no peer-to-peer real-money trading, no cash-out, and no real-money consideration between users. Game shares are virtual support units only, not financial securities or investments.
+- **No farming or bypassing**: Automating accounts for grants or payouts, tampering with authority validation, or bypassing publishing gates and moderation rules is prohibited.
+- **Privacy by design**: Refresh tokens stay in the OS keystore (Windows Credential Manager / Android Keystore), telemetry is minimal and opt-in with zero ad tracking, and replay rings exclude inventory and economy fields.
+- **Age & safety protections**: Online play requires an account (guest mode is offline single-player only). Users under 13 require parental consent (COPPA), and users 13–17 have restricted chat and no Exchange access.
+- **DMCA & copyright**: Creators retain copyright in their games and assets, granting PokoX a license to host and distribute them. Infringing content is handled through the published DMCA takedown and counter-notice process.
+
+### Legal & Governance Documents
+
+| Document | Scope |
+|---|---|
+| [Terms of Service](docs/legal/ToS.md) | Eligibility, non-monetary service terms, user obligations, and enforcement |
+| [Virtual Currency & Refund Terms](docs/legal/Virtual-Currency-and-Refund-Terms.md) | Pokoins rules, ledger authority, activity proof, holds, and reversal policy |
+| [Marketplace & Exchange Terms](docs/legal/Marketplace-and-Exchange-Terms.md) | Asset sales, game shares, 85%/15% tax-pool split, and 18+ Exchange rules |
+| [Developer Agreement](docs/legal/Developer-Agreement.md) | Publishing rights, `.pkx`/`.pkB` obligations, BYO server terms, and payouts |
+| [End User License Agreement (EULA)](docs/legal/EULA.md) | Client software license and usage restrictions |
+| [Community Guidelines](docs/legal/Community-Guidelines.md) | Acceptable behavior, content rules, and safety standards |
+| [Privacy Policy](docs/legal/Privacy-Policy.md) | Data collection, GDPR/CCPA/PIPL rights, and retention |
+| [Children's Privacy Notice](docs/legal/Childrens-Privacy-Notice.md) | COPPA parental consent, age gates, and restricted account tiers |
+| [Data Map](docs/legal/Data-Map.md) | Where user, ledger, replay, and audit data live and how long each is kept |
+| [DMCA Policy](docs/legal/DMCA-Policy.md) | Copyright takedown, counter-notice, and repeat-infringer process |
+| [Moderator Code of Conduct](docs/legal/Moderator-Code-of-Conduct.md) | Hash-key usage, dual-vote neutrality, privacy, and appeal handling |
+| [Vendor DPA Checklist](docs/legal/Vendor-DPA-Checklist.md) | Third-party infrastructure processor agreements |
+| [Security Policy](SECURITY.md) | Vulnerability reporting and disclosure |
+| [Code of Conduct](CODE_OF_CONDUCT.md) & [Contributing](CONTRIBUTING.md) | Contributor standards and project participation |
 
 ---
 
@@ -277,6 +322,13 @@ See [docs/build.md](docs/build.md) for Windows (MSVC / NMake), Linux, and vcpkg 
 
 ---
 
+## Credits & Acknowledgements
+
+- **Founding & Planning**: **Raft-The-Crab** — Founder, project planner, and lead vision.
+- **AI Acknowledgements**: Special thanks to **Claude**, **Gemini** (including Gemini 4 Hydrogen), **ChatGPT**, and **HY4** (Chinese AI model) for assistance across architecture planning, specifications, code, and documentation.
+
+---
+
 ## Third-Party Libraries & Credits
 
 Project Poko builds on the following open-source libraries and tools:
@@ -297,4 +349,4 @@ Project Poko builds on the following open-source libraries and tools:
 
 ## License
 
-Project Poko / PokoX is proprietary software; see [LICENSE](LICENSE) for full terms. Third-party dependencies listed above retain their respective open-source licenses.
+Project Poko / PokoX is **source-available proprietary software**—made publicly viewable for **transparency**, not for copying or redistribution. Because this is a non-profit, \$0-budget project, we cannot pay for commercial Windows 11 code-signing certificates or paid Android store/signing infrastructure; publishing the source lets anyone inspect how the applications work and verify builds locally. See [LICENSE](LICENSE) for full terms. Third-party dependencies listed above retain their respective open-source licenses.
