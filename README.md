@@ -22,11 +22,16 @@ The first attempt failed miserably—the scope was huge, the architecture wasn't
 - [Player Features](#player-features)
 - [Developer Features](#developer-features)
 - [How It Works](#how-it-works)
+- [Supported Platforms & Requirements](#supported-platforms--requirements)
+- [Project Status & Roadmap](#project-status--roadmap)
 - [Building from Source](#building-from-source)
 - [Project Layout](#project-layout)
+- [How to Contribute](#how-to-contribute)
+- [FAQ](#faq)
 - [Credits & Acknowledgements](#credits--acknowledgements)
 - [Third-Party Libraries & Credits](#third-party-libraries--credits)
 - [License](#license)
+- [Contact](#contact)
 
 | Application | Who it's for | Platforms | What it does |
 |---|---|---|---|
@@ -292,6 +297,36 @@ flowchart LR
 
 ---
 
+## Supported Platforms & Requirements
+
+| Target | Minimum OS | Graphics Backends (Target) | Notes |
+|---|---|---|---|
+| **Windows** | Windows 11+ (x64) | Direct3D 12 (preferred), Vulkan, OpenGL 4.6 fallback | Used for PokoX, Poko Studio, and Poko Mod |
+| **Android** | Android 11+ (ARM64) | Vulkan (preferred), OpenGL ES 3.2 fallback | Used for PokoX and Poko Studio |
+| **Linux** | Development / CI host | Vulkan / OpenGL | Used for building and automated tests (not a release target) |
+
+- **To play**: No paid accounts or special hardware required; cached single-player games run offline within an 8 GB LRU chunk cache.
+- **To build from source**: CMake 3.28+, a C++20 compiler (MSVC on Windows, GCC/Clang on Linux), Git, Python 3.9+ (for tests), Rust (for the Windows `egui` shell), and vcpkg + DiligentCore for graphics-enabled builds.
+
+---
+
+## Project Status & Roadmap
+
+Project Poko is actively in development—the core engine, language, and server foundations are working and tested, while the end-user applications are still being assembled:
+
+- **Working today**:
+  - Cross-platform C++20 engine foundation, SDL3 windowing, and Diligent/Vulkan clear-color rendering
+  - Deterministic fixed-point physics (broadphase, GJK/EPA, sequential-impulse solver, character controller) and visual `f32` solver
+  - **Mute** lexer, parser, compiler, register VM, deterministic math (`musl`/`fdlibm`), standard library, and local build tool
+  - Server stack: identity & device TOFU binding, UDP/WebSocket networking with ChaCha20-Poly1305 & XOR-FEC, `.pkB` schema authority, replay ring, and matchmaker
+  - **Poko** character source (`assets/characters/Poko.blend`), textures, animations, and glTF export
+- **In progress**:
+  - Full **PokoX** launcher, **Poko Studio** UI Maker / scene editor, and **Poko Mod** UI integration
+  - `.pkx` asset importer and Android APK packaging
+  - Formal legal counsel review of all drafts in [`docs/legal/`](docs/legal/) before public launch
+
+---
+
 ## Building from Source
 
 Requires **CMake 3.28+**, a **C++20** compiler, **Git**, and **Python 3.9+** (for tests). Dependency-enabled graphics builds also use **vcpkg** and **DiligentCore**.
@@ -319,6 +354,33 @@ See [docs/build.md](docs/build.md) for Windows (MSVC / NMake), Linux, and vcpkg 
 | [`assets/characters/`](assets/characters/Poko.md) | Poko character `.blend` source, textures, scripts, renders, and glTF export |
 | [`docs/plan/`](docs/plan/README.md) | Architecture specifications, roadmap, and design documents |
 | [`docs/build.md`](docs/build.md) | Build instructions, platform status, and CI configuration |
+
+---
+
+## How to Contribute
+
+Contributors are welcome—anyone who submits a bug fix, pull request, or improvement is recognized as a participating member of the project community under [LICENSE](LICENSE).
+
+- **Code & Bug Fixes**: Fork on GitHub solely to open a pull request, follow [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and run the local CTest suite before submitting.
+- **Translations & Accessibility**: Help review or refine localized strings and RTL layouts.
+- **Community Server Nodes**: Once hosting opens up, community members can donate server capacity to run game sessions (donated nodes are isolated and never access account, ledger, or moderation data).
+- **Security Issues**: Please report vulnerabilities privately per [SECURITY.md](SECURITY.md) or via **pokox.commercial@gmail.com**.
+
+---
+
+## FAQ
+
+**Is PokoX really free?**
+Yes. Project Poko is a non-profit, \$0-budget project. There are no paid platform tiers, no subscriptions, and Pokoins cannot be bought with real money.
+
+**Can developers earn money on PokoX?**
+Yes—creators can sell their own copyright-owned games, access keys, or standalone assets externally (e.g., on their own site or storefront) with PokoX taking 0%. However, player-to-player real-money trading (like selling in-game pets or items for cash) and Pokoins cash-outs are strictly prohibited.
+
+**Why is the source code public if it isn't MIT or GPL?**
+Transparency. As a non-profit without budget for commercial Windows 11 code-signing certificates or paid Android store infrastructure, making the code inspectable lets anyone audit how the apps work and verify local builds. You can contribute bug fixes, but you cannot copy or re-release the project as your own.
+
+**Why aren't the apps ready to download yet?**
+The deterministic engine, Mute VM, and server authority layers are built and tested first so that cross-platform simulation hashes match before the full PokoX, Poko Studio, and Poko Mod UIs ship.
 
 ---
 
@@ -350,3 +412,9 @@ Project Poko builds on the following open-source libraries and tools:
 ## License
 
 Project Poko / PokoX is **source-available proprietary software**—made publicly viewable for **transparency**, not for copying or redistribution. Because this is a non-profit, \$0-budget project, we cannot pay for commercial Windows 11 code-signing certificates or paid Android store/signing infrastructure; publishing the source lets anyone inspect how the applications work and verify builds locally. See [LICENSE](LICENSE) for full terms. Third-party dependencies listed above retain their respective open-source licenses.
+
+---
+
+## Contact
+
+For questions, inquiries, or legal/licensing requests, reach out to our official email: **pokox.commercial@gmail.com**.
