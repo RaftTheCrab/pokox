@@ -2656,3 +2656,168 @@ tampered text, a different signer, a corrupted staged payload and invalid versio
 payload are rejected. `pokox_update_manifest_test` still passes; `ctest -R
 "pokox_publish_signing_test|pokox_update_manifest_test"` passed 2/2. CLI smoke: keygen printed a
 128-hex public key and sign produced a manifest for a 13-byte payload with the expected fields.
+
+## PUB-03 — submission endpoint gates (2026-12-01)
+
+`server/publishing` — the server side of `POST /publish/submit` (doc 08: the endpoint "verifies
+the signature and the gates (capability audit, determinism lint)"). `review_submission` re-runs
+every gate from the raw submission through PUB-01's manifest crypto and the PUB-02 preflight; a
+client-produced report is never trusted. Gates run in order and the first failure wins: signed
+manifest parse, ECDSA signature against the release anchor, staged payload size and SHA-256,
+submitted canonical `mute.lock` (a missing lock is rejected), the MUT-55 build and lock verdict,
+then per source the determinism lint and the capability policy ceiling. Each rejection carries
+`RejectionReason` (machine) and a deterministic `detail` naming the gate and source. The HTTP
+transport, R2 upload and GitHub source mirror remain infrastructure outside this module.
+
+*Verified 2026-12-01:* `pokox_publish_submission_test` built and passed — an accepted signed,
+staged, locked submission, and one crafted rejection per gate: tampered manifest text and a
+different signer (`bad_signature`), garbage manifest (`malformed_manifest`), in-place payload byte
+(`payload_hash_mismatch`), appended byte (`payload_size_mismatch`), removed payload
+(`payload_missing`), missing or altered lock (`lock_mismatch`), `now()` without an allow line
+(`determinism_failed`), `allow: Telepathy` (`determinism_failed`), ceiling 0 over `Net, Time`
+(`capability_exceeds_policy`), and the `name()` table. Full suite after the change: 204/204 passed
+(`ctest -j 12 -E version_integration`); `version_integration` was excluded because its temp
+CMake+ninja build hangs on the environment's ninja-before-first-step stall, which also predates
+this change.
+
+## PUB-04 — R2 content-addressed storage (2026-12-01)
+
+`server/publishing` — published artifacts are stored under the SHA-256 of their bytes, the same
+64-lowercase-hex cid form the update manifest and the chunk table use (doc 15: "chunks dedupe
+globally by CID in R2"). `ContentStore::put` writes an object once at `<root>/<xx>/<cid>` (the
+first hex byte shards the local mirror; on R2 the keys stay flat,
+`r2://poko-games/<cid>`) and every object carries the CDN contract
+`immutable, max-age=31536000`. A second put of the same bytes re-hashes the existing object and
+only counts a dedupe hit when it still hashes true, writing nothing; an object that no longer
+hashes (corrupt or truncated) is rewritten by the next put instead of being trusted. `get`
+re-hashes before returning bytes (`hash_mismatch`), `get_range` serves streamed windows
+(offset+length, bounds checked), `verify_all` sweeps the mirror, and content type is sidecar
+metadata that never changes the cid. The R2 HTTP transport and account plumbing remain
+infrastructure outside this module.
+
+*Verified 2026-12-01:* `pokox_publish_object_store_test` built and passed (ctest #206) — cids
+cross-checked against the update manifest's independent `file_sha256_hex` plus the `hello world`
+and empty-string vectors; same bytes twice keep one object and do not rewrite it (mtime
+unchanged); a second store over the same root dedupes; different bytes never dedupe; a flipped
+byte fails `get` with `hash_mismatch`, appears in `verify_all`, and the next put repairs it;
+ranges, missing and malformed cids (`invalid_cid`, `not_found`, `invalid_range`), the 64 MiB cap
+(`too_large`), empty objects, metadata normalization, and sidecar-free reads. This environment's
+ninja stall (the orchestrator does not drain a child's stdout pipe, so `cl` blocks once
+`/showIncludes` fills the 4 KB pipe) still prevents `ninja` from building the target, so the six
+planned edges from `ninja -t commands` were replayed with output redirected to files and the
+result ran through `ctest -R pokox_publish_object_store_test`. Full suite after the change:
+205/205 passed (`ctest -j 12 -E version_integration`, 309.5 s); `version_integration` stays
+excluded for the same environment stall.
+
+## PUB-05 — D1 release manifests (2026-12-02)
+
+`server/publishing` — the release registry and its version pointer. Releases are words ordered
+by an append-only `position` (assigned as max+1 per game inside the publish transaction); the
+game's live word is the authoritative pointer clients, the matchmaker and Studio resolve
+against. `ReleaseRegistry::publish` validates the request, writes the release and moves the
+pointer together, so the pointer never names a release that was not written;
+`resolve_live` returns the pointer target, `resolve_latest` the highest-positioned published
+release, and `rollback` moves the pointer to an earlier word and deletes nothing. The release
+manifest is canonical CBOR (`poko_cbor`) with doc 08's field list plus the game id and the FIX
+F7 revision byte; `manifest_cid` is the SHA-256 of those bytes, so byte-identical manifests
+share a cid in the PUB-04 store. The registry enforces only the structural bounds the manifest
+format needs (non-empty words up to 96 bytes, 64/32-lowercase-hex cids and WordKeys, hex
+signatures, revision <= 3, previous word equals the live word); word policy and reservations
+stay with VER-02, WordKey derivation with VER-03, and the full publish-validation chain with
+VER-05. `backend/storage/d1/schema/0002_release_registry.sql` adds the remaining registry
+tables — `games`, `releases` with its three UNIQUE constraints, `migrations`, `client_builds`
+and the partial `idx_live` — so 0001 keeps only `word_reservations`. The D1 database and
+Worker remain infrastructure outside the module.
+
+*Verified 2026-12-02:* `pokox_publish_release_registry_test` built and passed (ctest #206 in
+the `-E version_integration` run) — the manifest decodes back to the same tree and re-encodes
+to the same bytes and cid; a chain of releases resolves live to the newest, rollback moves the
+pointer while `resolve_latest` and `history` keep every row; a publish after rollback chains
+from the rolled-back pointer at the next position; duplicate words and WordKeys, wrong previous
+words, malformed cids/WordKeys/signatures and an over-cap revision are refused with distinct
+error codes. The environment's ninja stall (same `/showIncludes` pipe block PUB-04 recorded)
+still prevents `ninja` from running the four planned edges, so they were replayed with output
+redirected to files and the result ran through `ctest -R pokox_publish_release_registry_test`.
+Full suite after the change: 206/206 passed (`ctest -j 12 -E version_integration`, 217.7 s);
+`version_integration` stays excluded for the same environment stall.
+
+## PUB-06 — Review tier routing (2026-12-02)
+
+`server/publishing` — every accepted submission is routed by review tier: tier 0 publishes
+immediately through the registry, tiers 1-3 return a queue decision naming the tier and the
+signal that put it there. `route` is a pure function of `ReviewSignals`: the automated scan's
+verdict, whether the game has a live release, the declared capability ceiling beyond the
+platform default grant (MUT-36 bits), declared marketplace / Exchange / user-text use, and
+moderation history (prior violations, report spikes). Precedence picks the highest-risk tier:
+an unclean scan (defense in depth — the submission gate normally rejects it first), a report
+spike or prior violation (tier 3, senior moderator), marketplace / Exchange / user text
+(tier 2, mandatory human), Net, Crypto or Storage beyond the default grant (tier 1, human),
+otherwise tier 0. Each decision carries a `ReviewReason`, snake_case names, and a
+Studio-facing explanation in the same voice as the submission gate's. `route_and_publish` is
+the Worker hand-off: tier 0 calls `ReleaseRegistry::publish`, every other tier touches
+nothing, so a queued release never half-lands. The 50/day platform-wide review queue and its
+D1 table are moderation infrastructure and stay out of the module. Sensitive capability bits
+are mirrored from `poko/mute/hostcall.hpp` (`capability_net | capability_storage |
+capability_crypto`).
+
+*Verified 2026-12-02:* `pokox_publish_review_routing_test` built and passed — tier 0 for a
+clean first release and a clean update, tier 1 for each of Net, Storage and Crypto alone
+(and not for Physics), tier 2 for marketplace, Exchange and user text, tier 3 for a prior
+violation, a report spike and an unclean scan, with precedence resolved across and within
+tiers; `route_and_publish` publishes a tier-0 release (registry advances to position 1),
+leaves the registry untouched for a queued one, and surfaces a registry rejection without
+hiding the auto decision. The ninja `/showIncludes` pipe stall again required replaying the
+four edges with output redirected to files; the result ran through `ctest -R
+pokox_publish_review_routing_test`. Full suite after the change: 207/207 passed
+(`ctest -j 12 -E version_integration`); `version_integration` stays excluded for the same
+environment stall.
+
+## PUB-07 — Updates and migrations (2026-12-02)
+
+Version routing and declared state migrations. `ReleaseRegistry` now records each release's
+`min_client_pos` (the minimum client build position that can run it — registry metadata, not
+part of the signed manifest, since routing is decided server-side) and a migration step from
+the previous word when the release declares a state-schema change: the transform object cid
+plus added/removed field lists and a `validated` flag; declaring fields without a transform,
+or a change on the first release, is `invalid_migration`. `migration_path` walks the release
+chain forward and returns the steps between two words, failing on `missing_migration` (a
+schema-changing hop with no step) and `unvalidated_migration`; a release that changed nothing
+is the explicit noStateChange and contributes no step. `server/publishing/version_routing`
+routes a client by build position: the live release when its floor is met, the newest older
+release with `update_required` when it is not (never above the rolled-back live pointer), and
+`no_compatible_release` below every floor; `resolve_word` serves sessions that keep the word
+they joined with. The D1 0002 migration gains `releases.min_client_pos`.
+
+*Verified 2026-12-02:* `pokox_publish_version_routing_test` built and passed (ctest #208) —
+routing to live / fallback / blocked by floor, no routing above a rolled-back pointer, exact
+session words through rollback, forward migration paths across noStateChange hops, unvalidated
+and unknown-word paths, and the publish-time migration declaration errors; the registry and
+routing suites still pass with the extended records. Built by replaying ninja's own 14 edges
+with redirected output (the `/showIncludes` pipe stall). Full suite after the change: 208/208
+passed (`ctest -j 12 -E version_integration`, 317.4 s); `version_integration` stays excluded
+for the same environment stall.
+
+## PUB-08 — Rollback with reverse migration (2026-12-02)
+
+Rollback across schema changes. A release may now declare a reverse migration alongside its
+forward one: `PublishRequest.reverse_transform_cid` plus `reverse_migration_validated`, stored
+on the `MigrationStep`; a reverse without a forward change, or a validation without a
+transform, is `invalid_migration`, and a non-hex transform cid is `invalid_cid`.
+`reverse_migration_path` walks the chain backward from a word to an earlier one, newest hop
+first, skipping releases that declared no state change and failing on
+`missing_reverse_migration` / `unvalidated_reverse_migration` (`no_reverse_path` when asked to
+walk forward). `rollback` validates the whole path before mutating anything, then moves the
+pointer, bumps the new `GameRecord.live_generation` (the registry-side cache invalidation
+signal the KV cache keys on) and appends one `AuditEvent` in a single transaction — a
+rejection leaves pointer, generation and audit trail untouched, and nothing is deleted. The
+simple `rollback(game, word)` overload keeps PUB-05 callers working and records an audit row
+with an empty actor. The D1 0002 migration gains `games.live_generation`,
+`migrations.reverse_transform_cid`, `migrations.reverse_validated` and the append-only
+`release_audit` table.
+
+*Verified 2026-12-02:* the extended `pokox_publish_release_registry_test` passed — rollback
+across no-stateChange hops, a validated reverse step returned newest-first, blocked rollbacks
+on missing and unvalidated reverse steps with pointer/generation/audit unchanged, publish-time
+reverse declaration errors, reverse-path direction and ordering, and the append-only audit
+rows with their actor, reason and timestamp; all six publishing tests pass. Built by replaying
+ninja's own edges with redirected output (the `/showIncludes` pipe stall).

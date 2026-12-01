@@ -2384,3 +2384,130 @@ if(WIN32)
     set_tests_properties(pokox_publish_signing_test PROPERTIES TIMEOUT 60)
   endif()
 endif()
+
+# PUB-03 — submission endpoint gates. Re-runs every gate server-side from the
+# raw submission: PUB-01 manifest crypto (parse, signature, payload integrity),
+# then the PUB-02 preflight verdict (build, canonical lock) and per-source
+# determinism and the capability policy ceiling. The signed submission
+# verifies, or the decision names the gate that caught it.
+if(WIN32)
+  add_library(poko_publishing_submission STATIC
+    server/publishing/src/submission.cpp)
+  target_include_directories(poko_publishing_submission PUBLIC
+    server/publishing/include)
+  target_link_libraries(poko_publishing_submission PUBLIC
+    poko_client_update_manifest poko_mute_preflight)
+  target_compile_features(poko_publishing_submission PUBLIC cxx_std_20)
+  set_target_properties(poko_publishing_submission PROPERTIES CXX_EXTENSIONS OFF)
+
+  if(BUILD_TESTING)
+    add_executable(pokox_publish_submission_test
+      server/publishing/tests/unit/submission_test.cpp)
+    target_link_libraries(pokox_publish_submission_test PRIVATE
+      poko_publishing_submission poko_publish_signing)
+    set_target_properties(pokox_publish_submission_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME pokox_publish_submission_test COMMAND pokox_publish_submission_test)
+    set_tests_properties(pokox_publish_submission_test PROPERTIES TIMEOUT 120)
+  endif()
+endif()
+
+# PUB-04 — R2 content-addressed object storage. Published artifacts are keyed
+# by the SHA-256 of their bytes and written once; identical chunks from any
+# number of publishes dedupe to a single object, and reads (full or ranged)
+# never serve bytes that no longer hash to their cid. The remote layout is the
+# R2 bucket `poko-games` with the bare cid as the key.
+if(WIN32)
+  add_library(poko_publishing_object_store STATIC
+    server/publishing/src/object_store.cpp)
+  target_include_directories(poko_publishing_object_store PUBLIC
+    server/publishing/include)
+  target_link_libraries(poko_publishing_object_store PUBLIC bcrypt)
+  target_compile_features(poko_publishing_object_store PUBLIC cxx_std_20)
+  set_target_properties(poko_publishing_object_store PROPERTIES CXX_EXTENSIONS OFF)
+
+  if(BUILD_TESTING)
+    add_executable(pokox_publish_object_store_test
+      server/publishing/tests/unit/object_store_test.cpp)
+    target_link_libraries(pokox_publish_object_store_test PRIVATE
+      poko_publishing_object_store poko_client_update_manifest)
+    set_target_properties(pokox_publish_object_store_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME pokox_publish_object_store_test COMMAND pokox_publish_object_store_test)
+    set_tests_properties(pokox_publish_object_store_test PROPERTIES TIMEOUT 60)
+  endif()
+endif()
+
+# PUB-05 — release registry and version pointer. Releases are words with an
+# append-only position; the live pointer is the version every client resolves
+# and only moves with a written release or an explicit rollback, which deletes
+# nothing. The stored manifest cid is the SHA-256 of the canonical CBOR
+# manifest, so byte-identical manifests share a cid.
+if(WIN32)
+  add_library(poko_publishing_release_registry STATIC
+    server/publishing/src/release_registry.cpp)
+  target_include_directories(poko_publishing_release_registry PUBLIC
+    server/publishing/include)
+  target_link_libraries(poko_publishing_release_registry PUBLIC
+    poko_cbor bcrypt)
+  target_compile_features(poko_publishing_release_registry PUBLIC cxx_std_20)
+  set_target_properties(poko_publishing_release_registry PROPERTIES CXX_EXTENSIONS OFF)
+
+  if(BUILD_TESTING)
+    add_executable(pokox_publish_release_registry_test
+      server/publishing/tests/unit/release_registry_test.cpp)
+    target_link_libraries(pokox_publish_release_registry_test PRIVATE
+      poko_publishing_release_registry)
+    set_target_properties(pokox_publish_release_registry_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME pokox_publish_release_registry_test COMMAND pokox_publish_release_registry_test)
+    set_tests_properties(pokox_publish_release_registry_test PROPERTIES TIMEOUT 60)
+  endif()
+endif()
+
+# PUB-06 — review tier routing. Route every accepted submission: tier 0
+# publishes immediately, tiers 1-3 return a queue decision naming the tier and
+# the triggering signal. Routing is pure; the D1 review queue is moderation
+# infrastructure.
+if(WIN32)
+  add_library(poko_publishing_review_routing STATIC
+    server/publishing/src/review_routing.cpp)
+  target_include_directories(poko_publishing_review_routing PUBLIC
+    server/publishing/include mute/include)
+  target_link_libraries(poko_publishing_review_routing PUBLIC
+    poko_publishing_release_registry)
+  target_compile_features(poko_publishing_review_routing PUBLIC cxx_std_20)
+  set_target_properties(poko_publishing_review_routing PROPERTIES CXX_EXTENSIONS OFF)
+
+  if(BUILD_TESTING)
+    add_executable(pokox_publish_review_routing_test
+      server/publishing/tests/unit/review_routing_test.cpp)
+    target_link_libraries(pokox_publish_review_routing_test PRIVATE
+      poko_publishing_review_routing)
+    set_target_properties(pokox_publish_review_routing_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME pokox_publish_review_routing_test COMMAND pokox_publish_review_routing_test)
+    set_tests_properties(pokox_publish_review_routing_test PROPERTIES TIMEOUT 60)
+  endif()
+endif()
+
+# PUB-07 — updates and migrations. Version routing for clients: the live
+# release when the client build floor is met, the newest older release with
+# update required when it is not, never above the rolled-back pointer; plus
+# the declared migration steps a client walks from an older word forward.
+if(WIN32)
+  add_library(poko_publishing_version_routing STATIC
+    server/publishing/src/version_routing.cpp)
+  target_include_directories(poko_publishing_version_routing PUBLIC
+    server/publishing/include)
+  target_link_libraries(poko_publishing_version_routing PUBLIC
+    poko_publishing_release_registry)
+  target_compile_features(poko_publishing_version_routing PUBLIC cxx_std_20)
+  set_target_properties(poko_publishing_version_routing PROPERTIES CXX_EXTENSIONS OFF)
+
+  if(BUILD_TESTING)
+    add_executable(pokox_publish_version_routing_test
+      server/publishing/tests/unit/version_routing_test.cpp)
+    target_link_libraries(pokox_publish_version_routing_test PRIVATE
+      poko_publishing_version_routing)
+    set_target_properties(pokox_publish_version_routing_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME pokox_publish_version_routing_test COMMAND pokox_publish_version_routing_test)
+    set_tests_properties(pokox_publish_version_routing_test PROPERTIES TIMEOUT 60)
+  endif()
+endif()
