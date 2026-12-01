@@ -2849,3 +2849,31 @@ word with a quote, byte-identical plans for equal requests, all five error names
 was a bare comma join, not a JSON array — now bracketed with sizes, and the fixture declares
 the PUB-08 reverse migration the strict rollback requires (the old binary passed on a stale
 object).
+
+## PUB-10 — Takedown with market refunds (2026-12-02)
+
+`takedown.cpp` gives the registry a terminal takedown: five reason codes (`dmca`,
+`legal_order`, `tos_violation`, `malware`, `owner_request`), each with a player-facing
+sentence, while the detail and actor stay in the audit log. `ReleaseRegistry::take_down`
+validates the game, idempotence, reason, detail and actor in that order, flips the game's
+`taken_down` flag, pins the record (reason, detail, actor, timestamp, live word, refund
+rule) and appends exactly one `release_audit` row; a second call is rejected and appends
+nothing. Publishing, rollback, client routing and word resolution all refuse a taken-down
+game (`taken_down`), with history and audit preserved and nothing deleted. `plan_takedown_refunds`
+is the spec-09 money rule as a pure function: per current shareholding, last price times
+shares minus 15% (8500 basis points) floored to whole PKOINs, a per-position table for the
+exchange to post, done in int64 with an explicit overflow guard; the plan carries a
+negative treasury delta and writes no ledger — posting waits on EXC-05, since the exchange
+service does not exist yet. The D1 0003 migration records the takedown row and leaves
+releases and audit untouched.
+
+*Verified 2026-12-02:* all six publishing tests pass, including the PUB-10 checks folded
+into `pokox_publish_release_registry_test` (record fields, routing/resolve/publish/rollback
+refusals, history preserved, audit content, idempotent second call, the four validation
+errors) and `pokox_publish_version_routing_test` (a taken-down game yields
+`RoutingError::taken_down` and `RegistryError::taken_down`); the refund planner was checked
+on a two-holder plan (24'500 milli, 500 and 100 shares → 10'412 and 2'082 PKOINs, treasury
+−12'494), an empty plan, floor truncation, and every error. The fix that fell out: the new
+test fixtures published into fresh registries without `register_game`, so the first publish
+was `unknown_game`; the eligibility checks that dereference `takedown()` then read an empty
+optional and crashed the registry binary.

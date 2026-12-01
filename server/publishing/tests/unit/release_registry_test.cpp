@@ -396,6 +396,124 @@ int main() {
         MigrationError::unknown_game);
   CHECK(registry.reverse_migration_path("pathed", "c1", "nope").steps.empty());
 
+  // --- PUB-10: takedown removes the game from routing and preserves history ---
+  {
+    ReleaseRegistry ledger;
+    CHECK(ledger.register_game("taken", "dev", {0x01}, 1) == RegistryError::none);
+    CHECK(ledger.publish("taken", request_for("publish", kKey1, "")).ok());
+    CHECK(ledger.publish("taken", request_for("update", kKey2, "publish")).ok());
+    const std::size_t releases_before = ledger.history("taken").size();
+
+    TakeDownRequest request;
+    request.reason = TakedownReason::dmca;
+    request.detail = "rights notice from the claimant";
+    request.actor_id = "mod-42";
+    request.taken_down_at = 1'700'000'400;
+    const TakeDownResult taken = ledger.take_down("taken", request);
+    CHECK(taken.ok());
+    CHECK(taken.record.game_id == "taken");
+    CHECK(taken.record.reason == TakedownReason::dmca);
+    CHECK(taken.record.live_word == "update");
+    CHECK(taken.record.refund_basis_points == kTakedownRefundBasisPoints);
+    CHECK(ledger.game("taken")->taken_down);
+    CHECK(ledger.resolve_live("taken").error == RegistryError::taken_down);
+    CHECK(ledger.resolve_latest("taken").error == RegistryError::taken_down);
+    CHECK(ledger.publish("taken", request_for("third", kKey3, "update")).error ==
+          RegistryError::taken_down);
+    CHECK(ledger.rollback("taken", "publish") == RegistryError::taken_down);
+    // Nothing is deleted: the releases and the audit trail stay, and the
+    // takedown appended exactly one row.
+    CHECK(ledger.history("taken").size() == releases_before);
+    const std::vector<AuditEvent> audit = ledger.audit_log("taken");
+    CHECK(!audit.empty());
+    CHECK(audit.back().action == "takedown");
+    CHECK(audit.back().from_word == "update");
+    CHECK(audit.back().actor_id == "mod-42");
+    CHECK(audit.back().reason == "dmca: rights notice from the claimant");
+    CHECK(audit.back().at == 1'700'000'400);
+    CHECK(ledger.takedown("taken")->detail == "rights notice from the claimant");
+
+    // A second takedown is refused and appends nothing.
+    CHECK(ledger.take_down("taken", request).error ==
+          TakedownError::already_taken_down);
+    CHECK(ledger.audit_log("taken").size() == audit.size());
+
+    // Request validation names its error and changes nothing.
+    TakeDownRequest bad;
+    bad.detail = "why";
+    bad.actor_id = "mod-42";
+    CHECK(ledger.take_down("nope", bad).error == TakedownError::unknown_game);
+    CHECK(ledger.register_game("valid", "dev", {0x02}, 2) == RegistryError::none);
+    CHECK(ledger.publish("valid", request_for("publish", kKey1, "")).ok());
+    TakeDownRequest missing_detail = bad;
+    missing_detail.detail.clear();
+    CHECK(ledger.take_down("valid", missing_detail).error ==
+          TakedownError::empty_detail);
+    missing_detail.detail = "why";
+    missing_detail.actor_id.clear();
+    CHECK(ledger.take_down("valid", missing_detail).error ==
+          TakedownError::empty_actor);
+    missing_detail.actor_id = "mod-42";
+    missing_detail.reason = static_cast<TakedownReason>(99);
+    CHECK(ledger.take_down("valid", missing_detail).error ==
+          TakedownError::invalid_reason);
+    CHECK(!ledger.takedown("valid").has_value());
+    CHECK(!ledger.game("valid")->taken_down);
+    CHECK(ledger.audit_log("valid").empty());
+
+    // The player-facing surface is the reason code and its sentence, never the
+    // actor or the detail.
+    CHECK(name(TakedownReason::dmca) == "dmca");
+    CHECK(name(TakedownReason::owner_request) == "owner_request");
+    CHECK(!player_explanation(TakedownReason::malware).empty());
+    CHECK(player_explanation(static_cast<TakedownReason>(99)).empty());
+    CHECK(name(TakedownError::already_taken_down) == "already_taken_down");
+    CHECK(!studio_explanation(TakedownError::invalid_price).empty());
+    CHECK(studio_explanation(TakedownError::none).empty());
+  }
+
+  // --- PUB-10: the refund plan is balanced, floored and deterministic ---
+  {
+    const std::vector<SharePosition> positions = {{"player-a", 500},
+                                                  {"player-b", 100}};
+    const RefundPlan plan = plan_takedown_refunds("taken", 24'500, positions);
+    CHECK(plan.ok());
+    CHECK(plan.game_id == "taken");
+    CHECK(plan.last_price_milli == 24'500);
+    CHECK(plan.intents.size() == 2);
+    CHECK(plan.intents[0].player_id == "player-a");
+    CHECK(plan.intents[0].shares == 500);
+    // 500 shares * 24.5 Pokoins * 85% = 10412.5, floored per player.
+    CHECK(plan.intents[0].pkoins == 10'412);
+    CHECK(plan.intents[1].pkoins == 2'082);
+    CHECK(plan.total_pkoins == 12'494);
+    CHECK(plan.treasury_delta == -12'494);
+    CHECK(plan.treasury_delta + plan.total_pkoins == 0);
+
+    const RefundPlan again = plan_takedown_refunds("taken", 24'500, positions);
+    CHECK(again.total_pkoins == plan.total_pkoins);
+    CHECK(again.intents[1].pkoins == plan.intents[1].pkoins);
+
+    // 10 shares at 1 Pokoin: 8.5 floors to 8.
+    CHECK(plan_takedown_refunds("taken", 1'000, {{"p", 10}}).intents[0].pkoins ==
+          8);
+    CHECK(plan_takedown_refunds("taken", 24'500, {}).ok());
+    CHECK(plan_takedown_refunds("taken", 24'500, {}).total_pkoins == 0);
+    CHECK(plan_takedown_refunds("taken", 0, positions).error ==
+          TakedownError::invalid_price);
+    CHECK(plan_takedown_refunds("taken", -1, positions).error ==
+          TakedownError::invalid_price);
+    CHECK(plan_takedown_refunds("taken", 24'500, {{"p", 0}}).error ==
+          TakedownError::invalid_shares);
+    CHECK(plan_takedown_refunds("taken", 24'500, {{"", 5}}).error ==
+          TakedownError::empty_player);
+    CHECK(plan_takedown_refunds("taken", 24'500, {{"p", 5}, {"p", 5}}).error ==
+          TakedownError::duplicate_player);
+    CHECK(plan_takedown_refunds("taken", 1'000'000'000,
+                                {{"p", 1'000'000'000}})
+              .error == TakedownError::amount_overflow);
+  }
+
   if (failures == 0) {
     std::fprintf(stdout, "release_registry_test: all checks passed\n");
     return 0;

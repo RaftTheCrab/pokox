@@ -27,6 +27,13 @@
 // schema-changing hop between the target and the live word has a validated
 // reverse step (or declared no state change at all). The move, a bump of the
 // live generation and one append-only audit event happen together.
+//
+// PUB-10 adds takedown: a game can be taken down once, after which routing
+// resolves nothing for it and publish and rollback are refused, while every
+// release, the history and the audit trail stay readable and untouched. The
+// takedown records the player-facing reason code, the audit detail and actor,
+// and the refund rule (spec 09: last price minus 15%, treasury -> player) that
+// the exchange applies; the ledger itself is never written here.
 #pragma once
 
 #include <cstdint>
@@ -37,6 +44,8 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+#include "poko/publishing/takedown.hpp"
 
 namespace poko::publishing {
 
@@ -61,6 +70,7 @@ enum class RegistryError : std::uint8_t {
   invalid_migration,      // a schema change without a transform, or on a first release
   missing_reverse_migration,     // a rollback hop declared no reverse step
   unvalidated_reverse_migration, // a rollback hop's reverse step is not validated
+  taken_down,                    // the game was taken down; nothing resolves for it
 };
 
 // Short lowercase snake_case name for every enumerator; "unknown" for a value
@@ -112,6 +122,9 @@ struct GameRecord {
   // cache invalidation signal the VER-08 KV cache keys its live entry on.
   std::uint64_t live_generation{0};
   std::uint64_t created_at{0};
+  // PUB-10: set once by take_down and never cleared; a taken-down game
+  // resolves nothing and accepts no publish or rollback.
+  bool taken_down{false};
 };
 
 struct ReleaseRecord {
@@ -282,6 +295,19 @@ class ReleaseRegistry {
   // audit event carries an empty actor and reason.
   RegistryError rollback(std::string_view game_id, std::string_view to_word);
 
+  // PUB-10: takes the game down. The first accepted request flips the game to
+  // taken_down — routing resolves nothing for it and publish and rollback are
+  // refused from then on — and appends one audit event; releases, history and
+  // the rest of the audit trail stay untouched. A second request returns
+  // already_taken_down. The record carries the refund rule (spec 09); posting
+  // the refunds is the exchange's job, never the registry's.
+  [[nodiscard]] TakeDownResult take_down(std::string_view game_id,
+                                         const TakeDownRequest& request);
+
+  // The stored takedown, or nullopt for a game that was never taken down.
+  [[nodiscard]] std::optional<TakedownRecord> takedown(
+      std::string_view game_id) const;
+
   [[nodiscard]] std::optional<GameRecord> game(std::string_view game_id) const;
 
   // Releases in position order; empty for an unknown game.
@@ -318,6 +344,7 @@ class ReleaseRegistry {
     std::unordered_map<std::string, std::size_t> by_word_key;
     std::map<std::pair<std::string, std::string>, MigrationStep> migrations;
     std::vector<AuditEvent> audit; // append only, sequence order
+    TakedownRecord takedown;       // meaningful once record.taken_down is set
   };
 
   std::unordered_map<std::string, Game> games_;

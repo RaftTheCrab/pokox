@@ -454,6 +454,28 @@ int main() {
              .empty());
   CHECK(publishing::studio_explanation(publishing::MirrorError::none).empty());
 
+  // --- PUB-10: a taken-down game routes and resolves nothing ---
+  {
+    poko::publishing::ReleaseRegistry down;
+    CHECK(down.register_game("down", "dev", {0x05}, 1) ==
+          poko::publishing::RegistryError::none);
+    CHECK(down.publish("down", request_for("publish", kKeyA, "", 0)).ok());
+    poko::publishing::TakeDownRequest request;
+    request.reason = poko::publishing::TakedownReason::owner_request;
+    request.detail = "the developer withdrew the game";
+    request.actor_id = "dev-7";
+    request.taken_down_at = 1'700'000'500;
+    CHECK(down.take_down("down", request).ok());
+    CHECK(route_for_client(down, "down", 99).error ==
+          publishing::RoutingError::taken_down);
+    CHECK(resolve_word(down, "down", "publish").error ==
+          publishing::RegistryError::taken_down);
+    CHECK(publishing::name(publishing::RoutingError::taken_down) ==
+          "taken_down");
+    CHECK(!publishing::studio_explanation(publishing::RoutingError::taken_down)
+               .empty());
+  }
+
   if (failures == 0) {
     std::fprintf(stdout, "version_routing_test: all checks passed\n");
     return 0;

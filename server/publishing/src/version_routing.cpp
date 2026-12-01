@@ -6,7 +6,8 @@ namespace poko::publishing {
 
 std::string_view name(RoutingError error) {
   static constexpr std::string_view kNames[] = {
-      "none", "unknown_game", "no_release", "no_compatible_release", "unknown_word",
+      "none",   "unknown_game", "no_release", "no_compatible_release",
+      "unknown_word", "taken_down",
   };
   const auto index = static_cast<std::size_t>(error);
   if (index >= std::size(kNames)) return "unknown";
@@ -25,6 +26,8 @@ std::string_view studio_explanation(RoutingError error) {
       return "Every release needs a newer client than this one.";
     case RoutingError::unknown_word:
       return "That word is not a release of this game.";
+    case RoutingError::taken_down:
+      return "This game was taken down and no longer routes.";
   }
   return "The route was refused for an unknown reason.";
 }
@@ -36,6 +39,10 @@ ClientRoute route_for_client(const ReleaseRegistry& registry,
   const Resolved live = registry.resolve_live(game_id);
   if (live.error == RegistryError::unknown_game) {
     route.error = RoutingError::unknown_game;
+    return route;
+  }
+  if (live.error == RegistryError::taken_down) {
+    route.error = RoutingError::taken_down;
     return route;
   }
   if (live.error == RegistryError::no_release) {
@@ -72,6 +79,10 @@ Resolved resolve_word(const ReleaseRegistry& registry, std::string_view game_id,
   const std::optional<GameRecord> game = registry.game(game_id);
   if (!game.has_value()) {
     resolved.error = RegistryError::unknown_game;
+    return resolved;
+  }
+  if (game->taken_down) {
+    resolved.error = RegistryError::taken_down;
     return resolved;
   }
   for (const ReleaseRecord& release : registry.history(game_id)) {

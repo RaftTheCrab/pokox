@@ -28,6 +28,7 @@ enum class RoutingError : std::uint8_t {
   no_release,            // the game has no published release
   no_compatible_release, // every release needs a newer client than this one
   unknown_word,          // the session word is not a release of the game
+  taken_down,            // the game was taken down; nothing resolves for it
 };
 
 [[nodiscard]] std::string_view name(RoutingError error);

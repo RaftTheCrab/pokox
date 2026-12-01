@@ -2441,13 +2441,29 @@ endif()
 # and only moves with a written release or an explicit rollback, which deletes
 # nothing. The stored manifest cid is the SHA-256 of the canonical CBOR
 # manifest, so byte-identical manifests share a cid.
+# PUB-10 — takedown and the market refund rule. A takedown flips a game to
+# taken_down: routing resolves nothing for it and publish/rollback are refused,
+# while releases, history and the audit trail stay intact. The request's reason
+# code is player-facing; detail and actor stay in the audit. Spec 09 refunds
+# every open share at the last price minus the 15% tax (treasury -> player);
+# the pure planner turns the exchange's snapshot into balanced intents, and
+# posting them is the exchange's job.
+if(WIN32)
+  add_library(poko_publishing_takedown STATIC
+    server/publishing/src/takedown.cpp)
+  target_include_directories(poko_publishing_takedown PUBLIC
+    server/publishing/include)
+  target_compile_features(poko_publishing_takedown PUBLIC cxx_std_20)
+  set_target_properties(poko_publishing_takedown PROPERTIES CXX_EXTENSIONS OFF)
+endif()
+
 if(WIN32)
   add_library(poko_publishing_release_registry STATIC
     server/publishing/src/release_registry.cpp)
   target_include_directories(poko_publishing_release_registry PUBLIC
     server/publishing/include)
   target_link_libraries(poko_publishing_release_registry PUBLIC
-    poko_cbor bcrypt)
+    poko_cbor bcrypt poko_publishing_takedown)
   target_compile_features(poko_publishing_release_registry PUBLIC cxx_std_20)
   set_target_properties(poko_publishing_release_registry PROPERTIES CXX_EXTENSIONS OFF)
 

@@ -104,7 +104,7 @@ std::string_view name(RegistryError error) {
       "invalid_word_key", "invalid_cid",     "invalid_signature", "invalid_revision",
       "previous_word_mismatch", "unknown_word", "not_earlier", "no_release",
       "manifest_encode_failed", "invalid_migration", "missing_reverse_migration",
-      "unvalidated_reverse_migration",
+      "unvalidated_reverse_migration", "taken_down",
   };
   const auto index = static_cast<std::size_t>(error);
   if (index >= std::size(kNames)) return "unknown";
@@ -153,6 +153,8 @@ std::string_view studio_explanation(RegistryError error) {
       return "Rolling back across this release needs a reverse migration, which it did not declare.";
     case RegistryError::unvalidated_reverse_migration:
       return "The reverse migration for this release has not been validated.";
+    case RegistryError::taken_down:
+      return "This game was taken down; it no longer resolves and accepts no publish or rollback.";
   }
   return "The release was refused for an unknown reason.";
 }
@@ -250,6 +252,7 @@ PublishResult ReleaseRegistry::publish(std::string_view game_id,
   const auto found = games_.find(std::string(game_id));
   if (found == games_.end()) return reject(RegistryError::unknown_game);
   Game& game = found->second;
+  if (game.record.taken_down) return reject(RegistryError::taken_down);
 
   if (request.word.empty()) return reject(RegistryError::empty_word);
   if (request.word.size() > kMaxWordBytes) return reject(RegistryError::word_too_long);
@@ -377,6 +380,10 @@ Resolved ReleaseRegistry::resolve_live(std::string_view game_id) const {
     return resolved;
   }
   const Game& game = found->second;
+  if (game.record.taken_down) {
+    resolved.error = RegistryError::taken_down;
+    return resolved;
+  }
   if (game.record.live_word.empty()) {
     resolved.error = RegistryError::no_release;
     return resolved;
@@ -393,6 +400,10 @@ Resolved ReleaseRegistry::resolve_latest(std::string_view game_id) const {
     return resolved;
   }
   const Game& game = found->second;
+  if (game.record.taken_down) {
+    resolved.error = RegistryError::taken_down;
+    return resolved;
+  }
   if (game.releases.empty()) {
     resolved.error = RegistryError::no_release;
     return resolved;
@@ -410,6 +421,10 @@ RollbackResult ReleaseRegistry::rollback(std::string_view game_id,
     return result;
   }
   Game& game = found->second;
+  if (game.record.taken_down) {
+    result.error = RegistryError::taken_down;
+    return result;
+  }
   if (game.record.live_word.empty()) {
     result.error = RegistryError::no_release;
     return result;
@@ -559,6 +574,74 @@ MigrationPath ReleaseRegistry::reverse_migration_path(
     path.steps.push_back(step->second); // newest hop first
   }
   return path;
+}
+
+TakeDownResult ReleaseRegistry::take_down(std::string_view game_id,
+                                          const TakeDownRequest& request) {
+  TakeDownResult result;
+  const auto found = games_.find(std::string(game_id));
+  if (found == games_.end()) {
+    result.error = TakedownError::unknown_game;
+    return result;
+  }
+  Game& game = found->second;
+  if (game.record.taken_down) {
+    result.error = TakedownError::already_taken_down;
+    return result;
+  }
+  switch (request.reason) {
+    case TakedownReason::dmca:
+    case TakedownReason::legal_order:
+    case TakedownReason::tos_violation:
+    case TakedownReason::malware:
+    case TakedownReason::owner_request:
+      break;
+    default:
+      result.error = TakedownError::invalid_reason;
+      return result;
+  }
+  if (request.detail.empty()) {
+    result.error = TakedownError::empty_detail;
+    return result;
+  }
+  if (request.actor_id.empty()) {
+    result.error = TakedownError::empty_actor;
+    return result;
+  }
+
+  // One transaction: everything above only validated, so a rejection left the
+  // game, its releases, the audit trail and the ledger untouched.
+  TakedownRecord record;
+  record.game_id = game.record.game_id;
+  record.reason = request.reason;
+  record.detail = request.detail;
+  record.actor_id = request.actor_id;
+  record.taken_down_at = request.taken_down_at;
+  record.live_word = game.record.live_word;
+
+  game.record.taken_down = true;
+  game.takedown = record;
+
+  AuditEvent event;
+  event.sequence = next_audit_sequence_++;
+  event.game_id = record.game_id;
+  event.action = "takedown";
+  event.from_word = record.live_word;
+  event.actor_id = record.actor_id;
+  event.reason = std::string(name(record.reason)) + ": " + record.detail;
+  event.at = record.taken_down_at;
+  game.audit.push_back(event);
+
+  result.record = std::move(record);
+  return result;
+}
+
+std::optional<TakedownRecord> ReleaseRegistry::takedown(
+    std::string_view game_id) const {
+  const auto found = games_.find(std::string(game_id));
+  if (found == games_.end()) return std::nullopt;
+  if (!found->second.record.taken_down) return std::nullopt;
+  return found->second.takedown;
 }
 
 std::vector<AuditEvent> ReleaseRegistry::audit_log(std::string_view game_id) const {
