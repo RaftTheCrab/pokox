@@ -72,7 +72,7 @@ A Windows-only moderation dashboard for reviewing live games and player reports.
 
 ## Mute
 
-![Mute](Mute.png)
+![Mute](Mute.webp)
 
 **Mute** is a statically typed, sandboxed scripting language and register VM built specifically for PokoX games.
 
