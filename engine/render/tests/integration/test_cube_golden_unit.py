@@ -4,11 +4,14 @@ import os
 import struct
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 import unittest
 import zlib
 from cube_golden import canonical_png
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools" / "testutils"))
+from poko_test_tempdir import TemporaryDirectory  # noqa: E402
 
 
 def decode(png):
@@ -61,7 +64,7 @@ class GoldenEncoderTests(unittest.TestCase):
 
     def test_actual_cannot_replace_reference_or_be_a_symlink(self):
         script = Path(__file__).with_name('cube_golden.py')
-        with tempfile.TemporaryDirectory() as directory:
+        with TemporaryDirectory() as directory:
             reference = Path(directory) / 'reference.png'
             reference.write_bytes(b'unchanged')
             paths = [reference]

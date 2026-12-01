@@ -45,7 +45,16 @@ LayoutEntry& entry(State& state, const Node& node) {
   return state.result.nodes[state.index.at(&node)];
 }
 
+constexpr std::size_t kMaxTreeDepth = kMaxUiTreeDepth;
+constexpr std::size_t kMaxTreeNodes = 5000;
+
 bool collect(State& state, const Node& node, std::size_t node_depth) {
+  if (node_depth > kMaxTreeDepth)
+    return fail(state, LayoutErrorCode::depth_limit, node.id,
+                "node tree exceeds the nesting limit of 32");
+  if (state.result.nodes.size() >= kMaxTreeNodes)
+    return fail(state, LayoutErrorCode::node_limit, node.id,
+                "node tree exceeds the limit of 5000 nodes");
   const std::size_t slot = state.result.nodes.size();
   if (!state.by_id.emplace(node.id, slot).second)
     return fail(state, LayoutErrorCode::duplicate_id, node.id,

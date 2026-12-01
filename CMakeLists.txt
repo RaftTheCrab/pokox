@@ -2080,7 +2080,21 @@ add_library(poko_studio_ui_document STATIC
   studio/shared/ui_document/src/ui_canvas.cpp
   studio/shared/ui_document/src/ui_editor.cpp
   studio/shared/ui_document/src/ui_binding.cpp
-  studio/shared/ui_document/src/ui_events.cpp)
+  studio/shared/ui_document/src/ui_events.cpp
+  studio/shared/ui_document/src/ui_preview.cpp
+  studio/shared/ui_document/src/ui_hot_reload.cpp
+  studio/shared/ui_document/src/ui_binary.cpp
+  studio/shared/ui_document/src/ui_theme.cpp
+  studio/shared/ui_document/src/ui_strings.cpp
+  studio/shared/ui_document/src/ui_a11y.cpp
+  studio/shared/ui_document/src/ui_rtl.cpp
+  studio/shared/ui_document/src/ui_extract.cpp
+  studio/shared/ui_document/src/ui_l10n.cpp
+  studio/shared/ui_document/src/ui_focus.cpp
+  studio/shared/ui_document/src/ui_font_fallback.cpp
+  studio/shared/ui_document/src/ui_cues.cpp
+  studio/shared/ui_document/src/ui_input_settings.cpp
+  studio/shared/ui_document/src/ui_uia.cpp)
 target_include_directories(poko_studio_ui_document
   PUBLIC studio/shared/ui_document/include)
 target_compile_features(poko_studio_ui_document PUBLIC cxx_std_20)
@@ -2124,6 +2138,90 @@ if(BUILD_TESTING)
   set_target_properties(pokox_ui_events_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_ui_events_test COMMAND pokox_ui_events_test)
   set_tests_properties(pokox_ui_events_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_preview_test
+    studio/shared/ui_document/tests/unit/ui_preview_test.cpp)
+  target_link_libraries(pokox_ui_preview_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_preview_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_preview_test COMMAND pokox_ui_preview_test)
+  set_tests_properties(pokox_ui_preview_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_hot_reload_test
+    studio/shared/ui_document/tests/unit/ui_hot_reload_test.cpp)
+  target_link_libraries(pokox_ui_hot_reload_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_hot_reload_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_hot_reload_test COMMAND pokox_ui_hot_reload_test)
+  set_tests_properties(pokox_ui_hot_reload_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_binary_test
+    studio/shared/ui_document/tests/unit/ui_binary_test.cpp)
+  target_link_libraries(pokox_ui_binary_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_binary_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_binary_test COMMAND pokox_ui_binary_test)
+  set_tests_properties(pokox_ui_binary_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_theme_test
+    studio/shared/ui_document/tests/unit/ui_theme_test.cpp)
+  target_link_libraries(pokox_ui_theme_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_theme_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_theme_test COMMAND pokox_ui_theme_test)
+  set_tests_properties(pokox_ui_theme_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_strings_test
+    studio/shared/ui_document/tests/unit/ui_strings_test.cpp)
+  target_link_libraries(pokox_ui_strings_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_strings_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_strings_test COMMAND pokox_ui_strings_test)
+  set_tests_properties(pokox_ui_strings_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_a11y_test
+    studio/shared/ui_document/tests/unit/ui_a11y_test.cpp)
+  target_link_libraries(pokox_ui_a11y_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_a11y_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_a11y_test COMMAND pokox_ui_a11y_test)
+  set_tests_properties(pokox_ui_a11y_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_rtl_test
+    studio/shared/ui_document/tests/unit/ui_rtl_test.cpp)
+  target_link_libraries(pokox_ui_rtl_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_rtl_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_rtl_test COMMAND pokox_ui_rtl_test)
+  set_tests_properties(pokox_ui_rtl_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_extract_test
+    studio/shared/ui_document/tests/unit/ui_extract_test.cpp)
+  target_link_libraries(pokox_ui_extract_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_extract_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_extract_test COMMAND pokox_ui_extract_test)
+  set_tests_properties(pokox_ui_extract_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_l10n_test
+    studio/shared/ui_document/tests/unit/ui_l10n_test.cpp)
+  target_link_libraries(pokox_ui_l10n_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_l10n_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_l10n_test COMMAND pokox_ui_l10n_test)
+  set_tests_properties(pokox_ui_l10n_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_focus_test
+    studio/shared/ui_document/tests/unit/ui_focus_test.cpp)
+  target_link_libraries(pokox_ui_focus_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_focus_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_focus_test COMMAND pokox_ui_focus_test)
+  set_tests_properties(pokox_ui_focus_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_font_fallback_test
+    studio/shared/ui_document/tests/unit/ui_font_fallback_test.cpp)
+  target_link_libraries(pokox_ui_font_fallback_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_font_fallback_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_font_fallback_test COMMAND pokox_ui_font_fallback_test)
+  set_tests_properties(pokox_ui_font_fallback_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_cues_test
+    studio/shared/ui_document/tests/unit/ui_cues_test.cpp)
+  target_link_libraries(pokox_ui_cues_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_cues_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_cues_test COMMAND pokox_ui_cues_test)
+  set_tests_properties(pokox_ui_cues_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_input_settings_test
+    studio/shared/ui_document/tests/unit/ui_input_settings_test.cpp)
+  target_link_libraries(pokox_ui_input_settings_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_input_settings_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_input_settings_test COMMAND pokox_ui_input_settings_test)
+  set_tests_properties(pokox_ui_input_settings_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_ui_uia_test
+    studio/shared/ui_document/tests/unit/ui_uia_test.cpp)
+  target_link_libraries(pokox_ui_uia_test PRIVATE poko_studio_ui_document)
+  set_target_properties(pokox_ui_uia_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ui_uia_test COMMAND pokox_ui_uia_test)
+  set_tests_properties(pokox_ui_uia_test PROPERTIES TIMEOUT 15)
 endif()
 
 # INT-01 — client startup loads `.pkx` through SCENE-CABI, builds a World, and
@@ -2209,4 +2307,69 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/client/windows/bridge/tests/unit/test_demo_determinism.py"
       "$<TARGET_FILE:poko_client_demo_determinism>")
   set_tests_properties(pokox_client_demo_determinism PROPERTIES TIMEOUT 120)
+endif()
+
+# CLI-02 — refresh tokens in the Windows Credential Manager (no plaintext file).
+if(WIN32)
+  add_library(poko_client_token_vault STATIC
+    client/windows/platform/storage/src/token_vault.cpp)
+  target_include_directories(poko_client_token_vault PUBLIC
+    client/windows/platform/storage/include)
+  target_link_libraries(poko_client_token_vault PUBLIC advapi32)
+  target_compile_features(poko_client_token_vault PUBLIC cxx_std_20)
+  set_target_properties(poko_client_token_vault PROPERTIES CXX_EXTENSIONS OFF)
+
+  if(BUILD_TESTING)
+    add_executable(pokox_token_vault_test
+      client/windows/platform/storage/tests/token_vault_test.cpp)
+    target_link_libraries(pokox_token_vault_test PRIVATE poko_client_token_vault)
+    set_target_properties(pokox_token_vault_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME pokox_token_vault_test COMMAND pokox_token_vault_test)
+    set_tests_properties(pokox_token_vault_test PROPERTIES TIMEOUT 15)
+  endif()
+endif()
+
+# CLI-01 — signed update manifest and boot fallback (CNG P-256/SHA-256).
+if(WIN32)
+  add_library(poko_client_update_manifest STATIC
+    client/windows/update/manifest/src/manifest.cpp)
+  target_include_directories(poko_client_update_manifest PUBLIC
+    client/windows/update/manifest/include)
+  target_link_libraries(poko_client_update_manifest PUBLIC bcrypt)
+  target_compile_features(poko_client_update_manifest PUBLIC cxx_std_20)
+  set_target_properties(poko_client_update_manifest PROPERTIES CXX_EXTENSIONS OFF)
+
+  if(BUILD_TESTING)
+    add_executable(pokox_update_manifest_test
+      client/windows/update/manifest/tests/manifest_test.cpp)
+    target_link_libraries(pokox_update_manifest_test PRIVATE poko_client_update_manifest)
+    set_target_properties(pokox_update_manifest_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME pokox_update_manifest_test COMMAND pokox_update_manifest_test)
+    set_tests_properties(pokox_update_manifest_test PROPERTIES TIMEOUT 60)
+  endif()
+endif()
+
+# PUB-01 — developer key generation and manifest signing (product tool, CNG).
+if(WIN32)
+  add_library(poko_publish_signing STATIC
+    tools/publisher/src/signing.cpp)
+  target_include_directories(poko_publish_signing PUBLIC
+    tools/publisher/include)
+  target_link_libraries(poko_publish_signing PUBLIC poko_client_update_manifest bcrypt)
+  target_compile_features(poko_publish_signing PUBLIC cxx_std_20)
+  set_target_properties(poko_publish_signing PROPERTIES CXX_EXTENSIONS OFF)
+
+  add_executable(poko_publish_tool
+    tools/publisher/src/main.cpp)
+  target_link_libraries(poko_publish_tool PRIVATE poko_publish_signing)
+  set_target_properties(poko_publish_tool PROPERTIES CXX_EXTENSIONS OFF)
+
+  if(BUILD_TESTING)
+    add_executable(pokox_publish_signing_test
+      tools/publisher/tests/signing_test.cpp)
+    target_link_libraries(pokox_publish_signing_test PRIVATE poko_publish_signing)
+    set_target_properties(pokox_publish_signing_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME pokox_publish_signing_test COMMAND pokox_publish_signing_test)
+    set_tests_properties(pokox_publish_signing_test PROPERTIES TIMEOUT 60)
+  endif()
 endif()

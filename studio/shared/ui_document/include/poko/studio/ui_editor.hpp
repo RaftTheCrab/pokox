@@ -108,7 +108,7 @@ class UndoStack {
 // capped at the plan's 32.
 class UiEditor {
  public:
-  static constexpr std::size_t kMaxTreeDepth = 32;
+  static constexpr std::size_t kMaxTreeDepth = kMaxUiTreeDepth;
 
   explicit UiEditor(UiDocument document = {});
 

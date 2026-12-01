@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -7,6 +8,10 @@
 #include <vector>
 
 namespace poko::studio {
+
+// One nesting limit shared by the solver, editor and binary loader so the text
+// and binary paths cannot drift apart.
+inline constexpr std::size_t kMaxUiTreeDepth = 32;
 
 // STU-01: the `.ui.json` node schema. The maker emits this document; the
 // parser turns it into typed nodes so the layout solver (STU-02) and the

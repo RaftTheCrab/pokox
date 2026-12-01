@@ -1,12 +1,15 @@
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
 HARNESS = HERE.parents[1] / "golden.py"
 FIXTURES = HERE.parents[2] / "fixtures" / "golden"
+
+
+sys.path.insert(0, str(HERE.parents[2]))
+from poko_test_tempdir import TemporaryDirectory  # noqa: E402
 
 
 def run(*args):
@@ -16,7 +19,7 @@ def run(*args):
 
 class GoldenHarnessTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 

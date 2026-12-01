@@ -38,7 +38,7 @@ const char* kValidDoc = R"({
              "minWidth": 320, "constraints": ["title.left == 0"]},
   "style": {"theme": "default", "bevel": true, "padding": 8,
             "margin": {"left": 1, "top": 2, "right": 3, "bottom": 4},
-            "nineSlice": {"image": "ui/frame.png", "left": 4, "top": 4, "right": 4, "bottom": 4}},
+            "nineSlice": {"image": "ui/frame.png", "left": 4, "top": 6, "right": 8, "bottom": 10}},
   "children": [
     {"id": "title", "type": "Label",
      "layout": {"anchor": "Top", "width": "72%", "height": 24, "offset": {"x": -4, "y": 12}},
@@ -70,8 +70,10 @@ void valid_document_parses_to_typed_nodes() {
   CHECK(root.style.margin.left == 1 && root.style.margin.top == 2);
   CHECK(root.style.margin.right == 3 && root.style.margin.bottom == 4);
   CHECK(root.style.nine_slice.has_value());
+  if (!root.style.nine_slice) return;
   CHECK(root.style.nine_slice->image == "ui/frame.png");
-  CHECK(root.style.nine_slice->left == 4 && root.style.nine_slice->bottom == 4);
+  CHECK(root.style.nine_slice->left == 4 && root.style.nine_slice->top == 6 &&
+        root.style.nine_slice->right == 8 && root.style.nine_slice->bottom == 10);
 
   CHECK(root.children.size() == 1);
   const poko::studio::Node& title = root.children[0];

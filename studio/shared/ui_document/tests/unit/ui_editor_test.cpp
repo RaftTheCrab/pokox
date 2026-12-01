@@ -194,6 +194,13 @@ void test_undo_stack_basics() {
   CHECK(stack.can_redo());
   CHECK(stack.undo() && value == 0);
   CHECK(stack.redo() && value == 4);
+  CHECK(stack.undo());
+  CHECK(stack.can_redo());
+  UndoStack::Edit fresh;
+  fresh.label = "fresh";
+  stack.push(std::move(fresh));
+  CHECK(!stack.can_redo());
+  CHECK(stack.can_undo());
   stack.clear();
   CHECK(!stack.can_undo() && !stack.can_redo());
 }
@@ -211,6 +218,7 @@ void test_thousand_edits_undo_exactly() {
   const Anchor anchors[] = {Anchor::TopLeft, Anchor::Center, Anchor::Stretch};
   std::string tmp_name = "tmp";
 
+  UiDocument at500;
   int done = 1;
   for (int i = 0; i < 999; ++i) {
     switch (i % 5) {
@@ -238,6 +246,7 @@ void test_thousand_edits_undo_exactly() {
         break;
     }
     ++done;
+    if (done == 500) at500 = editor.document();
   }
   CHECK(done == 1000);
 
@@ -247,6 +256,7 @@ void test_thousand_edits_undo_exactly() {
   while (editor.undo_stack().can_undo()) {
     CHECK(editor.undo());
     ++undone;
+    if (undone == 500) CHECK(editor.document() == at500);
   }
   CHECK(undone == 1000);
   CHECK(editor.document() == original);

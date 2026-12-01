@@ -51,13 +51,18 @@ fun PokoShellScreen(nativeHandle: Long) {
 
     LaunchedEffect(nativeHandle) {
         var lastNanos = 0L
+        var lastHudNanos = 0L
+        val hudIntervalNanos = 250_000_000L
         while (nativeHandle != 0L) {
             withFrameNanos { nanos ->
                 val dt = if (lastNanos == 0L) 0.016 else (nanos - lastNanos) / 1_000_000_000.0
                 lastNanos = nanos
                 PokoNativeBridge.nativeFrame(nativeHandle, dt)
-                frameCount = PokoNativeBridge.nativeFrameCount(nativeHandle)
-                inputCount = PokoNativeBridge.nativeInputCount(nativeHandle)
+                if (nanos - lastHudNanos >= hudIntervalNanos) {
+                    lastHudNanos = nanos
+                    frameCount = PokoNativeBridge.nativeFrameCount(nativeHandle)
+                    inputCount = PokoNativeBridge.nativeInputCount(nativeHandle)
+                }
             }
         }
     }

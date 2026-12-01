@@ -28,6 +28,8 @@ struct LayoutRect {
   double y = 0.0;
   double w = 0.0;
   double h = 0.0;
+
+  [[nodiscard]] bool operator==(const LayoutRect&) const = default;
 };
 
 enum class LayoutErrorCode : std::uint8_t {
@@ -36,6 +38,8 @@ enum class LayoutErrorCode : std::uint8_t {
   unknown_node,          // a constraint names a node that does not exist
   malformed_constraint,  // syntax or an unsupported edge/operator
   circular_constraint,   // relations that depend on each other
+  depth_limit,           // nesting exceeds the document depth limit
+  node_limit,            // the tree exceeds the document node limit
 };
 
 struct LayoutError {

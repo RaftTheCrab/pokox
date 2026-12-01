@@ -328,6 +328,25 @@ void duplicate_ids_are_rejected() {
   CHECK(result.error && result.error->code == LayoutErrorCode::duplicate_id);
 }
 
+void document_limits_are_enforced() {
+  Node deep = make_node("root");
+  Node* cursor = &deep;
+  for (int i = 0; i < 33; ++i) {
+    cursor->children.push_back(make_node("deep" + std::to_string(i)));
+    cursor = &cursor->children.back();
+  }
+  const LayoutResult too_deep =
+      poko::studio::solve_layout(deep, LayoutRect{0.0, 0.0, 100.0, 100.0});
+  CHECK(too_deep.error && too_deep.error->code == LayoutErrorCode::depth_limit);
+
+  Node wide = make_node("root");
+  for (int i = 0; i < 5000; ++i)
+    wide.children.push_back(make_node("wide" + std::to_string(i)));
+  const LayoutResult too_wide =
+      poko::studio::solve_layout(wide, LayoutRect{0.0, 0.0, 100.0, 100.0});
+  CHECK(too_wide.error && too_wide.error->code == LayoutErrorCode::node_limit);
+}
+
 }  // namespace
 
 int main() {
@@ -342,6 +361,7 @@ int main() {
   constrained_panel_re_solves_its_subtree();
   constraint_errors_have_locations();
   duplicate_ids_are_rejected();
+  document_limits_are_enforced();
   if (failures != 0) {
     std::fprintf(stderr, "%d ui_layout check(s) failed\n", failures);
     return 1;

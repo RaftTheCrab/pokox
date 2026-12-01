@@ -6,7 +6,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
 OPTIONS = None
@@ -17,6 +16,10 @@ COPY_IGNORE = shutil.ignore_patterns(
     ".git", "__pycache__", "*.py[cod]", "build-*", "artifacts", "graphify-out",
     ".workbuddy-ai", ".serena", "target", "node_modules", ".vs", "*.exe", "*.lib",
     "*.obj", "*.pdb", "*.apk")
+
+
+sys.path.insert(0, str(PROJECT / "tools" / "testutils"))
+from poko_test_tempdir import TemporaryDirectory  # noqa: E402
 
 
 def parse_options() -> argparse.Namespace:
@@ -99,7 +102,7 @@ def command(args, **kwargs):
 
 class VersionIntegrationTests(unittest.TestCase):
     def test_real_binary_tracks_git_state(self):
-        with tempfile.TemporaryDirectory(prefix="poko version test ") as temp:
+        with TemporaryDirectory(prefix="poko version test ") as temp:
             root = Path(temp) / "source"
             build = Path(temp) / "build"
             copy_sources(root)

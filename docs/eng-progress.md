@@ -2300,3 +2300,359 @@ declaration name resolves to its first declaration. Build clean under MSVC
 pokox_ui_editor_test|pokox_ui_canvas_test|pokox_ui_layout_test|
 pokox_ui_document_test"` → 6/6 passed. Next queue item is STU-07 (live preview
 and device presets).
+
+## STU-07 — live preview and device presets (2026-12-01)
+
+`device_presets()` ships two targets: an Android portrait phone at 360x800 dp
+and 3x scale, and a 720p landscape desktop at 1280x720 dp and 1x scale.
+`find_preset(name)` returns a pointer into that table so callers can compare by
+address. `render_preview(document, preset)` solves the document at the preset's
+dp viewport, returns one `PreviewNode` per layout entry in pre-order with the
+solver's bounds, and derives `pixel_width`/`pixel_height` from the scale rather
+than re-solving in pixels. A document whose layout fails returns the solver's
+error with no nodes, so the preview pane shows the error instead of a stale
+frame.
+
+*Verified 2026-12-01:* `pokox_ui_preview_test` asserts the preset table and
+lookups, the dp viewport and pixel size of both presets, the frame's node count
+and pre-order, a bottom-anchored button 16 dp above the floor, a left dock at
+full height, and the errored-document rule. Two fixture expectations were wrong
+against the solver's established margin convention (a bottom inset is subtracted,
+so it is `fixed(16)` not `fixed(-16)`, and a left dock needs an explicit fill
+height); the fixture was corrected, not the solver.
+
+## STU-08 — hot reload patches (2026-12-01)
+
+`HotReloadSession` holds the live root, the `@state` map and a revision counter.
+`apply(root, viewport)` solves the candidate document first; a layout error
+rejects the patch atomically with the old root, state and revision untouched, so
+a half-saved document never reaches the canvas. An applied patch bumps the
+revision and keeps every state value the patch does not declare, which is what
+lets the maker save repeatedly while the preview keeps its checkbox selections
+and text fields.
+
+*Verified 2026-12-01:* `pokox_ui_hot_reload_test` applies 100 patches in a loop,
+asserts the revision reaches 100 and a state entry set by the first patch is
+still readable at the end, and asserts a broken patch leaves root, revision and
+state unchanged while reporting the solver's error.
+
+## STU-09 — binary UI compiler and loader (2026-12-01)
+
+`compile_document(root)` emits a `PKUI` blob: a small header, a deduped string
+table and a pre-order node table, all little-endian with explicit shifts. The
+loader decodes straight into `Node` values with an explicit stack, so a shipped
+`.pkx` never parses text. The payload carries an FNV-1a 64 hash and compiling
+the same document twice is byte-identical. Bad magic, an unknown version,
+truncation at any field, an out-of-range string index and trailing bytes each
+return their own `BinaryError` code with no root.
+
+*Verified 2026-12-01:* `pokox_ui_binary_test` round-trips a three-node document
+with styles, insets, anchors, bindings and events, asserts byte-identical
+recompiles and the digest, and pins each malformed-input code. Known limit: the
+decoder caps no depth, so a hostile blob could exhaust the stack in `~Node`.
+
+## STU-10 — theme token system (2026-12-01)
+
+Tokens are named values of four kinds (color, dimension, number, font). A token
+may be exactly `{other.token}`; `resolve_token` follows aliases transitively,
+caps the chain, and reports `missing_token`, `missing_reference`,
+`reference_cycle`, `depth_limit` and `malformed_reference` separately.
+`classic_theme()` is the shipped 2008 skin and `flat_theme()` its counterpart
+with the same token names, so switching `style.theme` never leaves a dangling
+name; `theme_by_id` maps a document's theme name to the skin and returns null
+for an unknown one.
+
+*Verified 2026-12-01:* `pokox_ui_theme_test` asserts both skins carry the same
+token set, every classic token resolves to a literal, an alias chain resolves to
+its base, and the missing-reference and cycle cases report their own codes.
+
+## LOC-01 — string catalog compiler (2026-12-01)
+
+`compile_catalog(source, locale)` reads `key = text` lines, with `|`-separated
+`[category]` forms for plurals over the CLDR categories. Validation is
+all-or-nothing: a duplicate key, an empty key or text, an unknown category, a
+plural entry without `other`, placeholders that differ between forms, or a
+malformed placeholder each produce a `CatalogError` with key and line, and no
+catalog is returned. `format_string` picks the form for a count, substitutes
+placeholders and reports an unknown key or missing argument.
+
+*Verified 2026-12-01:* `pokox_ui_strings_test` compiles a two-entry catalog,
+pins all six error codes to their crafted input with key and line, asserts a
+catalog with one bad entry yields nothing, and checks `one`/`other` selection
+and substitution for counts 1 and 2.
+
+## LOC-06 — accessibility tree (2026-12-01)
+
+`build_a11y_tree(root, viewport)` solves the document and maps every node to an
+`A11yRole`, with the accessible name taken from the node text, then its `bind`,
+then the role name for an icon-only control. The operable set (buttons, inputs,
+checkboxes, radios, combos, sliders, scrollbars, tabs, lists, grids, splitters,
+pickers, video, trees, the menu bar and the carousel) is marked interactive and
+focusable; the node's writable binding and `visible` expression are carried
+through so the adapters can state and hide nodes. Unnamed structural panels with
+no interactive descendant and no visibility binding collapse into their parent;
+the root is always kept.
+
+*Verified 2026-12-01:* `pokox_ui_a11y_test` builds a document with one of every
+node type and asserts the role and interaction flag per type, the exact
+interactive count, bounds equal to the solver's, pre-order, and the errored
+document rule.
+
+## LOC-04 — RTL layout mode (2026-12-01)
+
+`mirror_frame` reflects every solved box inside the dp viewport with
+`x' = width - (x + w)`, keeping ids, text, order and the preset's pixel size.
+Mirroring runs on the solved frame rather than flipping anchors before layout,
+so a percent-sized or capped box cannot drift. `is_rtl_locale` recognises ar,
+he, fa and ur in both `xx-YY` and `xx_YY` forms; `mirror_document` mirrors only
+when the direction is RTL and otherwise returns the preview frame untouched.
+`mirror_anchor` maps the five left/right anchor pairs.
+
+*Verified 2026-12-01:* `pokox_ui_rtl_test` mirrors a left sidebar and a top-left
+button, asserts every mirrored node stays inside the viewport, checks ids and
+order, the five anchor pairs, locale detection and rejection, and that the Ltr
+path is identical to the preview frame.
+
+## LOC-02 — key extraction from markup and Mute (2026-12-01)
+
+`extract_document_keys` walks a document pre-order and reports a hit for every
+node whose `text`, `bind` or `visible` is exactly one key, so `@state var score`
+is left alone instead of yielding a `state` key. `extract_mute_keys` scans Mute
+source string literals, tracking `{}` interpolation so a nested `fmt("@x")` is
+still found and a quote inside braces does not swallow the rest of the file; an
+unescaped newline or EOF closes the literal with `unterminated_string`, and an
+unclosed block comment reports `unterminated_comment`. Lines are 1-based and
+columns count characters, not bytes, so a key after multibyte text lands on the
+right column. `unique_keys` sorts and dedupes; `missing_keys` reports the keys a
+catalog does not define.
+
+*Verified 2026-12-01:* `pokox_ui_extract_test` covers document hits with node
+ids, comments and escapes, CRLF lines, UTF-8 columns, interpolation, trailing
+junk, unterminated literal and comment, a bare `@` at end of buffer, dedupe and
+the missing-key set.
+
+## LOC-03 — runtime resolver and fallback (2026-12-01)
+
+`Localizer` holds a base bundle and any number of locale bundles and resolves a
+key through exact locale, primary language, then base; the base hit reports
+`via == "base"`, which is the missing-translation path. A key absent everywhere
+returns `missing_key` with no text. Only `unknown_key` from the formatter
+advances the chain — a plural entry that needs an argument keeps its own error
+rather than showing base text. Tags are canonicalised case- and
+separator-insensitively, `set_locale` accepts a region variant of the base
+language, duplicate tags keep the first bundle, and `coverage()` counts base keys
+the active bundle defines.
+
+*Verified 2026-12-01:* `pokox_ui_l10n_test` asserts locale-wins, base fallback
+with its `via`, unknown key, `ar-EG` to `ar`, missing-argument propagation,
+return to base, coverage 2/3 and 2/4 with an extra key, empty base 1.0, duplicate
+tags and plural selection.
+
+## LOC-07 — keyboard and gamepad navigation (2026-12-01)
+
+`FocusRing` snapshots the focusable nodes of an accessibility tree in pre-order
+and walks them with `focus_next`/`focus_prev`, wrapping at both ends. `move`
+takes the strict half-plane candidate minimising primary-axis distance plus twice
+the secondary distance, rejects NaN geometry, and falls back to the nearest
+boundary node when only coincident centres qualify, so stacked controls stay
+reachable while an edge press keeps focus still. `step` is edge-triggered: a held
+direction moves once, a fresh `confirm` activates the focused control, and a
+change is reported by ring index so duplicate ids still register.
+
+*Verified 2026-12-01:* `pokox_ui_focus_test` nests controls inside a panel,
+asserts the exact pre-order and full traversal, wrap in both directions, Right,
+Left, Up and Down targets, tie-breaking by pre-order, coincident and NaN
+geometry, duplicate ids, an empty ring and the pad's press/held behaviour.
+
+---
+
+# Studio UI completion — LOC-05/08/11 and review hardening (2026-12-01)
+
+## LOC-05 — font fallback chain
+
+`studio/shared/ui_document/{include/poko/studio/ui_font_fallback.hpp,src/ui_font_fallback.cpp,tests/unit/ui_font_fallback_test.cpp}`.
+Chain game → platform → system, depth 3 (fourth face rejected), coverage ranges validated
+against 0x10FFFF and surrogates, missing glyph returns `missing glyph U+XXXX` with a warning,
+subset planning reports when the platform font must cover a codepoint.
+*Verified 2026-12-01:* direct `cl /std:c++20 /EHsc /W4` build; `pokox_ui_font_fallback_test`
+prints `all checks passed`. AST-05 (font assets) still open, so this is the model only.
+
+## LOC-08 — input settings
+
+`ui_input_settings.hpp/.cpp` + test. 256 actions, two bindings each across keyboard/gamepad/touch,
+duplicate-binding rejection, reduced-motion clamp to zero, five color-blind palettes with WCAG
+contrast helper (text ≥ 4.5:1) and distinct state tokens, font scale 100–200 %, JSON
+serialize/parse round-trip with typed errors and no partial apply.
+*Verified 2026-12-01:* direct `cl /W4` build; `pokox_ui_input_settings_test` prints
+`all checks passed`.
+
+## LOC-11 — audio cues
+
+`ui_cues.hpp/.cpp` + test. Focus/success/error/warning cues, per-cue 50 ms interval,
+per-cue mute and gain clamp, uint64-safe elapsed computation, unknown event → `nullopt`.
+*Verified 2026-12-01:* direct `cl /W4` build; `pokox_ui_cues_test` prints `all checks passed`.
+
+## Hardening from the review team
+
+- **ui_binary:** loader now caps nesting at 32 (`depth_limit`), rejects empty ids (`empty_id`)
+  and duplicate ids (`duplicate_id`), and caps decoded string bytes at 8× the blob size
+  (`string_budget`). The repeated-id test now asserts rejection (the old expectation contradicted
+  the unique-id schema); depth, empty-id and fan-out cases added.
+- **ui_layout:** `collect` rejects trees deeper than 32 (`depth_limit`) or wider than 5,000 nodes
+  (`node_limit`) before walking them, closing a deep-patch stack-overflow path.
+- **ui_theme:** alias expansion now carries a 1 MiB budget (`expansion_limit`) in addition to the
+  32-hop depth cap, closing exponential fan-out.
+*Verified 2026-12-01:* `pokox_ui_binary_test`, `pokox_ui_layout_test` and `pokox_ui_theme_test`
+all print `all checks passed` after direct `cl /W4` builds. CMake targets for the three new
+modules are registered; the Ninja driver on this machine hung spawning the compiler, so the
+direct-cl recipe was used (again).
+
+## Knowledge base
+
+`PokoX-Obsidian/` rebuilt: Home MOC, 17 architecture notes (UI runtime, services, wire,
+matchmaker, economy, identity/moderation, publishing, client/Android, legal, engine layers,
+Mute, assets, module map, spec index), build/testing/rules/workflow notes, and a session
+handoff. Vault content is grounded in `docs/plan/` and the checked-in code; open review
+findings are listed as gaps rather than fixed claims.
+
+## Test temp dirs on Windows and Android HUD throttle (2026-12-01)
+
+Four Python-driven tests (`golden_harness`, `pokox_desktop_evidence_tests`,
+`pokox_cube_golden_encoder`, `version_integration`) died with `PermissionError` on this
+Windows host before reaching any assertion: `tempfile.TemporaryDirectory()` creates its
+directory with mode 0700, and the host denies 0700 directories to the creating process
+(only 0700 is affected; 0750/0755/0777 create fine). Each test now builds its temp root
+with a default ACL and then applies `os.chmod(0700)`, which keeps POSIX privacy and works
+here. The first three pass. `version_integration` now gets past temp-dir creation and
+passes completely (1 test, 135 s, `OK`) when run with the NMake generator; its registered
+Ninja generator still hangs while spawning the compiler on this machine (the same
+direct-cl limitation noted above), so the suite entry will time out here until that is
+resolved.
+
+`PokoShellChrome` still ticks the engine every frame but refreshes the HUD counters at
+4 Hz (250 ms), so Compose no longer recomposes the shell — or fires accessibility
+text-change events — at display rate. Rebuilt `app-debug.apk`; on-device smoke
+(`tools/android/smoke.py`) passes all 21 checks on the 24117RN76G.
+
+## Test audit pass (2026-12-01)
+
+Ten read-only reviewers audited the studio test suite against its acceptance claims. Two real
+defects were found and fixed, and the assertions that let them through were tightened.
+
+- **ui_theme double charge:** `resolve_reference` subtracted a nested alias's size from the 1 MiB
+  budget *and* the nested call had already spent it, so one alias to a 600 KiB literal was
+  rejected as `expansion_limit`. The caller no longer subtracts a second time; a 600 KiB alias
+  resolves, a 1 MiB + 1 byte literal still fails.
+- **ui_theme depth off by one:** `depth >= 32` allowed 31 hops while the message promised 32.
+  Now `depth > 32`: a 33-token chain resolves, a 34-token chain reports `depth_limit`.
+- **ui_binary depth off by one:** the loader's root frame started at depth 1, making it one level
+  stricter than `ui_layout` (root at 0). A 33-node chain now loads and a 34-node chain reports
+  `depth_limit`, matching the text solver.
+- **ui_a11y:** the 40-level deep-tree test predated the 32-level layout guard and only passed
+  because its binary was stale. Rewritten to the boundary (33 levels load, 34 report
+  `depth_limit`), plus a sibling tree pinning pre-order (siblings before grandchildren).
+- **ui_focus:** added cases where the `primary + 2*secondary` score disagrees with nearest-primary
+  and nearest-centre, and where equal scores must keep the earlier pre-order node.
+- **ui_editor:** the 1,000-edit gate now compares the document after 500 undos with the snapshot
+  taken at edit 500, and a new edit after an undo must clear the redo stack.
+- **ui_input_settings:** exact JSON goldens for default and populated settings, and WCAG reference
+  values (`#777777` = 4.476:1 fails AA, `#767676` passes, mid-grey = 3.948:1) so a wrong gamma
+  changes the result.
+
+*Verified 2026-12-01:* all 19 `pokox_ui_*_test` binaries rebuilt from the current sources with
+direct `cl` commands (ninja stalls before its first step on this tree) and all exit 0.
+
+Audit gaps left open, none of them defects: ui_preview never asserts an error code or fractional
+DPR, ui_l10n has no non-canonical-tag case, ui_extract does not test `@key` inside a quoted
+string inside a comment, ui_strings does not test a placeholder on the final line, ui_canvas uses
+symmetric 9-slice insets only, and the four Python temp-dir helpers are duplicated.
+
+## Audit gaps closed (2026-12-01)
+
+The coverage gaps from the audit pass are now asserted instead of merely recorded:
+
+- **ui_preview:** a custom 2.5x preset over 400x800 dp must report 1000x2000 px while node
+  bounds stay in dp (400x800, badge 120x48 at y 16); a broken layout now asserts
+  `malformed_constraint`, not just "some error".
+- **ui_l10n:** a non-canonical tag (`AR_eg`) canonicalizes to `ar-EG` and resolves through the
+  regional table.
+- **ui_extract:** `@key`-looking text inside quoted strings in line and block comments is
+  ignored; only the real call is returned.
+- **ui_strings:** a bad placeholder on the final line without a trailing newline still reports
+  `bad_placeholder` at line 2.
+- **ui_document:** the 9-slice fixture is asymmetric (4/6/8/10) and all four insets are asserted.
+
+*Verified 2026-12-01:* all 19 `pokox_ui_*_test` binaries rebuilt and run, 19/19 exit 0.
+
+## Shared test temp-dir helper (2026-12-01)
+
+The four test files that worked around the Windows 0700 temp-dir refusal each carried their own
+copy of the same class. They now import `TemporaryDirectory` from
+`tools/testutils/poko_test_tempdir.py`, which also retries `rmtree` three times before giving up
+so a transient file lock no longer leaks the tree silently.
+
+*Verified 2026-12-01:* `test_golden.py` (11 tests), `test_cube_golden_unit.py` (5) and
+`test_verify_desktop.py` (13) pass, exit 0. `test_version.py` still fails at
+`cmake -G "NMake Makefiles"` because this host has no `nmake`; the temp directory was created
+and used before that point, and the failure predates the helper change.
+
+## LOC-09 — Windows UI Automation mapping (2026-12-01)
+
+`ui_uia.hpp/.cpp`, `ui_uia_win32.hpp` and `ui_uia_test.cpp`. The accessibility tree maps 1:1
+onto UIA elements: control type id, pattern mask and per-pattern id for every role, names,
+descriptions, value bindings and visibility expressions carried through, and layout boxes
+rounded to whole pixels (inverted extents collapse to an empty rect at their leading edge,
+non-finite boxes report zeros). The Windows header pins every id against the SDK's
+`UIA_*ControlTypeId` and `UIA_*PatternId` with a `static_assert`, so a provider built from the
+model cannot drift silently. The provider host itself (`IRawElementProviderSimple`,
+`WM_GETOBJECT`, fragment navigation) stays with the shell that owns the HWND, matching the
+SHL-15 plan.
+
+*Verified 2026-12-01:* `pokox_ui_uia_test` compiles against `UIAutomationClient.h` (the SDK id
+static asserts hold) and passes; `ctest -R "^pokox_ui_"` ran 20/20, exit 0. Narrator smoke not
+run: no shell window hosts the provider yet, so the end-to-end screen-reader path is untested.
+
+## CLI-02 — Credential Manager token storage (2026-12-01)
+
+`client/windows/platform/storage/include/poko/client/token_vault.hpp` and its source. Refresh
+tokens go to the Windows Credential Manager (`CRED_TYPE_GENERIC`,
+`CRED_PERSIST_LOCAL_MACHINE`, user-scoped) instead of any file: save/load/erase, empty and
+oversized blobs rejected without touching the stored value, erase idempotent, token bytes kept
+opaque (embedded NUL and 0xFF survive). Failures map to not-found/access-denied/platform-error
+with the Win32 code. The Android Keystore half of the row is still open.
+
+*Verified 2026-12-01:* `pokox_token_vault_test` built and passed against the live credential
+store (round trip, overwrite, target isolation, 2560-byte limit, rejected empty/oversized writes
+leave the prior token intact, cleanup runs on every exit); `ctest -R pokox_token_vault_test`
+passed 1/1 and no `PokoX` credential is left behind.
+
+## CLI-01 — signed update manifest and boot fallback (2026-12-01)
+
+`client/windows/update/manifest` — canonical manifest (schema/version/payload/size/sha256/sig),
+parsed with a 64 KiB cap, numeric version ordering, relative-only payload paths and CRLF
+normalization. Signatures are ECDSA P-256 over the canonical text, verified through Windows CNG;
+the payload must match its size and SHA-256. `plan_boot` returns `staged` only for a signed,
+newer, intact update and otherwise keeps the current install with a typed reason, so a corrupt
+patch falls back. Downloading and applying payloads stays with CLI-04.
+
+*Verified 2026-12-01:* `pokox_update_manifest_test` built and passed — valid staged boot at
+1.10.0 over 1.9.0 plus CRLF input, and fallback for corrupted payload, wrong signer, tampered
+field, unsigned manifest, missing/malformed/oversized manifest, unsafe path, claimed-size
+mismatch, missing payload, equal/older versions and an empty trust anchor;
+`ctest -R pokox_update_manifest_test` passed 1/1.
+
+## PUB-01 — developer key generation and signed manifests (2026-12-01)
+
+`tools/publisher` — ECDSA P-256 keygen (CNG private blob plus public X/Y), key-file round trip,
+and `sign_manifest`, which builds the CLI-01 canonical text from the payload's real size and
+SHA-256, signs it, and emits a manifest the client parser and `plan_boot` accept. The
+`poko_publish_tool` executable exposes `keygen <key-file>` and
+`sign <key> <version> <payload-file> <payload-relative> <manifest-out>`. Signing stays a product
+tool; private keys are developer-local files and never ship in a build.
+
+*Verified 2026-12-01:* `pokox_publish_signing_test` built and passed — key generation and file
+round trip, signed manifest parses, verifies against the generated anchor and boots as staged;
+tampered text, a different signer, a corrupted staged payload and invalid version/path/missing
+payload are rejected. `pokox_update_manifest_test` still passes; `ctest -R
+"pokox_publish_signing_test|pokox_update_manifest_test"` passed 2/2. CLI smoke: keygen printed a
+128-hex public key and sign produced a manifest for a 13-byte payload with the expected fields.
