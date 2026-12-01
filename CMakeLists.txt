@@ -2505,9 +2505,24 @@ if(WIN32)
     add_executable(pokox_publish_version_routing_test
       server/publishing/tests/unit/version_routing_test.cpp)
     target_link_libraries(pokox_publish_version_routing_test PRIVATE
-      poko_publishing_version_routing)
+      poko_publishing_version_routing poko_publishing_source_mirror)
     set_target_properties(pokox_publish_version_routing_test PROPERTIES CXX_EXTENSIONS OFF)
     add_test(NAME pokox_publish_version_routing_test COMMAND pokox_publish_version_routing_test)
     set_tests_properties(pokox_publish_version_routing_test PROPERTIES TIMEOUT 60)
   endif()
+endif()
+
+# PUB-09 — GitHub source mirror. Every published word is mirrored to a public
+# GitHub repository: the plan derives the ref-safe tag, the deterministic
+# asset names and the workflow_dispatch payload, and the tracked Actions
+# workflow in backend/jobs/mirrors downloads the source and manifest by cid
+# and cuts the release. The library owns no network and no clocks — equal
+# requests produce byte-identical plans.
+if(WIN32)
+  add_library(poko_publishing_source_mirror STATIC
+    server/publishing/src/source_mirror.cpp)
+  target_include_directories(poko_publishing_source_mirror PUBLIC
+    server/publishing/include)
+  target_compile_features(poko_publishing_source_mirror PUBLIC cxx_std_20)
+  set_target_properties(poko_publishing_source_mirror PROPERTIES CXX_EXTENSIONS OFF)
 endif()

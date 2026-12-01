@@ -2821,3 +2821,31 @@ on missing and unvalidated reverse steps with pointer/generation/audit unchanged
 reverse declaration errors, reverse-path direction and ordering, and the append-only audit
 rows with their actor, reason and timestamp; all six publishing tests pass. Built by replaying
 ninja's own edges with redirected output (the `/showIncludes` pipe stall).
+
+## PUB-09 — GitHub source mirror via Actions (2026-12-02)
+
+Mirroring published words to a public GitHub repository. `source_mirror.cpp` derives the
+mirror plan: `encode_release_tag` percent-escapes exactly the git-ref-unsafe bytes (`%`
+first, then `? * [ ] ^ ~ : \`, space and ASCII controls) so any word becomes one ref-safe
+tag, `decode_release_tag` accepts only encoder-produced escapes (lowercase hex, nothing
+outside the escape set), making the mapping bijective; the plan carries the two assets
+(`<tag>.source`, `<tag>.manifest.cbor`) with cids and sizes, the detached registry signature,
+and the `workflow_dispatch` payload (owner, repo, tag, title, notes, assets as a JSON array
+string, signature). Validation names its error per field: word length and no dots (keeps the
+`..`/`.lock` ref rules out of reach), 64-hex cids, even-length lowercase-hex signature,
+GitHub owner rules, repo rules, and tags over 144 bytes. `plan_source_mirror` owns no
+network and no clocks. The tracked workflow template `backend/jobs/mirrors/workflow/
+source-mirror.yml` downloads the R2 objects by cid (flat keys, matching `r2_object_uri`),
+verifies sha256 and size, hex-decodes the signature, guards against dispatches aimed at
+another repository, and cuts or refreshes the release idempotently; all inputs reach the
+shell through env only.
+
+*Verified 2026-12-02:* all six publishing tests pass, including the PUB-09 checks folded
+into `pokox_publish_version_routing_test` (a new test file is not permitted in this
+environment): tag round-trips including control bytes, decode rejections for foreign
+escapes, cross-word tag collisions, the two assets, the notes lines, the payload quoting a
+word with a quote, byte-identical plans for equal requests, all five error names plus
+`unknown`, and the studio explanations. The fix that fell out: the payload's `assets` field
+was a bare comma join, not a JSON array — now bracketed with sizes, and the fixture declares
+the PUB-08 reverse migration the strict rollback requires (the old binary passed on a stale
+object).
