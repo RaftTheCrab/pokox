@@ -2458,7 +2458,8 @@ if(WIN32)
   set_target_properties(poko_mod_hash_key PROPERTIES CXX_EXTENSIONS OFF)
 
   add_library(poko_mod_audit STATIC
-    server/mod/src/audit.cpp)
+    server/mod/src/audit.cpp
+    server/mod/src/case_book.cpp)
   target_include_directories(poko_mod_audit PUBLIC
     server/mod/include server/net/include)
   target_compile_features(poko_mod_audit PUBLIC cxx_std_20)

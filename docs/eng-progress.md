@@ -2915,3 +2915,23 @@ storage is the daily job's responsibility and is not in this module.
 sequence assignment, retained rows, detail normalisation, the four rejection
 errors changing nothing, range selection, newline termination, byte-identical
 repeat export, empty range and reversed range.
+
+## MOD-06 — Case state machine (2026-12-02)
+
+`server/mod/include/poko/mod/case_book.hpp` walks a case through
+Open -> Claimed -> Reviewing -> Voting -> Resolved -> Appealed -> Closed. Only
+the claiming moderator may review, vote or resolve (`not_owner`), a second claim
+on a claimed case is `wrong_status`, unknown ids are `unknown_case`, and a bad
+transition never mutates the case. `tick(now)` returns every Claimed or Reviewing
+case whose claim is two hours old to Open, clears the claimant and key hash, and
+audits `case.timeout`; the claimant's hash key stays consumed, so the same token
+cannot claim again. Every transition appends one row to the immutable audit log
+with actor, action, case id and a JSON detail naming the moderator and key hash.
+Two-distinct-vote enforcement stays with MOD-07, and the 30-day appeal window
+with MOD-08.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the MOD-06 block:
+the full lifecycle, owner checks, duplicate/empty-case errors, timeout boundary
+(no timeout one second early, timeout at exactly two hours), claimant clearing,
+key-still-spent after timeout, and audit rows for opening, timeout and the
+lifecycle.

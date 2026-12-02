@@ -3,6 +3,7 @@
 // wrong code never binds; a revoked device cannot step up back to trust.
 #include "poko/identity/step_up.hpp"
 #include "poko/mod/audit.hpp"
+#include "poko/mod/case_book.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -181,6 +182,75 @@ int main() {
     check(!studio_explanation(AuditError::range_reversed).empty(),
           "audit error has an explanation");
     check(studio_explanation(AuditError::none).empty(), "none has no explanation");
+  }
+
+  // MOD-06: case lifecycle and the two-hour claim timeout.
+  {
+    using namespace poko::moderation;
+    ImmutableAuditLog audit;
+    CaseBook cases(audit);
+    check(cases.open_case("c1", {"r1"}, "game", 100) == CaseError::none,
+          "case opens");
+    check(cases.find("c1")->status == CaseStatus::open, "new case is Open");
+    check(cases.open_case("c1", {"r1"}, "game", 101) == CaseError::duplicate_case,
+          "duplicate id refused");
+    check(cases.open_case("", {"r1"}, "game", 100) == CaseError::empty_case,
+          "case id required");
+    check(cases.open_case("cx", {}, "game", 100) == CaseError::empty_reports,
+          "reports required");
+    check(cases.open_case("c2", {"r2"}, "game", 100) == CaseError::none,
+          "second case opens");
+
+    check(cases.claim("c1", "mod-a", "hash-a", 200) == CaseError::none,
+          "case claimed");
+    check(cases.find("c1")->status == CaseStatus::claimed &&
+              cases.find("c1")->claimed_by == "mod-a",
+          "claim names the moderator");
+    check(cases.claim("c1", "mod-b", "hash-b", 210) == CaseError::wrong_status,
+          "second claim refused");
+    check(cases.start_review("c1", "mod-b", 220) == CaseError::not_owner,
+          "other moderator cannot review");
+    check(cases.start_review("c1", "mod-a", 230) == CaseError::none,
+          "owner starts review");
+    check(cases.start_vote("c1", "mod-a", 240) == CaseError::none,
+          "review moves to voting");
+    check(cases.resolve("c1", "mod-a", {"mod-a", "mod-b"}, 250) == CaseError::none,
+          "case resolved with votes");
+    check(cases.find("c1")->status == CaseStatus::resolved &&
+              cases.find("c1")->resolved_at == 250,
+          "resolution stamped");
+    check(cases.appeal("c1", "mod-c", 300) == CaseError::none,
+          "resolved case appeals");
+    check(cases.find("c1")->status == CaseStatus::appealed, "appeal is a status");
+    check(cases.close("c1", "mod-c", 400) == CaseError::none,
+          "appealed case closes");
+    check(cases.find("c1")->status == CaseStatus::closed, "closed is terminal");
+
+    // Timeout: two hours return the case to Open, the key stays consumed.
+    ModeratorKeyService keys("secret");
+    auto key = keys.issue("mod-d", "shift", "nonce", "device", 1000);
+    check(keys.claim(key.key.token, "r2", "device", 1000).ok(),
+          "key spent on the open case");
+    check(cases.claim("c2", "mod-d", key.key.key_hash, 1000) == CaseError::none,
+          "c2 claimed");
+    check(cases.tick(1000 + kClaimTimeoutSeconds - 1) == 0,
+          "no timeout before two hours");
+    check(cases.tick(1000 + kClaimTimeoutSeconds) == 1,
+          "claim times out at two hours");
+    check(cases.find("c2")->status == CaseStatus::open &&
+              cases.find("c2")->claimed_by.empty(),
+          "timeout returns the case to Open");
+    auto replay = keys.claim(key.key.token, "r3", "device",
+                             1000 + kClaimTimeoutSeconds);
+    check(replay.error == KeyError::already_used, "timed-out key stays consumed");
+
+    const auto& log = audit.entries();
+    check(!log.empty() && log.back().action == "case.timeout",
+          "timeout is audited");
+    check(log.front().action == "case.open", "opening is audited");
+    check(name(CaseStatus::voting) == "voting", "case status has a name");
+    check(!studio_explanation(CaseError::not_owner).empty(),
+          "case error has an explanation");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
