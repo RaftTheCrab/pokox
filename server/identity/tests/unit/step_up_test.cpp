@@ -5,6 +5,7 @@
 #include "poko/mod/audit.hpp"
 #include "poko/mod/case_book.hpp"
 #include "poko/mod/dashboard.hpp"
+#include "poko/mod/drilldown.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -334,6 +335,96 @@ int main() {
           "dashboard error has a name");
     check(!studio_explanation(DashboardError::source_failed).empty(),
           "dashboard error has an explanation");
+  }
+
+  // MOD-04: drill-down from live games to a session's characters and reports.
+  {
+    using namespace poko::moderation;
+    DrilldownSource source;
+    source.slots = {
+        {"arcade", "s-arc-1", "community", "eu", "in_game", 10, "1.4.0", 1000},
+        {"arcade", "s-arc-2", "donated", "us", "open", 6, "1.3.9", 990},
+        {"arcade", "s-arc-old", "community", "eu", "open", 5, "1.3.8", 900},
+        {"racing", "s-race-1", "community", "apac", "in_game", 3, "2.0.1", 1000},
+    };
+    source.characters = {
+        {"s-arc-1", "p-2", "Nova", "alive", 12.5, 0.0, -4.0,
+         "sword, 3 potions", 70},
+        {"s-arc-1", "p-1", "Rune", "loading", 0.0, 0.0, 0.0,
+         "starter pack", 0},
+        {"s-arc-2", "p-3", "Kite", "alive", 1.0, 2.0, 3.0, "", 10},
+    };
+    source.reports = {
+        {"r-2", "s-arc-1", "p-2", "high"},
+        {"r-1", "s-arc-1", "", "low"},
+        {"r-3", "s-arc-2", "p-3", "medium"},
+    };
+    bool failing = false;
+    DrilldownModel model([&](DrilldownSource& out) {
+      if (failing) return false;
+      out = source;
+      return true;
+    });
+    check(model.refresh(), "drill-down snapshot loads");
+    auto played = model.games(1000);
+    check(played.size() == 2, "two games online");
+    check(played[0].game_id == "arcade" && played[0].slot_count == 2 &&
+              played[0].player_count == 16,
+          "arcade sums fresh slots only");
+    check(played[1].game_id == "racing" && played[1].player_count == 3,
+          "racing sums its slot");
+    check(model.games(1051).size() == 2 &&
+              model.games(1051)[0].slot_count == 1 &&
+              model.games(1051)[0].player_count == 10,
+          "slot older than sixty seconds leaves the games list");
+    check(model.games(1061).empty(), "heartbeat timeout empties the list");
+
+    auto fresh_slots = model.slots("arcade", 1000);
+    check(fresh_slots.size() == 2 &&
+              fresh_slots[0].session_id == "s-arc-1",
+          "slots are sorted and fresh");
+    check(model.slots("arcade", 1051).size() == 1,
+          "stale slot is removed from the game");
+    check(model.slots("racing", 1000).size() == 1 &&
+              model.slots("racing", 1000)[0].version == "2.0.1",
+          "slot carries source, region, state and version");
+
+    auto opened = model.select("arcade", "s-arc-1", 1000);
+    check(opened.ok() && opened.characters.size() == 2 &&
+              opened.reports.size() == 2,
+          "slot opens its characters and reports");
+    check(opened.characters[0].player_id == "p-1" &&
+              opened.characters[1].suspicion == 70,
+          "characters are sorted and carry suspicion");
+    check(opened.characters[1].inventory_summary == "sword, 3 potions" &&
+              opened.characters[1].x == 12.5,
+          "character carries inventory and position");
+
+    auto stale = model.select("arcade", "s-arc-old", 1000);
+    check(stale.error == DrillError::slot_stale && !stale.ok(),
+          "slot older than sixty seconds is not selectable");
+    check(model.select("arcade", "ghost", 1000).error ==
+              DrillError::slot_not_found,
+          "unknown session is not found");
+    check(model.select("racing", "s-arc-1", 1000).error ==
+              DrillError::slot_not_found,
+          "session outside the game is not found");
+
+    auto direct = model.open_session("s-arc-1", 1000);
+    check(direct.ok() && direct.characters.size() == 2,
+          "report sessionId jumps to characters");
+    check(model.open_session("s-arc-1", 1061).error == DrillError::slot_stale,
+          "direct entry respects the timeout");
+
+    failing = true;
+    check(!model.refresh(), "failed reload reports failure");
+    check(model.games(1000).size() == 2, "failed reload keeps the snapshot");
+    failing = false;
+
+    check(name(DrillError::slot_stale) == "slot_stale",
+          "drill-down error has a name");
+    check(!studio_explanation(DrillError::slot_not_found).empty(),
+          "drill-down error has an explanation");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }

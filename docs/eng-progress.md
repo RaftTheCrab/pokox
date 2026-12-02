@@ -2967,3 +2967,22 @@ is not wired here. Drill-down is MOD-04.
 empty dashboard stale, load, fresh at exactly five seconds, stale at six, one poll
 per refresh, failed poll keeping the previous snapshot, empty live feed valid, and
 name/explanation for the errors.
+
+## MOD-04 — Drill-down from game to player (2026-12-02)
+
+`server/mod/include/poko/mod/drilldown.hpp` adds `DrilldownModel`, the
+navigation model behind spec 10's drill-down: `games` groups fresh slots by game
+and sums their player counts, `slots` lists one game's fresh slots with source,
+region, state, player count and version, and `select` opens a slot with its
+characters (projected state, name, position, inventory summary, suspicion) and
+attached session/player reports. A slot whose heartbeat is older than sixty
+seconds cannot be selected and drops out of the games list; `open_session` is
+the direct sessionId entry from a report and enforces the same timeout. The
+snapshot loads through an injected `DrilldownLoader`, and a failed reload keeps
+the previous snapshot. The real Firestore transport remains unwired.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the MOD-04
+block: games summed over fresh slots only, stale slot removal at sixty-one
+seconds, heartbeat timeout emptying the list, sorted slots and characters,
+selection carrying characters/reports, stale and unknown session errors, direct
+session entry, failed reload keeping the snapshot, and error name/explanation.
