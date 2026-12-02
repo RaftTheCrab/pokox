@@ -2896,3 +2896,22 @@ index for open keys; claims themselves belong to `audit_log` (MOD-02).
 deterministic issuance, 24-hour lifetime, device binding, first claim writes one
 audit row, reuse rejected with no new row, one-case-per-shift, two-hour stale
 release, expiry, empty-field errors, and name/explanation for every error.
+
+## MOD-02 — Immutable audit and export (2026-12-02)
+
+`server/mod/include/poko/mod/audit.hpp` gives moderation an append-only log:
+`ImmutableAuditLog` exposes only `append` and const reads, so no update, erase or
+clear path exists at the type level. Appends assign sequence 1..n, normalise empty
+detail to `{}`, refuse an empty actor, action or subject, and refuse a server clock
+that moves backwards between rows. `export_audit` selects an inclusive sequence
+window and emits deterministic JSONL (fixed key order, escaped strings, newline
+after every row) with a lowercase SHA-256 of exactly those bytes, plus the
+`exported_at` stamp for the manifest. Postgres `0005` rejects UPDATE, DELETE and
+TRUNCATE on `audit_log` through a trigger and adds an append-only `audit_exports`
+manifest (range, row count, SHA-256, one row per range end); upload to separate R2
+storage is the daily job's responsibility and is not in this module.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the MOD-02 block:
+sequence assignment, retained rows, detail normalisation, the four rejection
+errors changing nothing, range selection, newline termination, byte-identical
+repeat export, empty range and reversed range.

@@ -2,6 +2,7 @@
 // OTP step-up before spending; step-up binds the device at Device trust; a
 // wrong code never binds; a revoked device cannot step up back to trust.
 #include "poko/identity/step_up.hpp"
+#include "poko/mod/audit.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -134,6 +135,52 @@ int main() {
     check(!moderator_explanation(KeyError::shift_case_open).empty(),
           "key error has an explanation");
     check(moderator_explanation(KeyError::none).empty(), "none has no explanation");
+  }
+
+  // MOD-02: audit is append-only, keeps a monotonic clock, exports deterministically.
+  {
+    using namespace poko::moderation;
+    ImmutableAuditLog log;
+    auto first = log.append("mod-1", "mod.claim", "report-1", R"({"keyHash":"ab"})", 100);
+    check(first.ok() && first.entry.sequence == 1, "first audit row gets sequence 1");
+    check(log.append("mod-1", "mod.warn", "player-9", "", 200).ok(), "append accepted");
+    check(log.append("mod-2", "mod.resolve", "report-1", "{}", 300).ok(), "append accepted");
+    check(log.size() == 3, "three rows retained");
+    check(log.entries()[1].detail == "{}", "empty detail normalises to {}");
+    check(log.append("", "mod.warn", "p", "", 400).error == AuditError::empty_actor,
+          "actor required");
+    check(log.append("m", "", "p", "", 400).error == AuditError::empty_action,
+          "action required");
+    check(log.append("m", "a", "", "", 400).error == AuditError::empty_subject,
+          "subject required");
+    check(log.append("m", "a", "p", "", 99).error == AuditError::clock_regressed,
+          "clock cannot go backwards");
+    check(log.size() == 3, "rejected appends change nothing");
+
+    auto day = export_audit(log, 1, 2, 500);
+    check(day.ok() && day.export_.count == 2, "export covers the requested range");
+    check(day.export_.sha256.size() == 64, "export carries a sha256");
+    check(day.export_.payload.find("\"seq\":1") != std::string::npos,
+          "payload starts at sequence 1");
+    check(day.export_.payload.find("\"seq\":3") == std::string::npos,
+          "payload stops at the range end");
+    check(day.export_.payload.back() == '\n', "payload is newline terminated");
+
+    auto repeat = export_audit(log, 1, 2, 999);
+    check(repeat.export_.payload == day.export_.payload &&
+              repeat.export_.sha256 == day.export_.sha256,
+          "export is deterministic");
+    auto empty = export_audit(log, 10, 20, 500);
+    check(empty.ok() && empty.export_.count == 0 && empty.export_.payload.empty(),
+          "empty range exports nothing");
+    check(export_audit(log, 2, 1, 500).error == AuditError::range_reversed,
+          "reversed range rejected");
+
+    check(name(AuditError::clock_regressed) == "clock_regressed",
+          "audit error has a name");
+    check(!studio_explanation(AuditError::range_reversed).empty(),
+          "audit error has an explanation");
+    check(studio_explanation(AuditError::none).empty(), "none has no explanation");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
