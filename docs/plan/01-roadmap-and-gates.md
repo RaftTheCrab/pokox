@@ -11,10 +11,10 @@ Nine phases in dependency order. Each phase has an exit gate. A failed gate stop
 | 2 | Trust primitives | `.pkB`, rule evaluator, BitBuffer, frame/HMAC/seq, UDP + uWS, Firebase, TOFU | **G3/G4/G5**: invalid state rejected, replay dropped, new device needs step-up |
 | 3 | Authoring | Studio shell, Mute debugger, UI maker, asset importer, KTX2/Basis | **G6/G7**: bindings compile-validated; KTX2 parity on Vulkan + GL/ES |
 | 4 | Delivery | Client shell, patcher, cache, offline, handshake, Android lifecycle, localization basics | **G8/G9**: chunk integrity and resume; offline grants nothing |
-| 5 | Economy and play | Ledger, faucets, sinks, R job, matchmaker, slots, replay rings | **G10/G11**: ledger conservation under load; CCU cannot race past 20 |
+| 5 | Economy and play | Ledger, faucets, sinks, R job, matchmaker, slots, replay rings | **G10/G11**: ledger conservation under load; platform CCU cannot race past 20 |
 | 6 | Safety and publishing | Publish gates, signing, review tiers, updates, rollback, takedown, Poko Mod | **G12/G13**: gates unbypassable; audit immutable; two-vote actions |
-| 7 | Platforms and extras | Exchange, Mute Library, full localization and a11y, AA/AAA features | **G14/G15**: dual ledgers atomic; tier fallback clean |
-| 8 | Vertical slices and launch | Poko Bakery, Poko Playground, load tests, docs, ToS | **G16/G17**: Slice A 30 fps Android; Slice B 20 CCU with FEC recovery |
+| 7 | Platforms and extras | Exchange, Mute Library, full localization and a11y, AA/AAA features | **G14/G15**: dual ledgers atomic; tier fallback clean — **passed 2026-12-02** |
+| 8 | Vertical slices and launch | Poko Bakery, Poko Playground, load tests, docs, ToS | **G16/G17**: Slice A 30 fps Android; Slice B 20 CCU with FEC recovery; **G18** before production launch |
 
 ## Dependency map
 
@@ -46,13 +46,14 @@ Phases 3 and 4 may overlap after Phase 2. Phases 6 and 7 may overlap after Phase
 | G8 | Chunk verification and 1,000-point resume reliable | No client delivery |
 | G9 | Offline play grants zero Pokoins | No offline mode |
 | G10 | Ledger conservation under 1M transactions | No market |
-| G11 | Global CCU counter cannot race past 20 | No matchmaker |
+| G11 | Platform CCU counter cannot race past 20 | No matchmaker |
 | G12 | Publish gates cannot be bypassed | No releases |
 | G13 | Audit immutable; one moderator cannot act alone | No moderation |
-| G14 | Share and Pokoins ledgers atomic under 100 traders | No Exchange |
-| G15 | AA/AAA features fall back cleanly to A tier | No feature flags shipped |
+| G14 | Share and Pokoins ledgers atomic under 100 traders | No Exchange — **passed 2026-12-02** |
+| G15 | AA/AAA features fall back cleanly to A tier | No feature flags shipped — **passed 2026-12-02** |
 | G16 | Slice A holds 30 fps on Android 11 | No Android release |
 | G17 | Slice B holds 20 CCU and recovers simulated 5% loss | No launch |
+| G18 | Every PENT row passes: pentest, hijack, bots, economy abuse, sandbox, anti-slop, readiness | No production launch |
 
 ## Explicitly deferred
 
@@ -66,7 +67,7 @@ Assumed failure in 2028 and ranked the causes. Full risk analysis remains here r
 |---|---|---|---|---|---|
 | Scope collapse — years planning, no game | High | Fatal | No slice by end of Phase 5 | Partly | Discipline to stop adding subsystems |
 | Determinism fails on arm64 | Medium | Fatal | First hash mismatch in CI | Yes, G1/G2 | Willingness to stop |
-| HF #2 quota zero or cold start too slow | Medium | High | Cannot create Spaces; wake >20 s | Partly | Verify before server code |
+| Platform capacity capped (Edgegap 1 concurrent session; donated/BYO still thin) | Medium | High | Second platform session queues; BYO registrations low | Partly | Donated/BYO capacity before launch |
 | Exchange treated as security | Low | Fatal | Counsel flags "investment" | Partly | Counsel review not done |
 | R oscillates and trust dies | Medium | High | R at clamp 3 weeks | Yes, simulator | Run sims before tuning |
 | No games, no players | High | High | Studio works but nothing ships | Partly | Finish Poko Bakery |

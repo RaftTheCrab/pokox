@@ -196,12 +196,12 @@ constexpr std::uint64_t kMaxPayloadBytes = std::uint64_t{1} << 33;
   BCRYPT_HASH_HANDLE hash = nullptr;
   bool ok = BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0) == 0;
 
-  char buffer[64 * 1024];
+  std::vector<char> buffer(64 * 1024);
   while (ok && in) {
-    in.read(buffer, sizeof buffer);
+    in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
     const auto read = in.gcount();
     if (read > 0) {
-      ok = BCryptHashData(hash, reinterpret_cast<PUCHAR>(buffer),
+      ok = BCryptHashData(hash, reinterpret_cast<PUCHAR>(buffer.data()),
                           static_cast<ULONG>(read), 0) == 0;
     }
   }

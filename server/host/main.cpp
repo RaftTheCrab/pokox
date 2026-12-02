@@ -121,8 +121,9 @@ int main(int argc, char** argv) {
   poko::host::HostServer host(std::move(cfg));
   for (std::uint32_t i = 1; i <= std::min<std::uint32_t>(host.config().platform_slots,
                                                          poko::matchmaker::SlotRegistry::kPlatformSlotsPerGame);
-       ++i)
-    host.add_slot(i, 0);
+       ++i) {
+    [[maybe_unused]] const auto added = host.add_slot(i, 0); // a failed slot is reported by its absence
+  }
 
   std::signal(SIGINT, on_signal);
   std::signal(SIGTERM, on_signal);

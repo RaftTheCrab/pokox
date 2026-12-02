@@ -113,6 +113,35 @@ int main() {
           "ServerOwned protected domain accepted");
   }
 
+  { // FIX-02: clicker activityMode "varied"; raw clicks are never proof.
+    PkbSchema s;
+    check(load_pkb_schema("game clicker\nactivity varied", s).code ==
+              PkbLoadError::Code::unproven_activity,
+          "varied without validated interaction kinds is refused");
+    check(load_pkb_schema("activityMode: \"varied\"\n"
+                          "field input.clicks int Trusted bits=32 initial=0\n"
+                          "field input.move float Validated bits=8 min=-1 max=1 initial=0\n"
+                          "field input.chat int Validated bits=8 initial=0\n"
+                          "field input.menu int Validated bits=8 initial=0", s)
+              .code == PkbLoadError::Code::unproven_activity,
+          "trusted click counter cannot prove varied activity");
+    check(load_pkb_schema("activityMode: \"varied\"\n"
+                          "field input.clicks int Validated bits=32 initial=0\n"
+                          "field input.chat int Validated bits=8 initial=0\n"
+                          "field input.menu int Validated bits=8 initial=0", s)
+              .code == PkbLoadError::Code::none,
+          "varied clicker with three validated interactive kinds accepted");
+    check(s.activity == ActivityMode::varied, "activity mode is carried on the schema");
+    check(load_pkb_schema("activity clicks", s).code == PkbLoadError::Code::bad_activity_mode,
+          "raw click mode is not a valid activityMode");
+    check(load_pkb_schema("activity standard", s).code == PkbLoadError::Code::none &&
+              s.activity == ActivityMode::standard,
+          "standard activity needs no interaction proof");
+    check(load_pkb_schema("game plain", s).code == PkbLoadError::Code::none &&
+              s.activity == ActivityMode::standard,
+          "activity defaults to standard");
+  }
+
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
   std::cout << "pkb schema authority tests passed\n";
   return 0;

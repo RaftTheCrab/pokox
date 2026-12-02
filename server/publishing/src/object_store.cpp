@@ -207,7 +207,7 @@ std::optional<std::vector<std::uint8_t>> read_file(
   if (!in) return std::nullopt;
   std::vector<std::uint8_t> out;
   if (limit != kReadAll) out.reserve(static_cast<std::size_t>(limit));
-  std::array<std::uint8_t, 64 << 10> buffer{};
+  std::vector<std::uint8_t> buffer(64 << 10);
   while (out.size() < limit) {
     in.read(reinterpret_cast<char*>(buffer.data()),
             static_cast<std::streamsize>(buffer.size()));

@@ -2,6 +2,7 @@
 // OTP step-up before spending; step-up binds the device at Device trust; a
 // wrong code never binds; a revoked device cannot step up back to trust.
 #include "poko/identity/step_up.hpp"
+#include "poko/identity/contributor.hpp"
 #include "poko/mod/audit.hpp"
 #include "poko/mod/case_book.hpp"
 #include "poko/mod/dashboard.hpp"
@@ -19,6 +20,9 @@
 #include "poko/economy/exchange.hpp"
 #include "poko/economy/market.hpp"
 #include "poko/economy/dividend.hpp"
+#include "poko/economy/faucet.hpp"
+#include "poko/economy/fraud.hpp"
+#include "poko/economy/wash_trade.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -1150,6 +1154,93 @@ int main() {
           "order errors have names");
   }
 
+  // G14: 100 traders against the dual ledgers — every order posts both sides
+  // or nothing, conservation holds after every one, and refused orders leave
+  // no trace.
+  {
+    using namespace poko::economy;
+    Ledger pokoins;
+    ShareLedger shares;
+    ShareExchange exchange(pokoins, shares);
+
+    constexpr int kTraders = 100;
+    constexpr std::int64_t kStake = 1'000;
+    for (int i = 0; i < kTraders; ++i) {
+      Transaction funding;
+      funding.tx_id = "g14-fund-" + std::to_string(i);
+      funding.type = TxType::weekly_grant;
+      funding.rows = {{"player:t" + std::to_string(i), AccountType::player, kStake},
+                      {"system:mint", AccountType::system, -kStake}};
+      check(pokoins.post(funding) == LedgerError::none, "a trader is funded");
+    }
+
+    std::int64_t issued_shares = 0;
+    std::int64_t total_net = 0;
+    std::int64_t total_tax = 0;
+    int filled = 0;
+    for (int i = 0; i < kTraders; ++i) {
+      const std::string id = "t" + std::to_string(i);
+      const std::string order = "g14-" + id;
+      const std::int64_t count = static_cast<std::int64_t>(i % 12) + 1;
+      BuyFill fill;
+      if (exchange.buy(id, "g-14", count, order, 100 + static_cast<std::uint64_t>(i),
+                       fill) == OrderError::none) {
+        ++filled;
+        issued_shares += fill.shares;
+        total_net += fill.net;
+        total_tax += fill.tax;
+        check(fill.gross == fill.net + fill.tax, "a fill's gross splits fully");
+        check(pokoins.total() == 0, "pokoins conserve after every order");
+        check(shares.game_total("g-14") == 0,
+              "shares conserve after every order");
+        check(shares.balance("g-14", float_account("g-14")) == -issued_shares,
+              "the float holds exactly the issued shares");
+        // Dual record, no orphan: both sides exist for this order id.
+        check(pokoins.verify("exchange_buy:" + order) &&
+                  shares.verify("share_mint:" + order),
+              "a filled order posts both ledgers");
+        check(shares.balance("g-14", "player:" + id) == fill.shares,
+              "the trader holds exactly what the fill minted");
+        check(pokoins.balance("player:" + id) <= kStake,
+              "the trader never goes negative");
+      }
+    }
+    check(filled == kTraders, "all 100 traders fill");
+
+    // Refused orders leave both ledgers untouched.
+    const std::size_t pokoin_count = pokoins.size();
+    const std::size_t share_count = shares.size();
+    BuyFill fill;
+    check(exchange.buy("ghost", "g-14", 1, "g14-ghost", 500, fill) ==
+              OrderError::insufficient_balance,
+          "an unfunded trader is refused");
+    check(exchange.buy("t0", "g-14", 1, "g14-t0", 501, fill) == OrderError::duplicate,
+          "a replayed order id is refused");
+    check(exchange.buy("t1", "g-14", 10'000, "g14-cap", 502, fill) ==
+              OrderError::supply_exhausted,
+          "an order past the float cap is refused");
+    check(pokoins.size() == pokoin_count && shares.size() == share_count,
+          "refused orders post nothing");
+
+    // Every minted share is held by exactly one of the 100 traders.
+    std::int64_t held = 0;
+    for (int i = 0; i < kTraders; ++i) {
+      held += shares.balance("g-14", "player:t" + std::to_string(i));
+    }
+    check(held == issued_shares, "no share is lost between float and holders");
+
+    // The pokoin side: developer keeps the sum of nets, void the sum of tax.
+    check(pokoins.balance(account_name(developer_account("g-14"))) == total_net,
+          "the developer holds exactly the 85% net");
+    check(pokoins.balance("void") == total_tax, "void holds exactly the 15% tax");
+    std::int64_t remaining = 0;
+    for (int i = 0; i < kTraders; ++i) {
+      remaining += pokoins.balance("player:t" + std::to_string(i));
+    }
+    check(total_net + total_tax + remaining == kStake * kTraders,
+          "every spent Pokoin is in developer or void");
+  }
+
   // EXC-04: the 24-hour breaker and the 5% position cap.
   {
     using namespace poko::economy;
@@ -1239,6 +1330,339 @@ int main() {
           "an empty plan posts nothing");
     check(dividend_pool_account("g-6") == "system:dividend:g-6",
           "the pool account names the game");
+  }
+
+  { // ECO-03: faucet challenges, activity proof and per-bucket payout.
+    using namespace poko::economy;
+    auto kind = [](InputKind k) { return 1u << static_cast<unsigned>(k); };
+    ActivityResponse good;
+    good.kinds = kind(InputKind::movement) | kind(InputKind::chat) | kind(InputKind::menu);
+    good.timing_variance_ms = 40;
+    good.displacement = 2.5;
+
+    Faucet standard("sess-f", "dev-f", FaucetMode::standard);
+    const Challenge* first = standard.issue(0);
+    check(first != nullptr && first->nonce.size() == 16, "16-byte challenge issued");
+    const Challenge* again = standard.issue(10'000);
+    check(again != nullptr && again->id == first->id, "one challenge per 30 s window");
+    const Challenge* second = standard.issue(kFaucetChallengeIntervalMs);
+    check(second != nullptr && second->id != first->id, "next window issues a new challenge");
+
+    auto verdict = standard.respond(first->id, 0, good);
+    check(verdict.counted && verdict.score == 940, "varied input passes with a score");
+    check(standard.respond(first->id, 0, good).error == ResponseError::replayed,
+          "a challenge answers once");
+    check(standard.respond(second->id, kFaucetChallengeIntervalMs + kFaucetResponseWindowMs + 1,
+                           good).error == ResponseError::expired,
+          "answering after 20 s is expired");
+    check(standard.respond(9999, 0, good).error == ResponseError::unknown_challenge,
+          "unknown challenge refused");
+
+    // Stationary earns zero, and clicks alone are never proof.
+    ActivityResponse stationary = good;
+    stationary.displacement = 0.0;
+    Faucet idle("sess-i", "dev-i", FaucetMode::standard);
+    const Challenge* idle_c = idle.issue(0);
+    check(!idle.respond(idle_c->id, 0, stationary).counted, "stationary earns zero");
+
+    ActivityResponse clicks;
+    clicks.kinds = kind(InputKind::ui_click);
+    clicks.click_count = 10'000;
+    clicks.click_seq = 7;
+    Faucet clicker("sess-c", "dev-c", FaucetMode::varied);
+    const Challenge* click_c = clicker.issue(0);
+    check(!clicker.respond(click_c->id, 0, clicks).counted,
+          "raw click count is not activity proof");
+
+    // A varied game passes only on varied interaction; the click kind needs a
+    // fresh server sequence counter.
+    ActivityResponse varied = good;
+    varied.kinds = kind(InputKind::chat) | kind(InputKind::menu) | kind(InputKind::ui_click);
+    varied.click_seq = 3;
+    const Challenge* varied_c = clicker.issue(kFaucetChallengeIntervalMs);
+    check(clicker.respond(varied_c->id, kFaucetChallengeIntervalMs, varied).counted,
+          "chat, menu and a validated click pass the varied game");
+    varied.click_seq = 0;
+    const Challenge* no_seq = clicker.issue(2 * kFaucetChallengeIntervalMs);
+    check(!clicker.respond(no_seq->id, 2 * kFaucetChallengeIntervalMs, varied).counted,
+          "a click without the server sequence counter does not count");
+
+    // Payout: at least 3 of the bucket's 4 challenges must pass.
+    Faucet faucet("sess-p", "dev-p", FaucetMode::standard);
+    int passed = 0;
+    for (int i = 0; i < 4; ++i) {
+      const std::uint64_t at = static_cast<std::uint64_t>(i) * kFaucetChallengeIntervalMs;
+      const Challenge* c = faucet.issue(at);
+      ActivityResponse r = good;
+      if (i == 3) r.displacement = 0.0; // one miss
+      if (faucet.respond(c->id, at, r).counted) ++passed;
+    }
+    check(passed == 3, "three of four challenges pass");
+    const PayoutBucketRecord* bucket = faucet.record(0);
+    check(bucket != nullptr && bucket->challenges == 4 && bucket->passes == 3,
+          "payout_bucket records challenges and passes");
+    check(bucket != nullptr && bucket->best_score == 940,
+          "payout_bucket records the score");
+    auto payout = faucet.claim(0, 100'000);
+    check(payout.has_value() && payout->type == TxType::play_payout &&
+              payout->rows.size() == 2 && payout->rows[1].delta == kFaucetBucketPayout,
+          "a passing bucket pays the developer 5");
+    check(payout.has_value() &&
+              payout->idem_key == "play_payout:sess-p:b0",
+          "payout is idempotent per session bucket");
+    check(!faucet.claim(0, 100'000).has_value(), "a bucket pays once");
+
+    Faucet failing("sess-x", "dev-x", FaucetMode::standard);
+    for (int i = 0; i < 4; ++i) {
+      const std::uint64_t at = static_cast<std::uint64_t>(i) * kFaucetChallengeIntervalMs;
+      const Challenge* c = failing.issue(at);
+      ActivityResponse r = good;
+      if (i < 2) r.displacement = 0.0; // only two pass
+      failing.respond(c->id, at, r);
+    }
+    check(!failing.claim(0, 100'000).has_value(),
+          "two of four passing challenges pay nothing");
+
+    // Payouts resume on the next day; a day's 720 buckets pay 3,600, under the
+    // 5,000 daily cap, so the cap only guards mixed faucets.
+    Faucet daily("sess-day", "dev-day", FaucetMode::standard);
+    int paid_buckets = 0;
+    for (int b = 0; b < 1440; ++b) {
+      const std::uint64_t base = static_cast<std::uint64_t>(b) * kFaucetBucketMs;
+      for (int i = 0; i < 4; ++i) {
+        const std::uint64_t at = base + static_cast<std::uint64_t>(i) * kFaucetChallengeIntervalMs;
+        const Challenge* c = daily.issue(at);
+        daily.respond(c->id, at, good);
+      }
+      if (daily.claim(static_cast<std::uint64_t>(b), base + 100'000).has_value()) {
+        ++paid_buckets;
+      }
+    }
+    check(paid_buckets == 1440, "payouts continue across days");
+  }
+
+  { // ECO-06 + EXC-06: economy fraud signals open cases; wash trades reverse.
+    using namespace poko::economy;
+    using namespace poko::moderation;
+    ImmutableAuditLog audit;
+    CaseBook cases(audit);
+    FraudMonitor monitor(cases);
+
+    FraudObservation wash;
+    wash.signal = FraudSignal::wash_trade;
+    wash.game_id = "g-9";
+    wash.session_id = "s-9";
+    wash.suspect_ids = {"player:a", "player:b"};
+    wash.occurrences = 2;
+    wash.amount = 500;
+    const FraudCase first = monitor.report(wash, 100);
+    check(first.opened && cases.size() == 1, "a wash-trade signal opens a case");
+    check(cases.find(first.case_id) != nullptr &&
+              cases.find(first.case_id)->status == CaseStatus::open,
+          "the fraud case starts Open with no auto-ban");
+    const FraudCase repeat = monitor.report(wash, 200);
+    check(!repeat.opened && repeat.case_id == first.case_id && cases.size() == 1,
+          "a repeated signal reuses the case");
+
+    wash.occurrences = 1;
+    wash.suspect_ids = {"player:c"};
+    check(!monitor.report(wash, 300).opened, "one wash observation is below threshold");
+
+    FraudObservation young;
+    young.signal = FraudSignal::young_max_payout;
+    young.game_id = "g-9";
+    young.suspect_ids = {"player:y"};
+    young.young_accounts = true;
+    young.amount = 4'999;
+    check(!monitor.report(young, 400).opened, "young account below the cap is quiet");
+    young.amount = 5'000;
+    check(monitor.report(young, 500).opened, "young account at the cap opens a case");
+
+    FraudObservation velocity;
+    velocity.signal = FraudSignal::balance_velocity;
+    velocity.game_id = "g-9";
+    velocity.suspect_ids = {"player:v"};
+    velocity.sigma = 4.9;
+    check(!monitor.report(velocity, 600).opened, "4.9 sigma is below the velocity line");
+    velocity.sigma = 5.0;
+    check(monitor.report(velocity, 700).opened, "5 sigma opens a case");
+
+    FraudObservation shared;
+    shared.signal = FraudSignal::shared_device;
+    shared.game_id = "g-9";
+    shared.suspect_ids = {"player:s1", "player:s2"};
+    shared.occurrences = 1;
+    check(monitor.report(shared, 800).opened, "a shared device opens a case");
+
+    FraudObservation same_input;
+    same_input.signal = FraudSignal::identical_input_hash;
+    same_input.game_id = "g-9";
+    same_input.suspect_ids = {"player:i1", "player:i2"};
+    check(!monitor.report(same_input, 900).opened, "one identical hash is quiet");
+    same_input.occurrences = 2;
+    check(monitor.report(same_input, 1'000).opened, "two accounts on one input hash open a case");
+
+    // EXC-06: alternating self-priced trades are a wash and reverse cleanly.
+    const std::size_t cases_before = cases.size();
+    WashTradeGuard guard(monitor);
+    auto trade = [](std::string tx, std::string buyer, std::string seller,
+                    std::int64_t price, std::uint64_t at) {
+      Trade t;
+      t.tx_id = std::move(tx);
+      t.game_id = "g-9";
+      t.session_id = "s-9";
+      t.buyer = std::move(buyer);
+      t.seller = std::move(seller);
+      t.share_id = "cid-1";
+      t.price_milli = price;
+      t.quantity = 30;
+      t.at = at;
+      t.pokoin_rows = {
+          {"player:" + t.buyer, AccountType::player, -30},
+          {"player:" + t.seller, AccountType::player, 25},
+          {"void", AccountType::void_account, 5},
+      };
+      return t;
+    };
+    check(!guard.observe(trade("t1", "a", "b", 1'000, 0), 0).flagged, "one trade is not a wash");
+    check(!guard.observe(trade("t2", "b", "a", 1'005, 1'000), 0).flagged,
+          "two trades are not a wash");
+    check(!guard.observe(trade("t3", "a", "b", 995, 2'000), 0).flagged,
+          "three trades are not a wash");
+    const WashFinding wash_case = guard.observe(trade("t4", "b", "a", 1'000, 3'000), 3'000);
+    check(wash_case.flagged && !wash_case.self_trade && wash_case.case_id.size() != 0,
+          "four alternating near-equal trades open a wash case");
+    check(wash_case.evidence_tx_ids.size() == 4, "every wash trade is evidence");
+    check(cases.size() == cases_before + 1, "the wash opens exactly one case");
+    const Transaction reversal = wash_case.reversal(wash_case.case_id, 4'000);
+    check(reversal.type == TxType::reversal && reversal.rows.size() == 12,
+          "reversal undoes every row of every flagged trade");
+    std::int64_t reversal_sum = 0;
+    std::int64_t account_a = 0;
+    for (const LedgerRow& row : reversal.rows) {
+      reversal_sum += row.delta;
+      if (row.account == "player:a") account_a += row.delta;
+    }
+    check(reversal_sum == 0, "the wash reversal balances");
+    check(account_a == 10, "the wash nets back to the pre-trade balance");
+
+    // Self-trading flags on the first trade.
+    check(!guard.observe(trade("t5", "a", "b", 1'000, 5'000), 5'000).flagged,
+          "a normal fifth trade is not a new wash");
+    const WashFinding self = guard.observe(trade("t6", "c", "c", 1'000, 6'000), 6'000);
+    check(self.flagged && self.self_trade && self.case_id.size() != 0,
+          "a self-trade opens its own case");
+
+    // Wide price swings are not a wash.
+    ImmutableAuditLog audit2;
+    CaseBook cases2(audit2);
+    FraudMonitor monitor2(cases2);
+    WashTradeGuard guard2(monitor2);
+    guard2.observe(trade("u1", "a", "b", 1'000, 0), 0);
+    guard2.observe(trade("u2", "b", "a", 1'100, 1'000), 0);
+    guard2.observe(trade("u3", "a", "b", 900, 2'000), 0);
+    check(!guard2.observe(trade("u4", "b", "a", 1'050, 3'000), 3'000).flagged,
+          "a 20% price swing is not a wash");
+  }
+
+  {  // COM-01 acceptance: contributor portal — role declared, versioned
+     // agreement, Trusted after five accepted changes, maintainer only by
+     // nomination at twenty, offboarding keeps badges, rewards never Pokoins.
+    static_assert(!kContributorAwardsPokoins);
+    auto throws = [&](auto fn, const char* what) {
+      bool threw = false;
+      try { fn(); } catch (const std::exception&) { threw = true; }
+      check(threw, what);
+    };
+    auto submission = [](const std::string& author) {
+      ChangeSubmission s;
+      s.author = author;
+      s.dco_signed = true;
+      s.reviewers = {"reviewer-a", "reviewer-b"};
+      return s;
+    };
+
+    ContributorPortal portal;
+    portal.register_verified("dev-1");
+    check(portal.find("dev-1").has_value() && !portal.find("dev-1")->role_declared(),
+          "a verified account starts with no role");
+    portal.declare_role("dev-1", ContributionRole::code_contributor);
+    check(portal.find("dev-1")->role_declared() &&
+              portal.find("dev-1")->role == ContributionRole::code_contributor,
+          "the declared role is recorded");
+    portal.declare_role("dev-1", ContributionRole::code_contributor);
+
+    // Agreement comes after the role and must be the current version.
+    portal.register_verified("dev-3");
+    throws([&] { portal.accept_agreement("dev-3", kContributorAgreementVersion); },
+           "agreement before role is refused");
+    throws([&] { portal.accept_agreement("dev-1", kContributorAgreementVersion - 1); },
+           "a stale agreement version is refused");
+    throws([&] { portal.submit_change("dev-1", submission("dev-1")); },
+           "a change without the agreement is refused");
+    check(portal.find("dev-1")->accepted_changes == 0, "a refusal changes nothing");
+    portal.accept_agreement("dev-1", kContributorAgreementVersion);
+    check(portal.find("dev-1")->agreement_current(), "the current agreement is accepted");
+
+    // Reviews: DCO, two distinct reviewers, no self-review, no duplicates.
+    ChangeSubmission no_dco = submission("dev-1");
+    no_dco.dco_signed = false;
+    throws([&] { portal.submit_change("dev-1", no_dco); }, "a change without DCO is refused");
+    ChangeSubmission one_reviewer = submission("dev-1");
+    one_reviewer.reviewers = {"reviewer-a"};
+    throws([&] { portal.submit_change("dev-1", one_reviewer); },
+           "one reviewer is not enough");
+    ChangeSubmission self_review = submission("dev-1");
+    self_review.reviewers = {"reviewer-a", "dev-1"};
+    throws([&] { portal.submit_change("dev-1", self_review); }, "self-review is refused");
+    ChangeSubmission duplicate = submission("dev-1");
+    duplicate.reviewers = {"reviewer-a", "reviewer-a"};
+    throws([&] { portal.submit_change("dev-1", duplicate); },
+           "two slots from one reviewer are refused");
+    check(portal.submit_change("dev-1", submission("dev-1")) == 1,
+          "a signed, twice-reviewed change is accepted");
+    auto profile = portal.find("dev-1");
+    check(profile->badges.size() == 1 && profile->badges[0] == "code_contributor",
+          "the first accepted change awards the role badge");
+    check(profile->trust == ContributorTrust::verified, "the first change stays Verified");
+
+    for (int i = 0; i < 4; ++i) portal.submit_change("dev-1", submission("dev-1"));
+    check(portal.find("dev-1")->accepted_changes == 5, "five changes accepted");
+    check(portal.find("dev-1")->trust == ContributorTrust::trusted,
+          "five accepted changes promote to Trusted");
+    throws([&] { portal.nominate_maintainer("dev-1"); },
+           "maintainer nomination before twenty changes is refused");
+    for (int i = 0; i < 15; ++i) portal.submit_change("dev-1", submission("dev-1"));
+    check(portal.find("dev-1")->trust == ContributorTrust::trusted,
+          "accepted work alone never confers maintainer");
+    portal.nominate_maintainer("dev-1");
+    check(portal.find("dev-1")->trust == ContributorTrust::maintainer &&
+              portal.find("dev-1")->maintainer_nominated,
+          "nomination at twenty changes makes a maintainer");
+
+    // The role locks once reviewed work exists; policies follow the role.
+    portal.register_verified("dev-2");
+    portal.declare_role("dev-2", ContributionRole::translator);
+    portal.accept_agreement("dev-2", kContributorAgreementVersion);
+    portal.submit_change("dev-2", submission("dev-2"));
+    throws([&] { portal.declare_role("dev-2", ContributionRole::code_contributor); },
+           "the role locks after the first accepted change");
+    check(role_policy(ContributionRole::moderator_volunteer).hidden_identity,
+          "moderator volunteers keep a hidden identity");
+    check(role_policy(ContributionRole::server_host).needs_donor_agreement,
+          "server hosts work under the donor agreement");
+    check(role_policy(ContributionRole::translator).reputation_only,
+          "contribution rewards are reputation only");
+
+    // Offboarding keeps the badges and revokes access.
+    portal.offboard("dev-1");
+    auto offboarded = portal.find("dev-1");
+    check(offboarded->access_revoked && offboarded->badges.size() == 1,
+          "offboarding keeps badges and revokes access");
+    throws([&] { portal.submit_change("dev-1", submission("dev-1")); },
+           "an offboarded contributor cannot submit");
+    throws([&] { portal.register_verified("dev-1"); }, "registering twice is refused");
+    check(!portal.find("nobody").has_value(), "unknown accounts are not contributors");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }

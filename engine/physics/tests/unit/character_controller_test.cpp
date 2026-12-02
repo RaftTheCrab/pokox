@@ -242,6 +242,26 @@ int main() {
     CHECK(run() == run());
   }
 
+  {  // A non-positive dt skips the controller tick entirely: no velocity
+    // target, no jump, no grounding, and no negative-budget cast loop.
+    World w = build_world();
+    CharacterController cc(1, CharacterParams{});
+    w.spawn_character(0, 0.7, 0, CharacterParams{});
+    const SimBody* body = w.solver.find_body(1);
+    CHECK(body != nullptr);
+    const FixedVec3 vel_before = body->velocity;
+    const FixedVec3 pos_before = body->position;
+    cc.update(w.solver, Fixed::zero(), v3(1, 0, 0), true, w.colliders);
+    cc.update(w.solver, fx(-0.5), v3(1, 0, 0), true, w.colliders);
+    body = w.solver.find_body(1);
+    CHECK(body != nullptr);
+    CHECK(!cc.grounded());
+    CHECK(body->velocity.x == vel_before.x);
+    CHECK(body->velocity.y == vel_before.y);
+    CHECK(body->position.x == pos_before.x);
+    CHECK(body->position.y == pos_before.y);
+  }
+
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

@@ -23,14 +23,15 @@ struct SoftBodyNode {
   math::Vec3f position = math::Vec3f::zero();
   math::Vec3f prev_position = math::Vec3f::zero();
   math::Vec3f acceleration = math::Vec3f::zero();
-  float inv_mass = 1.0f;  // 0 = pinned
+  float inv_mass = 1.0f;       // 0 = pinned
+  float rest_inv_mass = 1.0f;  // inv_mass restored when a pinned node is freed
 };
 
 struct SpringConstraint {
   std::uint16_t a = 0;
   std::uint16_t b = 0;
   float rest_length = 0.0f;
-  float stiffness = 0.8f;  // (0, 1] Verlet distance-relaxation factor
+  float stiffness = 0.8f;  // [0, 1] Verlet distance-relaxation factor
 };
 
 class SoftBody {
@@ -38,7 +39,9 @@ class SoftBody {
   static constexpr std::uint32_t kDefaultConstraintIterations = 6;
 
   // Creates a 3D mass-spring lattice (nx * ny * nz nodes). Returns nullopt
-  // if dimensions are 0 or node count exceeds kMaxSoftBodyNodes (256).
+  // if dimensions are 0, any axis exceeds kMaxSoftBodyNodes (avoids an
+  // overflowing product), the node count exceeds kMaxSoftBodyNodes (256),
+  // or origin/spacing is not finite.
   static std::optional<SoftBody> create_lattice(math::Vec3f origin,
                                                 std::uint32_t nx,
                                                 std::uint32_t ny,
@@ -46,8 +49,13 @@ class SoftBody {
                                                 float spacing,
                                                 float stiffness = 0.8f);
 
+  // Returns false at the node cap, when inv_mass is negative or not finite,
+  // or when position is not finite.
   bool add_node(math::Vec3f position, float inv_mass = 1.0f);
   bool add_spring(std::uint16_t a, std::uint16_t b, float stiffness = 0.8f);
+  // Pinning stores the node's current inv_mass; unpinning restores it, so a
+  // custom mass survives a pin/unpin cycle. Out-of-range indices are a
+  // no-op.
   void pin_node(std::uint16_t index, bool pinned = true);
   void apply_acceleration(std::uint16_t index, math::Vec3f accel);
 
@@ -56,6 +64,10 @@ class SoftBody {
   void set_damping(float d) noexcept { damping_ = d; }
   float damping() const noexcept { return damping_; }
 
+  // Time-corrected Verlet: the implicit velocity (position - prev_position)
+  // is rescaled by dt_n / dt_{n-1}, so a varying dt does not inject energy.
+  // Equal consecutive dt values give a ratio of exactly 1. dt <= 0 (or NaN)
+  // is a no-op. Damping is applied per step.
   void step(float dt_seconds,
             std::uint32_t constraint_iterations = kDefaultConstraintIterations);
   void collide_plane_y(float y) noexcept;
@@ -74,10 +86,12 @@ class SoftBody {
   std::vector<SpringConstraint> springs_;
   math::Vec3f gravity_{0.0f, -9.81f, 0.0f};
   float damping_ = 0.99f;
+  float prev_dt_ = 0.0f;  // dt of the previous step, for time-corrected Verlet
 };
 
 // 2D cloth grid (cols * rows <= kMaxSoftBodyNodes) with structural + shear
-// springs and wind driven by sim time.
+// springs and wind driven by sim time. The top row starts pinned; pin_node
+// can free it again.
 class ClothGrid {
  public:
   static std::optional<ClothGrid> create(math::Vec3f origin,
@@ -87,6 +101,8 @@ class ClothGrid {
                                          float stiffness = 0.85f);
 
   void pin_node(std::uint32_t col, std::uint32_t row, bool pinned = true);
+  // dt <= 0 or non-finite sim_time is a no-op; wind is only applied on a
+  // step that actually integrates.
   void step(float dt_seconds, float sim_time_seconds, math::Vec3f wind_dir,
             float wind_strength,
             std::uint32_t constraint_iterations =

@@ -84,7 +84,7 @@ public:
   // remaining capacity"); a party that does not fit is skipped, not split,
   // and later smaller parties behind it may still be pulled.
   [[nodiscard]] std::vector<Entry> pull(const std::string& realm, std::uint32_t capacity, std::uint64_t now_tick) {
-    expire(realm, now_tick);
+    [[maybe_unused]] const auto expired = expire(realm, now_tick);
     std::vector<Entry> out;
     auto& set = realms_[realm];
     std::vector<std::size_t> taken;
@@ -103,7 +103,7 @@ public:
   // One-based position of a request in its realm (0 when absent), after
   // applying expiry — the estimate the client is shown.
   [[nodiscard]] std::size_t position(const std::string& realm, const std::string& request_id, std::uint64_t now_tick) {
-    expire(realm, now_tick);
+    [[maybe_unused]] const auto expired = expire(realm, now_tick);
     const auto& set = realms_[realm];
     for (std::size_t i = 0; i < set.size(); ++i) {
       if (set[i].entry.request_id == request_id) return i + 1;
@@ -122,7 +122,7 @@ public:
   }
 
   [[nodiscard]] std::size_t depth(const std::string& realm, std::uint64_t now_tick) {
-    expire(realm, now_tick);
+    [[maybe_unused]] const auto expired = expire(realm, now_tick);
     return realms_[realm].size();
   }
 

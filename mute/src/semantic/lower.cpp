@@ -137,7 +137,19 @@ class Lowerer {
     fn_.blocks[block].instrs.push_back(std::move(in)); return in.def;
   }
   void jump_to(std::size_t target) {
+    // Remember the env flowing along this edge: loop-header phis must use the
+    // values at the jump site (a `continue` sees a different env than the body end).
+    edge_env_[{cur_,target}]=env_;
     IrInstr j; j.op=IrOp::jump; j.target=static_cast<std::uint32_t>(target+1); term(j);
+  }
+  // `name = name + 1`, shared by a for loop's increment block and its continues.
+  void increment_loop_var(Env& env,const std::string& name) {
+    const Val curv=env[name];
+    IrInstr one; one.op=IrOp::constant; one.result=i32t(); one.args={pv(0,1)};
+    const auto one_id=emit(std::move(one));
+    IrInstr add; add.op=IrOp::binary; add.detail=0; add.result=i32t();
+    add.args={v(curv.id),v(one_id)};
+    env[name]={emit(std::move(add)),i32t()};
   }
   // Actual predecessor block indices (0-based) of block `target`.
   std::vector<std::size_t> preds_of(std::size_t target) const {
@@ -326,7 +338,8 @@ class Lowerer {
         const auto cond=eval(n.expression);
         const auto then_i=new_block("then"), else_i=n.children.size()>1?new_block("else"):0, join=new_block("join");
         IrInstr br; br.op=IrOp::branch; br.args={v(cond.id)};
-        br.target=then_i+1; br.target2=(else_i?else_i:join)+1;
+        br.target=static_cast<std::uint32_t>(then_i+1);
+        br.target2=static_cast<std::uint32_t>((else_i?else_i:join)+1);
         term(std::move(br));
         auto then_env=pre, else_env=pre;
         cur_=then_i; env_=pre; stmt(n.children[0]); then_env=env_;
@@ -399,22 +412,30 @@ class Lowerer {
         }
         cur_=header; env_=loop_env;
         const auto cond=eval(n.expression);
-        IrInstr br; br.op=IrOp::branch; br.args={v(cond.id)}; br.target=body_b+1; br.target2=exit+1;
+        IrInstr br; br.op=IrOp::branch; br.args={v(cond.id)};
+        br.target=static_cast<std::uint32_t>(body_b+1); br.target2=static_cast<std::uint32_t>(exit+1);
         term(std::move(br));
         cur_=body_b; env_=loop_env;
-        loop_stack_.push_back({exit,header});
+        loop_stack_.push_back({exit,header,{}});
         stmt(n.children[0]);
         if (!terminated()) jump_to(header);
         loop_stack_.pop_back();
-        const auto body_last=cur_;
-        // Fill phi operands now that both preds are known.
+        // Fill phi operands now that both preds are known. Every back edge
+        // (body fall-through and each `continue`) contributes the env it
+        // actually carried at the jump.
         const auto preds=preds_of(header);
         for (auto& [name,id]:phi_ids) {
           for (auto& in:fn_.blocks[header].instrs) {
             if (in.op!=IrOp::phi || in.def!=id) continue;
             in.args.clear();
             for (const auto p:preds) {
-              const auto vid=(p==preheader?pre.at(name).id:env_.at(name).id);
+              const Env* src=&pre;
+              if (p!=preheader) {
+                const auto it=edge_env_.find({p,header});
+                if (it!=edge_env_.end()) src=&it->second;
+              }
+              const auto vit=src->find(name);
+              const std::uint32_t vid=vit!=src->end()?vit->second.id:0;
               in.args.push_back(pv(vid,static_cast<std::uint64_t>(p+1)));
               in.args.push_back(pv(vid,static_cast<std::uint64_t>(p+1)));
             }
@@ -454,36 +475,31 @@ class Lowerer {
         IrInstr cmp; cmp.op=IrOp::compare; cmp.detail=inclusive?3:2; cmp.result=boolt();
         cmp.args={v(loop_env[n.spelling].id),v(hi.id)};
         const auto cid=emit(std::move(cmp));
-        IrInstr br; br.op=IrOp::branch; br.args={v(cid)}; br.target=body_b+1; br.target2=exit+1;
+        IrInstr br; br.op=IrOp::branch; br.args={v(cid)};
+        br.target=static_cast<std::uint32_t>(body_b+1); br.target2=static_cast<std::uint32_t>(exit+1);
         term(std::move(br));
         cur_=body_b; env_=loop_env;
-        loop_stack_.push_back({exit,inc});
+        loop_stack_.push_back({exit,header,n.spelling});
         stmt(n.children[0]);
         if (!terminated()) jump_to(inc);
-        const auto body_last=cur_;
         // increment block: name = name + 1; jump header
-        cur_=inc; env_=env_; // body-end env carries loop var value
-        {
-          auto curv=env_[n.spelling];
-          IrInstr one; one.op=IrOp::constant; one.result=i32t(); one.args={pv(0,1)};
-          const auto one_id=emit(std::move(one));
-          IrInstr add; add.op=IrOp::binary; add.detail=0; add.result=i32t();
-          add.args={v(curv.id),v(one_id)};
-          env_[n.spelling]={emit(std::move(add)),i32t()};
-          jump_to(header);
-        }
+        cur_=inc; // env_ still holds the body-end values
+        increment_loop_var(env_,n.spelling);
+        jump_to(header);
         loop_stack_.pop_back();
-        const auto inc_last=cur_;
         const auto preds=preds_of(header);
         for (auto& [name,id]:phi_ids) {
           for (auto& in:fn_.blocks[header].instrs) {
             if (in.op!=IrOp::phi || in.def!=id) continue;
             in.args.clear();
             for (const auto p:preds) {
-              std::uint32_t vid;
-              if (p==preheader) vid=pre2.at(name).id;
-              else if (p==inc_last) vid=env_.at(name).id;   // post-increment value
-              else vid=env_.count(name)?env_[name].id:pre2.at(name).id;
+              const Env* src=&pre2;
+              if (p!=preheader) {
+                const auto it=edge_env_.find({p,header});
+                if (it!=edge_env_.end()) src=&it->second;
+              }
+              const auto vit=src->find(name);
+              const std::uint32_t vid=vit!=src->end()?vit->second.id:0;
               in.args.push_back(pv(vid,static_cast<std::uint64_t>(p+1)));
               in.args.push_back(pv(vid,static_cast<std::uint64_t>(p+1)));
             }
@@ -497,7 +513,7 @@ class Lowerer {
         const auto body_b=new_block("loop.body"), exit=new_block("loop.exit");
         jump_to(body_b);
         cur_=body_b; env_=pre;
-        loop_stack_.push_back({exit,body_b});
+        loop_stack_.push_back({exit,body_b,{}});
         stmt(n.children[0]);
         if (!terminated()) jump_to(body_b);
         loop_stack_.pop_back();
@@ -506,11 +522,13 @@ class Lowerer {
       }
       case StatementKind::break_stmt: {
         if (loop_stack_.empty()) { diag(IrErrorCode::bad_terminator,"break outside loop"); break; }
-        jump_to(loop_stack_.back().first); return;
+        jump_to(loop_stack_.back().break_target); return;
       }
       case StatementKind::continue_stmt: {
         if (loop_stack_.empty()) { diag(IrErrorCode::bad_terminator,"continue outside loop"); break; }
-        jump_to(loop_stack_.back().second); return;
+        const auto& frame=loop_stack_.back();
+        if (!frame.for_var.empty()) increment_loop_var(env_,frame.for_var);
+        jump_to(frame.continue_target); return;
       }
       default:
         diag(IrErrorCode::type_mismatch,"unsupported statement");
@@ -523,7 +541,13 @@ class Lowerer {
   Env env_;
   std::size_t cur_{0};
   std::uint32_t next_id_{0};
-  std::vector<std::pair<std::size_t,std::size_t>> loop_stack_;
+  struct LoopFrame {
+    std::size_t break_target{0};
+    std::size_t continue_target{0};
+    std::string for_var;  // non-empty in a for loop: continue runs the increment first
+  };
+  std::vector<LoopFrame> loop_stack_;
+  std::map<std::pair<std::size_t,std::size_t>,Env> edge_env_;
   std::vector<IrDiagnostic> diags_;
   std::set<std::string> used_labels_;
   Position pos_{};

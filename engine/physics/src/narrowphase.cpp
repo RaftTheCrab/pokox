@@ -764,7 +764,7 @@ ContactManifold collide_local(const ConvexShape& a, const ConvexShape& b,
   // The GJK->EPA handoff band is an algorithm-space robustness margin; a
   // pair GJK measured as separated by more than the world-unit near-touch
   // window is not reported as touching, whatever the frame scale.
-  if (false && !gjk.intersecting && gjk.distance > near_touch) return out;
+  if (!gjk.intersecting && gjk.distance > near_touch) return out;
   out.touching = true;
   out.depth = epa.depth > Fixed::zero() ? epa.depth : Fixed::zero();
   out.normal = epa.normal;

@@ -44,7 +44,7 @@ EmitResult emit_bytecode(const IrModule& module) {
     const auto& fn=module.functions[fi];
     const std::size_t B=fn.blocks.size();
     // value id -> register is identity; ids must stay below the call window.
-    std::uint32_t max_id=fn.params.size();
+    std::uint32_t max_id=static_cast<std::uint32_t>(fn.params.size());
     for (const auto& b:fn.blocks) for (const auto& in:b.instrs) {
       max_id=std::max(max_id,in.def);
       for (const auto& a:in.args) max_id=std::max(max_id,a.value);

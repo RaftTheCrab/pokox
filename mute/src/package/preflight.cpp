@@ -59,7 +59,7 @@ PreflightReport run_preflight(const Manifest& manifest,
   for (const auto& source : sources) {
     PreflightSourceReport entry;
     entry.path = source.path;
-    declared_identity(source.source, entry.package_name, entry.package_version);
+    entry.identity = declared_identity(source.source, entry.package_name, entry.package_version);
     DeclarationResult parsed = parse_declarations(source.source);
     if (const auto* ast = std::get_if<DeclarationAst>(&parsed)) {
       entry.parsed = true;
@@ -85,6 +85,7 @@ std::string dump_preflight(const PreflightReport& report) {
     if (!source.package_name.empty()) {
       out += "  package: " + source.package_name + '@' + source.package_version + '\n';
     }
+    if (!source.identity) out += "  identity: undeclared\n";
     if (!source.parsed) {
       out += "  parse: failed\n";
       continue;

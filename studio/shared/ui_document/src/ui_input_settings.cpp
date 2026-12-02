@@ -175,7 +175,7 @@ InputSettingsParseResult parse_failure(InputSettingsError error, std::string mes
   return result;
 }
 
-InputSettingsParseResult parse_success(InputSettings settings) {
+InputSettingsParseResult parse_success(InputSettings&& settings) {
   InputSettingsParseResult result;
   result.settings = std::move(settings);
   return result;

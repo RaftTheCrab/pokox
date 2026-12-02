@@ -198,6 +198,16 @@ int main() {
     CHECK(b && b->position.y.raw() == -2147483647 - 1);
     CHECK(b && b->position.z.is_zero());
   }
+  {  // Negative inv_mass is sanitized to static instead of flipping impulses
+    SequentialImpulseSolver s;
+    SimBody bad = body(1, v3(0, 0, 0), FixedVec3::zero(), 1.0);
+    bad.inv_mass = fx(-0.5);
+    s.upsert_body(bad);
+    const SimBody* b = s.find_body(1);
+    CHECK(b != nullptr);
+    CHECK(b->inv_mass.is_zero());
+    CHECK(b->mass().is_zero());
+  }
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

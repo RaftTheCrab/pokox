@@ -47,15 +47,20 @@ float clampf(float v, float lo, float hi) noexcept {
 
 bool collide_sphere_sphere(const VisualBody& a, const VisualBody& b,
                            VisualContact& out) noexcept {
+  // Clamp radii: std::max(0, NaN) yields 0, so a garbage radius can never
+  // produce a NaN normal or depth. A zero-radius sphere touches nothing.
+  const float ra = std::max(0.0f, a.radius);
+  const float rb = std::max(0.0f, b.radius);
   const Vec3f d = a.position - b.position;
-  const float r_sum = a.radius + b.radius;
+  const float r_sum = ra + rb;
+  if (ra <= 0.0f || rb <= 0.0f) return false;
   const float dist2 = math::lengthSquared(d);
   if (dist2 >= r_sum * r_sum) return false;
   const float dist = std::sqrt(dist2);
   if (dist > 1e-6f) {
     out.normal = d / dist;
     out.depth = r_sum - dist;
-    out.point = b.position + out.normal * (b.radius - out.depth * 0.5f);
+    out.point = b.position + out.normal * (rb - out.depth * 0.5f);
   } else {
     out.normal = Vec3f{0.0f, 1.0f, 0.0f};
     out.depth = r_sum;
@@ -66,21 +71,23 @@ bool collide_sphere_sphere(const VisualBody& a, const VisualBody& b,
 
 bool collide_sphere_box(const VisualBody& sphere, const VisualBody& box,
                         VisualContact& out) noexcept {
+  const float radius = std::max(0.0f, sphere.radius);  // NaN-safe, see above
   const Vec3f he{std::max(0.0f, box.half_extents.x),
                  std::max(0.0f, box.half_extents.y),
                  std::max(0.0f, box.half_extents.z)};
+  if (radius <= 0.0f) return false;
   const Vec3f rel = sphere.position - box.position;
   const Vec3f closest{clampf(rel.x, -he.x, he.x),
                       clampf(rel.y, -he.y, he.y),
                       clampf(rel.z, -he.z, he.z)};
   const Vec3f delta = rel - closest;
   const float dist2 = math::lengthSquared(delta);
-  if (dist2 >= sphere.radius * sphere.radius) return false;
+  if (dist2 >= radius * radius) return false;
 
   if (dist2 > 1e-12f) {
     const float dist = std::sqrt(dist2);
     out.normal = delta / dist;
-    out.depth = sphere.radius - dist;
+    out.depth = radius - dist;
     out.point = box.position + closest;
   } else {
     const float px = he.x - std::abs(rel.x);
@@ -88,15 +95,15 @@ bool collide_sphere_box(const VisualBody& sphere, const VisualBody& box,
     const float pz = he.z - std::abs(rel.z);
     if (px <= py && px <= pz) {
       out.normal = Vec3f{rel.x >= 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f};
-      out.depth = sphere.radius + px;
+      out.depth = radius + px;
     } else if (py <= pz) {
       out.normal = Vec3f{0.0f, rel.y >= 0.0f ? 1.0f : -1.0f, 0.0f};
-      out.depth = sphere.radius + py;
+      out.depth = radius + py;
     } else {
       out.normal = Vec3f{0.0f, 0.0f, rel.z >= 0.0f ? 1.0f : -1.0f};
-      out.depth = sphere.radius + pz;
+      out.depth = radius + pz;
     }
-    out.point = sphere.position - out.normal * sphere.radius;
+    out.point = sphere.position - out.normal * radius;
   }
   return true;
 }
@@ -131,12 +138,18 @@ bool collide_box_box(const VisualBody& a, const VisualBody& b,
 }  // namespace
 
 void VisualSolver::upsert_body(const VisualBody& body) {
-  auto it = std::lower_bound(bodies_.begin(), bodies_.end(), body.index,
+  // Negative, infinite or NaN inverse mass makes a body statically immovable
+  // rather than letting it take impulses in the wrong direction.
+  VisualBody sanitized = body;
+  if (!(sanitized.inv_mass > 0.0f) || !std::isfinite(sanitized.inv_mass)) {
+    sanitized.inv_mass = 0.0f;
+  }
+  auto it = std::lower_bound(bodies_.begin(), bodies_.end(), sanitized.index,
                              [](const VisualBody& b, std::uint32_t i) {
                                return b.index < i;
                              });
-  if (it != bodies_.end() && it->index == body.index) *it = body;
-  else bodies_.insert(it, body);
+  if (it != bodies_.end() && it->index == sanitized.index) *it = sanitized;
+  else bodies_.insert(it, sanitized);
 }
 
 void VisualSolver::remove_body(std::uint32_t index) {
@@ -357,7 +370,27 @@ std::uint32_t VisualWorld::add_body(VisualBody body) {
     next_auto_index_ = body.index + 1;
   }
 
+  // Negative/NaN inverse mass behaves as static: never let a body take
+  // impulses in the opposite direction of its contact normal.
+  if (!(body.inv_mass > 0.0f) || !std::isfinite(body.inv_mass)) {
+    body.inv_mass = 0.0f;
+  }
+
+  auto erase_by_index = [&](std::vector<VisualBody>& list) {
+    auto it = std::lower_bound(list.begin(), list.end(), body.index,
+                               [](const VisualBody& c, std::uint32_t i) {
+                                 return c.index < i;
+                               });
+    if (it != list.end() && it->index == body.index) list.erase(it);
+  };
+
   if (body.inv_mass == 0.0f && !body.kinematic) {
+    // Re-adding an index as static retires its dynamic copy; otherwise the
+    // stale body keeps simulating (and colliding with its own collider).
+    erase_by_index(bodies_);
+    dynamics_.erase(
+        std::remove(dynamics_.begin(), dynamics_.end(), body.index),
+        dynamics_.end());
     auto it = std::lower_bound(colliders_.begin(), colliders_.end(), body.index,
                                [](const VisualBody& c, std::uint32_t i) {
                                  return c.index < i;
@@ -365,6 +398,7 @@ std::uint32_t VisualWorld::add_body(VisualBody body) {
     if (it != colliders_.end() && it->index == body.index) *it = body;
     else colliders_.insert(it, body);
   } else {
+    erase_by_index(colliders_);
     auto it = std::lower_bound(bodies_.begin(), bodies_.end(), body.index,
                                [](const VisualBody& b, std::uint32_t i) {
                                  return b.index < i;
@@ -410,6 +444,9 @@ VisualBody* VisualWorld::find_body(std::uint32_t index) noexcept {
 }
 
 void VisualWorld::step(float dt_seconds) {
+  // A zero/negative/NaN step would integrate gravity backwards or produce
+  // NaNs; leave the world untouched instead.
+  if (!(dt_seconds > 0.0f) || !std::isfinite(dt_seconds)) return;
   for (auto& b : bodies_) {
     if (b.inv_mass > 0.0f && !b.kinematic) {
       b.velocity += gravity_ * dt_seconds;

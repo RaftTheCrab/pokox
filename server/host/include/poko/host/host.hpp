@@ -140,11 +140,16 @@ public:
 
     // This process is the slot: it heartbeats itself, and a wake it began
     // is instantaneous (promote Waking -> Ready on the next tick).
-    for (const auto id : slot_ids_) {
-      registry_.heartbeat(slot_key(id), slot_players(id), now_sec);
+    for (auto it = slot_ids_.begin(); it != slot_ids_.end();) {
+      const auto id = *it;
+      if (!registry_.heartbeat(slot_key(id), slot_players(id), now_sec)) {
+        it = slot_ids_.erase(it);  // registry dropped the slot: stop advertising it
+        continue;
+      }
       const auto* s = registry_.find(slot_key(id));
       if (s && s->state == matchmaker::SlotRegistry::State::waking)
-        registry_.wake_ready(slot_key(id), now_sec);
+        (void)registry_.wake_ready(slot_key(id), now_sec);  // false = left Waking meanwhile
+      ++it;
     }
 
     drain_queue(out, now_sec);
@@ -206,7 +211,9 @@ public:
           sit->second.game.authority().remove_client(pit->second.client_id);
       }
     }
-    if (!pit->second.queued_request_id.empty()) queue_.remove(kRealm, pit->second.queued_request_id);
+    if (!pit->second.queued_request_id.empty()) {
+      [[maybe_unused]] const bool dequeued = queue_.remove(kRealm, pit->second.queued_request_id);
+    }
     peers_.erase(pit);
   }
 
@@ -345,7 +352,13 @@ private:
       return join_reply(p);
     }
     if (d.outcome == matchmaker::Matchmaker::Decision::Outcome::waking) {
-      registry_.begin_wake(slot_key(d.slot_id), now_sec);
+      if (!registry_.begin_wake(slot_key(d.slot_id), now_sec)) {
+        // Lost the race: the slot left Cold meanwhile, so join it if it is ready.
+        const auto a = registry_.admit(slot_key(d.slot_id), now_sec);
+        if (a != matchmaker::SlotRegistry::Admit::admitted) return bytes_of("ERR busy");
+        attach(p, peer_key, d.slot_id, version, now_sec);
+        return join_reply(p);
+      }
       return bytes_of("WAKING " + std::to_string(d.slot_id));
     }
 
@@ -528,6 +541,7 @@ private:
   void leave(Peer& p, const std::string& peer_key) {
     const std::string user_id = p.user_id;
     if (p.session_id != 0) {
+      bool last_client = true;
       auto sit = sessions_.find(p.session_id);
       if (sit != sessions_.end()) {
         if (p.client_id != 0) sit->second.game.authority().remove_client(p.client_id);
@@ -536,11 +550,19 @@ private:
         if (sit->second.clients.empty()) {
           reconnect_.end_session(sit->first);
           sessions_.erase(sit);
+        } else {
+          last_client = false;  // another client still occupies the seat
         }
       }
-      registry_.release(slot_key(p.slot_id)); // the freed seat pulls the queue
+      // Release only when the session died: a second client leaving must not
+      // free a seat the remaining client is still using.
+      if (last_client) {
+        [[maybe_unused]] const bool released = registry_.release(slot_key(p.slot_id)); // false = already free
+      }
     }
-    if (!p.queued_request_id.empty()) queue_.remove(kRealm, p.queued_request_id);
+    if (!p.queued_request_id.empty()) {
+      [[maybe_unused]] const bool dequeued = queue_.remove(kRealm, p.queued_request_id);
+    }
     p = Peer{};
     p.user_id = user_id; // keep the signed-in record, drop the session
   }

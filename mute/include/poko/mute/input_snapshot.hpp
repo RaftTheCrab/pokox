@@ -53,7 +53,7 @@ struct DeviceId {
 [[nodiscard]] constexpr std::uint16_t pack_gamepad_code(std::uint8_t slot, std::uint8_t control) noexcept {
   return static_cast<std::uint16_t>((static_cast<std::uint16_t>(slot) << 8) | control);
 }
-[[nodiscard]] constexpr std::uint16_t gamepad_slot(std::uint16_t code) noexcept {
+[[nodiscard]] constexpr std::uint8_t gamepad_slot(std::uint16_t code) noexcept {
   return static_cast<std::uint8_t>(code >> 8);
 }
 [[nodiscard]] constexpr std::uint8_t gamepad_control(std::uint16_t code) noexcept {

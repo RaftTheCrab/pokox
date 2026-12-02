@@ -185,6 +185,62 @@ int main() {
     CHECK(std::abs(settled->velocity.y) < 0.25f);
   }
 
+  {  // Negative/NaN inverse mass is static, never impulse-flipped.
+    VisualWorld world;
+    VisualBody negative = dyn_sphere(7, Vec3f{0.0f, 2.0f, 0.0f}, Vec3f::zero());
+    negative.inv_mass = -1.0f;
+    world.add_body(negative);
+    CHECK(world.find_body(7) == nullptr);  // static bodies live in colliders
+    CHECK(world.collider_count() == 1);
+    CHECK(world.body_count() == 0);
+
+    VisualBody not_a_number =
+        dyn_sphere(8, Vec3f{0.0f, 3.0f, 0.0f}, Vec3f::zero());
+    not_a_number.inv_mass = std::nanf("");
+    world.add_body(not_a_number);
+    CHECK(world.find_body(8) == nullptr);
+    CHECK(world.collider_count() == 2);
+
+    // Re-adding an index as static retires the stale dynamic copy.
+    VisualWorld switched;
+    const auto id = switched.add_body(
+        dyn_sphere(0, Vec3f{0.0f, 1.0f, 0.0f}, Vec3f::zero()));
+    CHECK(switched.find_body(id) != nullptr);
+    switched.add_body(
+        static_box(id, Vec3f{0.0f, -0.5f, 0.0f}, Vec3f{5.0f, 0.5f, 5.0f}));
+    CHECK(switched.find_body(id) == nullptr);
+    CHECK(switched.body_count() == 0);
+    CHECK(switched.collider_count() == 1);
+  }
+
+  {  // Non-positive / NaN dt leaves the world untouched.
+    VisualWorld world;
+    const auto id = world.add_body(
+        dyn_sphere(0, Vec3f{0.0f, 2.0f, 0.0f}, Vec3f{1.0f, 0.0f, 0.0f}));
+    world.step(0.0f);
+    world.step(-dt);
+    world.step(std::nanf(""));
+    const VisualBody* b = world.find_body(id);
+    CHECK(b != nullptr);
+    CHECK(b->position.x == 0.0f);
+    CHECK(b->position.y == 2.0f);
+    CHECK(b->velocity.x == 1.0f);
+    CHECK(b->velocity.y == 0.0f);
+  }
+
+  {  // Zero/NaN sphere radius: no contact and no NaN normal or depth.
+    VisualContact out;
+    const VisualBody box = static_box(4, Vec3f::zero(), Vec3f{2.0f, 2.0f, 2.0f});
+    const VisualBody zero = dyn_sphere(5, Vec3f::zero(), Vec3f::zero(), 0.0f);
+    CHECK(!collide_visual(zero, box, out));
+    const VisualBody nan_radius =
+        dyn_sphere(6, Vec3f::zero(), Vec3f::zero(), std::nanf(""));
+    CHECK(!collide_visual(nan_radius, box, out));
+    const VisualBody other =
+        dyn_sphere(7, Vec3f{0.25f, 0.0f, 0.0f}, Vec3f::zero(), 0.5f);
+    CHECK(!collide_visual(nan_radius, other, out));
+  }
+
   if (failures != 0) return 1;
   std::printf("visual_solver_test: all checks passed\n");
   return 0;

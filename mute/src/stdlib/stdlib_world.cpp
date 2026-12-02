@@ -187,11 +187,12 @@ std::size_t world_flush(WorldHostContext& ctx, WorldDelta* delta) {
       if (entry.flags != 0) delta->entries.push_back(entry);
     std::sort(delta->entries.begin(), delta->entries.end(),
               [](const WorldDelta::Entry& a, const WorldDelta::Entry& b) {
-                std::uint32_t slot_a = 0;
-                std::uint32_t slot_b = 0;
-                decode_entity_handle(a.handle, &slot_a, nullptr);
-                decode_entity_handle(b.handle, &slot_b, nullptr);
-                return slot_a < slot_b;
+                std::uint32_t slot_a = 0, gen_a = 0, slot_b = 0, gen_b = 0;
+                const bool ok_a = decode_entity_handle(a.handle, &slot_a, &gen_a);
+                const bool ok_b = decode_entity_handle(b.handle, &slot_b, &gen_b);
+                if (ok_a != ok_b) return ok_a;  // live handles sort before invalid ones
+                if (slot_a != slot_b) return slot_a < slot_b;
+                return gen_a < gen_b;
               });
   }
   return applied;

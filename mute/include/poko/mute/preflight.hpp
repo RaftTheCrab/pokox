@@ -25,7 +25,8 @@ struct PreflightSourceReport {
   std::uint32_t capability_mask{};  // allow: ceiling as a mask (MUT-36)
   DeterminismResult determinism;
   bool parsed{false};               // false = declaration parse failed
-  [[nodiscard]] bool ok() const noexcept { return parsed && determinism.ok(); }
+  bool identity{true};              // false = package/version declaration missing
+  [[nodiscard]] bool ok() const noexcept { return parsed && identity && determinism.ok(); }
 };
 
 struct PreflightReport {

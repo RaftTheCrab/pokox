@@ -48,7 +48,12 @@ htmlcov/
 *.profdata
 
 # Local list of test environment variable names
+.env
+.env.local
+.env.*.local
 .env.example
+*.pem
+*-firebase-adminsdk-*.json
 
 # Rust shell bridge (SHL-01) build output
 client/windows/bridge/poko-shell/target/

@@ -1629,7 +1629,7 @@ Total directories: **1791**
 | `server/deploy` | container for deploy |
 | `server/deploy/cron` | keep-alive and R computation triggers |
 | `server/deploy/docker` | Space Docker images |
-| `server/deploy/spaces` | HF #1 and #2 Space descriptors |
+| `server/deploy/spaces` | the single HF Space descriptor (platform backend/authority) |
 | `server/deploy/workers` | Workers deployment descriptors |
 | `server/docs` | container for docs |
 | `server/docs/api` | endpoint reference |

@@ -6,7 +6,7 @@ Every decision that was considered and settled. Includes rejected options so the
 
 | Topic | Decision | Rejected |
 |---|---|---|
-| Authority server | Keep Hugging Face account 2. No credit card available. | Oracle Always Free (needs card) |
+| Authority server | One grandfathered Hugging Face Space (account 1) runs the platform backend/authority only; no game sessions. No credit card available. | Oracle Always Free (needs card); a second HF Space |
 | Backend under quota pressure | Cloudflare Workers + D1 degraded authority | — |
 | Client platforms | Android 11+, Windows 11+ | — |
 | Mod platform | Windows 11+ only | — |

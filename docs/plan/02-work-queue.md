@@ -29,6 +29,7 @@ One canonical queue. Per-system docs used overlapping IDs (three different `R01`
 | ECO | Ledger and economy | E01–E09, ledger tasks |
 | EXC | Exchange | market tasks |
 | IDN | Identity and security | SEC01–SEC16, identity tasks |
+| PENT | Production readiness and adversarial hardening | new |
 | CLI | Client home and discovery | H01–H10, S01–S06 |
 | AST | Asset pipeline | import tasks |
 | LOC | Localization and accessibility | l10n tasks |
@@ -42,6 +43,16 @@ One canonical queue. Per-system docs used overlapping IDs (three different `R01`
 | ENH | Enhancements | enhance list |
 
 ## Scaffold progress
+
+- **ENG-43 landed, 2026-12-02:** Shader permutations — `engine/render/include/poko/render/shader_permutations.hpp` declares the eight compile-time options (fog, alpha test, skinning, shadows, instancing, vertex color, normal map, emissive), resolves an option key to a stable variant id per base shader, always seeds variant 0 as the base, reuses a variant for a repeated key, refuses an option the shader does not `#ifdef` (`invalid_argument`) and refuses to grow past `kMaxShaderPermutations = 64` (`runtime_error: permutation explosion rejected`). Acceptance in `pokox_framegraph_tests` (ENG-43 block).
+- **COM-01 landed, 2026-12-02:** Contributor portal and roles — `server/identity/include/poko/identity/contributor.hpp` records the eight contribution roles (moderator volunteers hidden, server hosts under the donor agreement, all reputation-only), a versioned agreement that must follow the declared role and be current before any change, and a submission gate: DCO sign-off plus two distinct reviewers who are not the author, with refusals leaving the profile untouched. Five accepted changes promote Verified to Trusted and award the role badge; Maintainer needs a nomination at twenty or more. The declared role locks after the first accepted change, offboarding keeps badges and revokes access, and `kContributorAwardsPokoins` is false by contract. Acceptance runs in `pokox_identity_step_up_test` (COM-01 block).
+- **ENG-25 landed, 2026-12-02:** Determinism acceptance over the ENG-65 soft-body and cloth solver — `engine/physics/tests/unit/soft_body_test.cpp` ENG-25 block: two identical 27-node lattices stepped 120 times with the same per-step acceleration and ground collision end with bit-identical `position` and `prev_position` (the Verlet velocity state) at every node; the pinned node never moves and its implicit velocity is exactly zero. Two 8×8 cloths stepped 90 times under a 12-unit wind along +z at the same sim times are bit-identical, the pinned corner stays fixed and the far corner is displaced. With wind off, a 0.75 s sim-time offset changes nothing (time enters only through the gust); with wind on, one step at t=0 and t=0.75 diverges. Compile-time separation holds: `SoftBodyNode::position` is `math::Vec3f`, which is neither assignable nor convertible to the fixed-point `FixedVec3`, so a visual vertex cannot bind to a deterministic `ServerOwned` field. This is replay determinism within one build, not cross-platform f32 bit-identity; authoritative determinism stays Q16.16 in the ENG-61..64 sim path.
+- **ENG-24 landed, 2026-12-02:** AAA-partial feature flags with clean A-tier fallback — `engine/render/include/poko/render/feature_flags.hpp`: `FeatureFlags` carries the spec-11 inventory (12 AA, 20 AAA-partial, 20 A-tier), each feature declaring the device capabilities it needs (`ray_tracing`, `mesh_shaders`, `bindless`, `compute`, `subgroups`). A tier is carried only when every feature it introduces is supported, so a device never half-claims a tier: the effective tier drops AAA→AA→A as capabilities are missing, and every disabled feature resolves to its shipped A-tier path (e.g. `rt_shadows` → `cascaded_shadow_maps`, `volumetric_fog` → `height_fog`). `disabled_reason` reports the missing capability or the tier setting, and `set` refuses to enable anything the device cannot run. Acceptance "20+ features toggle": `pokox_framegraph_tests` pins the exact tier counts, all 32 features running and toggling on a full device, the no-RT fall to AA, an A-tier device where nothing advanced runs and every path is still non-empty, and no AAA leakage under an AA request.
+- **G14 evidence, 2026-12-02:** 100-trader dual-ledger run in `pokox_identity_step_up_test` (G14 block): every order posts both ledgers or neither (`exchange_buy:<id>` in the pokoin ledger, `share_mint:<id>` in the share ledger, no orphan), Pokoin and share conservation is asserted after *every* order, the float holds exactly the issued shares and the 100 holders hold exactly what they were minted, developer equals the summed 85% net, void equals the summed 15% tax, and refused orders (unfunded, duplicate id, past the float cap) leave both ledgers unchanged.
+- **FIX-02 landed, 2026-12-02:** Clicker `activityMode: "varied"` — `server/authority/include/poko/authority/pkb_schema.hpp`: the `.pkB` loader parses `activity <standard|varied>` (also `activityMode: "varied"`), carries `PkbSchema::activity`, refuses any other mode (`bad_activity_mode`) and, for a varied schema, refuses any click field that is not `Validated` and any schema with fewer than three Validated interaction fields (`unproven_activity`) — raw click counts are never activity proof. Acceptance "Varied interaction required": `pokox_authority_pkb_schema_test` pins the default, quoted and colon forms, the click-only and trusted-click refusals, and the three-kinds pass.
+- **ECO-03 landed, 2026-12-02:** Activity-proofed faucet — `server/economy/include/poko/economy/faucet.hpp`: 16-byte challenge every 30 s, 20 s answer window, one answer per challenge, score on distinct input kinds, timing variance and displacement; a struck 2-minute bucket pays 5 Pokoins only with at least 3 of 4 challenges passed, one idempotent `play_payout` per bucket, and a 5,000/day cap. Varied games cap clicks at one kind and require a fresh server sequence counter, so clicks alone and a stationary client earn nothing. Acceptance "Stationary earns zero": `pokox_identity_step_up_test` ECO-03 block.
+- **ECO-06 landed, 2026-12-02:** Fraud signals create cases — `server/economy/include/poko/economy/fraud.hpp`: the six spec-09 signals (identical input hash, young account at the payout cap, shared device, 5-sigma balance velocity, self-trade, wash trade) each open a `poko::moderation::CaseBook` case with regression-tested thresholds, one case per signal/game/suspect set; no signal bans. Acceptance "Signals create cases": `pokox_identity_step_up_test` ECO-06 block.
+- **EXC-06 landed, 2026-12-02:** Wash-trade detection and reversal — `server/economy/include/poko/economy/wash_trade.hpp`: a self-trade flags at once, and four alternating near-equal-price (1%) trades by one pair on one share inside 24 h flag once, open one fraud case with every trade as evidence, and carry a balanced reversal that negates every pokoin row of every flagged trade. Acceptance "Reversal correct": the EXC-06 block balances to zero, returns the buyer to its pre-trade net and leaves later normal trades alone.
 
 - **INF-01:** The seven requested top-level areas and their README stubs exist in the delivered scaffold. This is an archive, not a verified Git repository or commit.
 - **INF-02:** In progress. The minimal build and full-manifest dependency smoke test (including pinned DiligentCore) passed on Linux. MSYS2 and MSVC builds remain unverified, so the acceptance criterion is not yet met. See `../build.md` for details.
@@ -556,7 +567,7 @@ These expand the engine beyond the seed. They slot into the waves as dependencie
 | LEG-04 | DMCA agent registered | LEG-01 | Registration confirmed |
 | LEG-05 | Incident runbook and contacts | LEG-01, IDN-07 | Templates and chain exist |
 | LEG-06 | Backup and restore drill | LEG-05 | Quarterly restore passes |
-| **GATE** | **G14, G15** | EXC-06, ENG-24 | Stop if ledgers or fallback fail |
+| **GATE** | **G14, G15** | EXC-06, ENG-24 | **PASSED 2026-12-02** — 100-trader dual ledgers atomic; AA/AAA fall back cleanly (see `docs/eng-progress.md`) |
 
 ## Wave 8 — Slices and launch (game content)
 
@@ -578,6 +589,21 @@ These expand the engine beyond the seed. They slot into the waves as dependencie
 | GAME-14 | Android 30 fps test | GAME-09, SHL-17 | Slice A meets target |
 | GAME-15 | Docs and ToS published | LEG-01, STU-10 | Public pages live |
 | **GATE** | **G16, G17** | GAME-14, GAME-13 | Launch only if both pass |
+
+## Wave 9 — Production readiness and adversarial hardening (PENT)
+
+Runs once everything is built, immediately before production launch; nothing ships to production while a PENT row is open. Carries the security-testing list in `17-identity-security.md` plus the anti-slop content gate.
+
+| ID | Task | Depends on | Done when |
+|---|---|---|---|
+| PENT-01 | External penetration test across clients, Workers, authority Space, D1/R2 and auth | G16, G17, IDN-09 | Every critical/high finding fixed and retested; report attached |
+| PENT-02 | Hijack drills: token theft, session replay, device-binding bypass, recovery abuse | PENT-01, IDN-04, IDN-05 | Every path denied or stepped up, with an audit record |
+| PENT-03 | Bot and automation resistance: headless clients, input bots, mass registration | IDN-05, GAME-12 | Bot cohort rejected; player false-positive rate measured and accepted |
+| PENT-04 | Economy abuse audit: double spend, wash trades, refund loops, payout farms | EXC-06, ECO-06 | Conservation holds under adversarial load |
+| PENT-05 | Mute sandbox escape: hostcall fuzz, capability bypass, quota escape, hostile `.pk`/`.pkB` | MUT-35, MUT-37, BAK-07 | No escape or privilege gain; every finding fuzzed in CI |
+| PENT-06 | Anti-slop gate: mass low-effort uploads, duplicates, spam assets, bait listings | PUB-03, PUB-06, MOD-09 | Slop cohort rejected; review load measured |
+| PENT-07 | Production readiness review: runbooks, kill switch, restore drill, on-call, status page | PENT-01, PENT-02, PENT-03, PENT-04, PENT-05, PENT-06, LEG-05, LEG-06 | Launch checklist signed; every drill passes |
+| **GATE** | **G18** | PENT-07 | No production launch while any PENT row is open |
 
 ## Corrections, additions and enhancements placement
 

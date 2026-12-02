@@ -136,7 +136,11 @@ struct HuffTable {
     counts[0] = 0;
     std::uint16_t offs[16] = {};
     for (std::uint16_t len = 1, sum = 0; len < 16; ++len) { offs[len] = sum; sum += counts[len]; }
-    for (std::size_t i = 0; i < n; ++i) if (lengths[i]) symbols[offs[lengths[i]]++] = static_cast<std::uint16_t>(i);
+    for (std::size_t i = 0; i < n; ++i) {
+      const std::uint8_t len = lengths[i];
+      if (len == 0 || len >= 16) continue;  // invalid lengths carry no code
+      symbols[offs[len]++] = static_cast<std::uint16_t>(i);
+    }
   }
   int decode(BitReader& in) const {
     // Canonical decode per RFC 1951 §3.2.2: read MSB-first bits, compare

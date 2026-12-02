@@ -11,18 +11,18 @@
 | BYO | Developer-provided server registering inbound to the matchmaker |
 | Donated node | Community-provided hardware offering free capacity to developers |
 
-Two server sources: platform slots on HF #2 and donated or BYO slots. Both appear in one slot table, differing by `source`. **20 CCU is the platform-slot cap only** (FIX F3). Donated nodes add capacity on top; global CCU is uncapped.
+Two server sources: Edgegap platform slots and donated or BYO slots. Both appear in one slot table, differing by `source`. **20 CCU is the platform-slot cap only** (FIX F3). Donated nodes add capacity on top; global CCU is uncapped.
 
 ## Slot states
 
-Cold, Waking, Ready, Full, Draining, Dead. Wake timeout 30 s, drain 5 min. A `Waking` slot is the honest "wait till HF #2 is available" state. If wake fails twice, the slot goes Dead and the player is offered donated/BYO servers or a queued retry.
+Cold, Waking, Ready, Full, Draining, Dead. Wake timeout 90 s, drain 5 min. A `Waking` slot is the honest "wait for platform capacity" state. If wake fails twice, the slot goes Dead and the player is offered donated/BYO servers or a queued retry.
 
 ## Allocation algorithm
 
 1. Authenticate, verify entitlement via Firebase token at the Worker
 2. Rank candidates: `score = latencyWeight*rtt + loadPenalty*playerCount - affinityBonus`, party affinity applied
 3. Filter Full, Dead, Draining and version-mismatched slots
-4. Choose best Ready platform slot, else donated/BYO slot if opted in, else trigger wake on the nearest Cold slot, else queue
+4. Choose the best Ready donated/BYO slot if opted in, else the best Ready platform slot, else trigger wake on the nearest Cold slot, else queue
 5. Issue 30-second HMAC ticket containing sessionId, slotId, nonce, version
 6. Client connects directly to the slot endpoint with the selected transport
 
@@ -48,7 +48,7 @@ Donated hardware follows the same registration but is constrained: it runs only 
 
 | Counter | Store | Rule |
 |---|---|---|
-| Global platform CCU | D1 | Atomic, hard cap 20 |
+| Platform CCU (Edgegap) | D1 | Atomic, hard cap 20; global uncapped |
 | Per-game platform slots | D1 | Max 3 |
 | Per-slot players | Slot process | Max 20, matches heartbeat |
 | Queue depth | Valkey | Max 500/realm |
@@ -74,7 +74,7 @@ The client never blocks on platform-hosted availability; capacity is a normal qu
 
 ## Cold start integration
 
-A Valkey wake lock (`wakeLock:slotId`, 30 s TTL) ensures one trigger boots a Space. On `GET /health`, the Space writes Ready and releases the lock. Every wake logs duration and outcome in D1. If median wake exceeds 20 s over a week, that is evidence to revisit the no-card constraint later — without changing the plan now.
+A Valkey wake lock (`wakeLock:slotId`, 90 s TTL) ensures one trigger boots an Edgegap container. On `GET /health`, the container writes Ready and releases the lock. Every wake logs duration and outcome in D1. If median wake exceeds the 60 s boot budget over a week, that is evidence to revisit the no-card constraint later — without changing the plan now.
 
 ## Reconnection
 

@@ -57,7 +57,7 @@ IrResult verify(const IrModule& module) {
         if (tgt!=0 && tgt<=nb) apreds[tgt-1].insert(static_cast<std::uint32_t>(bpi));
     }
     std::set<std::uint32_t> reachable_set;
-    for (std::size_t bpi=0;bpi<nb;++bpi) if (reachable[bpi]) reachable_set.insert(bpi);
+    for (std::size_t bpi=0;bpi<nb;++bpi) if (reachable[bpi]) reachable_set.insert(static_cast<std::uint32_t>(bpi));
     std::vector<std::set<std::uint32_t>> dom(nb);
     for (std::size_t bpi=0;bpi<nb;++bpi) dom[bpi]=reachable[bpi]?reachable_set:std::set<std::uint32_t>{};
     dom[0]={static_cast<std::uint32_t>(0)};

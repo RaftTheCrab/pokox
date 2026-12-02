@@ -2,12 +2,12 @@
 
 ## Topology
 
-Three client applications connect through Cloudflare Workers to the main server on HF account 1. The Workers do token checks, rate limits, static routing and `.pkx` redirects. They never carry per-tick traffic. Game traffic goes directly to a slot, which may be HF account 2 (platform) or donated hardware.
+Three client applications connect through Cloudflare Workers to the platform backend/authority on the single grandfathered Hugging Face Space. The Workers do token checks, rate limits, static routing and `.pkx` redirects. They never carry per-tick traffic. Game sessions run on Edgegap on-demand containers, developer BYO servers or donated nodes; the Space never hosts a session.
 
 ```
-Clients -> Cloudflare Workers -> Main server (HF #1)
+Clients -> Cloudflare Workers -> Platform backend/authority (HF Space)
                                   -> D1 / Aiven Postgres / R2 / Valkey
-Slot allocation -> HF #2 platform slots + donated community pool
+Slot allocation -> Edgegap platform slots + donated/BYO pool
 Game plane -> direct UDP / QUIC / uWS fallback to the slot
 ```
 
@@ -58,7 +58,7 @@ Hugging Face CPU Basic is 2 vCPU / 16 GB / **50 GB non-persistent** disk and Spa
 
 ## Quota budget
 
-At $0 the binding constraints are 100k Workers requests/day, 1 GB Postgres, 10 GB R2, 1 GB Firestore, two HF Spaces at 2 vCPU and 25 Cloudinary credits. Design to these numbers: 20 platform CCU, lazy chunk downloads, no per-tick edge calls. When exceeded, buy a persistent database first, not compute.
+At $0 the binding constraints are 100k Workers requests/day, 1 GB Postgres, 10 GB R2, 1 GB Firestore, one HF Space at 2 vCPU, Edgegap's single concurrent session and 25 Cloudinary credits. Design to these numbers: 20 platform CCU, lazy chunk downloads, no per-tick edge calls. When exceeded, buy a persistent database first, not compute.
 
 ## Two-plane network summary
 

@@ -207,6 +207,9 @@ void CharacterController::update(SequentialImpulseSolver& solver, Fixed dt,
                                  FixedVec3 wish_dir, bool jump,
                                  std::span<const ConvexShape> colliders) {
   grounded_ = false;
+  // A non-positive step would give the velocity target the wrong sign and
+  // make the cast/step budgets negative; skip the tick instead.
+  if (!(dt > Fixed::zero())) return;
   const SimBody* body = solver.find_body(body_index_);
   if (!body) return;
   const FixedVec3 pos = body->position;

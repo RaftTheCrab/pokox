@@ -52,9 +52,14 @@ struct PkbField {
   unsigned float_bits = 32;
 };
 
+// FIX-02 (spec 09): clicker games declare activityMode "varied". Raw click
+// counts are never activity proof; the declaration itself must be varied.
+enum class ActivityMode : std::uint8_t { standard, varied };
+
 struct PkbSchema {
   std::string game_id;
   std::uint64_t seed = 0; // xxHash64 seed from the .pkB
+  ActivityMode activity = ActivityMode::standard;
   std::vector<PkbField> fields;
 };
 
@@ -68,6 +73,8 @@ struct PkbLoadError {
     zero_width,
     float_no_bounds,
     value_out_of_range, // initial value outside its declared width
+    bad_activity_mode,  // activityMode must be standard or varied (FIX-02)
+    unproven_activity,  // varied schema without validated interaction kinds
   };
   Code code = Code::none;
   std::string detail;
@@ -86,7 +93,9 @@ struct PkbLoadError {
 //   field <name> <int|float> <policy> [attr=value ...]
 // int attrs:  bits=<n> [signed=true] initial=<v>
 // float attrs: bits=<n> min=<v> max=<v> initial=<v>
-// Header lines: game <id> / seed <n> / '#' comments.
+// Header lines: game <id> / seed <n> / activity <standard|varied> /
+// '#' comments. `activityMode: "varied"` (spec 09) is written here as
+// `activity varied`; the quoted value is accepted too.
 // This is the format the .pkB generator (test Mute -> .pkB) emits; a
 // CBOR form arrives with the registry work and parses to the same PkbSchema.
 [[nodiscard]] inline PkbLoadError load_pkb_schema(std::string_view text, PkbSchema& out) {
@@ -135,6 +144,7 @@ struct PkbLoadError {
     while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
     if (line.empty() || line.front() == '#') continue;
     std::string_view kw = token(line);
+    if (!kw.empty() && kw.back() == ':') kw.remove_suffix(1); // `activityMode:` form
     if (kw == "game") {
       out.game_id = std::string(token(line));
     } else if (kw == "seed") {
@@ -146,6 +156,17 @@ struct PkbLoadError {
         s = s * 10 + std::uint64_t(c - '0');
       }
       out.seed = s;
+    } else if (kw == "activity" || kw == "activityMode") {
+      std::string_view mode = token(line);
+      while (!mode.empty() && (mode.front() == '"' || mode.front() == '\'')) mode.remove_prefix(1);
+      while (!mode.empty() && (mode.back() == '"' || mode.back() == '\'' || mode.back() == '\r')) mode.remove_suffix(1);
+      if (mode == "varied") out.activity = ActivityMode::varied;
+      else if (mode == "standard") out.activity = ActivityMode::standard;
+      else {
+        err.code = PkbLoadError::Code::bad_activity_mode;
+        err.detail.assign(mode.empty() ? "missing" : std::string(mode));
+        return err;
+      }
     } else if (kw == "field") {
       PkbField f;
       f.name = std::string(token(line));
@@ -215,6 +236,26 @@ struct PkbLoadError {
     }
     // Unknown keywords are skipped: forward compatibility with later .pkB
     // revisions (rules, delta, rate blocks arrive with BAK-06+).
+  }
+  // FIX-02 (spec 09): a varied (clicker) schema must prove varied interaction.
+  // Raw click counts are never proof, so any click field must be Validated,
+  // and at least three distinct Validated interaction fields must exist for
+  // the faucet to score (ECO-03).
+  if (err.code == PkbLoadError::Code::none && out.activity == ActivityMode::varied) {
+    unsigned validated = 0;
+    for (const PkbField& f : out.fields) {
+      if (f.policy == Policy::validated) ++validated;
+      if (f.name.find("click") != std::string::npos && f.policy != Policy::validated) {
+        err.code = PkbLoadError::Code::unproven_activity;
+        err.detail = f.name;
+        return err;
+      }
+    }
+    if (validated < 3) {
+      err.code = PkbLoadError::Code::unproven_activity;
+      err.detail = "validated_kinds";
+      return err;
+    }
   }
   return err;
 }

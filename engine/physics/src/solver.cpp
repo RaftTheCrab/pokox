@@ -48,10 +48,16 @@ struct ContactState {
 }  // namespace
 
 void SequentialImpulseSolver::upsert_body(const SimBody& body) {
-  auto it = std::lower_bound(bodies_.begin(), bodies_.end(), body.index,
+  // A negative inverse mass would flip every impulse it takes part in; treat
+  // it like the static case (inv_mass = 0) instead of poisoning the solve.
+  SimBody sanitized = body;
+  if (sanitized.inv_mass < math::Fixed::zero()) {
+    sanitized.inv_mass = math::Fixed::zero();
+  }
+  auto it = std::lower_bound(bodies_.begin(), bodies_.end(), sanitized.index,
                              [](const SimBody& b, std::uint32_t i) { return b.index < i; });
-  if (it != bodies_.end() && it->index == body.index) *it = body;
-  else bodies_.insert(it, body);
+  if (it != bodies_.end() && it->index == sanitized.index) *it = sanitized;
+  else bodies_.insert(it, sanitized);
 }
 
 void SequentialImpulseSolver::remove_body(std::uint32_t index) {

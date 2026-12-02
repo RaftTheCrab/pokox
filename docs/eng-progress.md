@@ -3215,3 +3215,185 @@ block: a 100 pool over 1000 issued with 333/667 holdings pays 33 and 66 with
 1 retained; a dust holding gets nothing; empty pool or unissued game pays
 nothing; the posted dividend leaves 1 in the pool, keeps the ledger at zero,
 refuses a second payment for the same week, and an empty plan posts nothing.
+
+## FIX-02 — Clicker activityMode "varied" (2026-12-02)
+
+`server/authority/include/poko/authority/pkb_schema.hpp` now parses the
+`.pkB` header line `activity <standard|varied>` (the `activityMode: "varied"`
+spelling is accepted too) and carries it as `PkbSchema::activity`. Any other
+mode token — including raw `clicks` — is refused as `bad_activity_mode`. A
+varied (clicker) schema must prove varied interaction: every field whose name
+contains `click` must be `Validated` (F8's server-side sequence counter), and
+at least three Validated interaction fields must be declared, otherwise the
+load fails as `unproven_activity`.
+
+*Verified 2026-12-02:* `pokox_authority_pkb_schema_test` passes: the default is
+standard, quoted and colon forms parse, a varied schema without validated
+kinds or with a Trusted click counter is refused, and three validated
+interactive kinds pass.
+
+## ECO-03 — Activity-proofed faucet (2026-12-02)
+
+`server/economy/include/poko/economy/faucet.hpp` implements the spec-09
+activity proof as `Faucet`: a 16-byte challenge every 30 s, answered within
+20 s, once per challenge. The answer is scored on distinct `InputKind`s,
+timing variance and displacement; a 2-minute bucket pays 5 Pokoins with one
+idempotent `play_payout` transaction only when at least 3 of its 4 challenges
+pass, under a 5,000/day cap. Clicker (varied) games cap clicks at one kind
+and require a fresh server-issued sequence counter, so raw click counts and a
+stationary client score nothing.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the ECO-03
+block: one 16-byte challenge per 30 s window, expiry at 20 s + 1 ms, replay
+and unknown challenges refused, stationary input and a 10,000-click answer
+earn nothing, varied games need non-click interaction, 3-of-4 passing pays 5
+once with a `play_payout:sess:b0` key, 2-of-4 pays nothing, and payouts
+continue across days.
+
+## ECO-06 — Fraud detection and cases (2026-12-02)
+
+`server/economy/include/poko/economy/fraud.hpp` turns the spec-09 signals into
+moderation cases: identical input hash across accounts, a young account at the
+5,000 payout cap, a shared device, 5-sigma balance velocity, self-trade and
+wash trade. `FraudMonitor::report` opens one `CaseBook` case per
+signal/game/suspect set with regression-tested thresholds, returns the existing
+case for a repeat, and never bans — a single signal is only a case.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the ECO-06
+block: a wash signal opens one Open case, a repeat reuses it, one observation
+or 4,999 Pokoins on a young account stays quiet, 4.9 sigma is below the line,
+and two accounts on one input hash open a case.
+
+## EXC-06 — Wash-trade detection (2026-12-02)
+
+`server/economy/include/poko/economy/wash_trade.hpp` adds `WashTradeGuard`: a
+self-trade flags immediately, and four alternating trades by one pair on one
+share inside 24 hours at prices within 1% flag once. The finding records every
+trade as evidence, opens exactly one ECO-06 case, and carries a balanced
+reversal that negates every pokoin row of every flagged trade.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the EXC-06
+block: trades 1–3 are quiet and the fourth opens the case with four evidence
+ids; the 12-row reversal sums to zero and returns the buyer to its pre-trade
+net; a normal fifth trade and a 20% price swing never flag; a self-trade opens
+its own case.
+
+## G14 — Dual-ledger atomicity at 100 traders (2026-12-02)
+
+`pokox_identity_step_up_test` now runs G14's acceptance: 100 funded traders
+place orders through `ShareExchange`. After every order the test asserts Pokoin
+total zero and share `game_total` zero, that both ledgers hold a record for that
+order id (`exchange_buy:<id>` and `share_mint:<id>` — no orphan), that the
+trader holds exactly the shares the fill minted, and that the trader never goes
+negative. Afterwards the float holds exactly the negated issued total, the 100
+holders hold exactly that total between them, the developer account equals the
+summed 85% net and `void` the summed 15% tax. Refused orders — an unfunded
+buyer, a replayed order id, an order past the float cap — leave both ledgers
+byte-for-byte unchanged.
+
+Verified 2026-12-02: all 100 traders fill; the block passes.
+
+## ENG-24 / G15 — AAA-partial feature flags with clean fallback (2026-12-02)
+
+`engine/render/include/poko/render/feature_flags.hpp` adds the graphics feature
+table from spec 11: 12 AA features, 20 AAA-partial features, 20 A-tier features
+and 32 toggleable entries. Each entry declares the device capabilities it needs
+(ray tracing, mesh shaders, bindless, compute, subgroups). `FeatureFlags`
+resolves the requested tier against `DeviceCaps`; a tier is carried only when
+every feature in it is supported, so the effective tier steps AAA→AA→A with no
+half-claimed tier. Every disabled feature maps to a shipped A-tier path
+(`rt_shadows`→`cascaded_shadow_maps`, `ssgi`→`no_gi`, `mesh_shaders`→
+`vertex_pipeline`), `disabled_reason` names the missing capability or the tier
+setting, and `set` refuses to enable a feature the device cannot run.
+
+Verified 2026-12-02: `pokox_framegraph_tests` passes with the ENG-24 block: the
+tier counts are exactly 12/20, a full-capability device runs and toggles all 32,
+a device without ray tracing falls to AA with `no_ray_tracing` and the
+cascaded-shadow path, an A-tier device runs nothing advanced while every
+feature still resolves to a non-empty fallback path, and an AA request on a
+full-capability device enables no AAA feature (`tier_setting`).
+
+### Gate G14/G15
+
+Both gate conditions now have passing evidence: the dual ledgers stay atomic
+and conserved at 100 traders (G14), and the graphics tier fallback is clean in
+all four capability configurations (G15), including an A-tier device where
+nothing advanced runs and nothing renders blank.
+
+## ENG-25 — Soft body and advanced physics: determinism preserved (2026-12-02)
+
+The ENG-65 solver (`engine/physics/include/poko/physics/soft_body.hpp`) already
+implements the mass-spring lattice and the cloth grid from spec 24: fixed
+spring constants, Verlet integration in the f32 visual solver, gravity and
+damping, plane/sphere collision, pinned nodes, and cloth wind as a gust that
+depends only on the passed sim time. ENG-25 adds the acceptance evidence that
+the visual path cannot contaminate validated state.
+
+Verified 2026-12-02: `pokox_soft_body_test` passes with the ENG-25 block:
+
+- Two identical 3×3×2 lattices stepped 120 times with the same per-step
+  acceleration and ground collision end bit-identical at every node in both
+  `position` and `prev_position` (the Verlet velocity state).
+- The pinned node never moves over those 120 steps and its implicit velocity
+  is exactly zero.
+- Two 8×8 cloths stepped 90 times under the same wind and sim-time schedule
+  are bit-identical; the pinned corner stays fixed and the far corner is
+  displaced along the wind.
+- With wind off, a 0.75 s sim-time offset produces an identical result, so
+  time enters the cloth only through the gust; with wind on, one step at
+  t=0 and t=0.75 diverges.
+- Compile-time separation: `SoftBodyNode::position` is `math::Vec3f`, and
+  `Vec3f` is neither assignable nor convertible to the fixed-point
+  `math::FixedVec3`, so binding a visual vertex to a deterministic
+  `ServerOwned` field is a compile error.
+
+Scope note: this is replay determinism within one build and one platform.
+Cross-platform bit-identity is not claimed for f32; authoritative determinism
+remains the Q16.16 sim path (ENG-61..64).
+
+## COM-01 — Contributor portal and roles (2026-12-02)
+
+`server/identity/include/poko/identity/contributor.hpp` implements spec 18's
+onboarding ladder as a header-only identity service:
+
+- Eight contribution roles plus `none`; moderator volunteers carry a hidden
+  identity, server hosts require the donor agreement, every role is
+  reputation-only.
+- A versioned agreement (v1) must be accepted after the role is declared, and
+  a stale version is refused. A material change bumps the version, which
+  forces re-acceptance before the next change.
+- A submission is accepted only with the current agreement, a DCO sign-off
+  and two distinct reviewers who are not the author; duplicates, one reviewer
+  and self-review are refused, and refusals leave the profile unchanged.
+- Ladder: Verified at registration; Trusted at five accepted changes (which
+  also awards the role badge); Maintainer only by nomination at twenty or
+  more accepted changes. Accepted work alone never confers maintainer.
+- The declared role locks after the first accepted change; offboarding keeps
+  badges and reputation and revokes access; `kContributorAwardsPokoins` is
+  false so contribution can never mint Pokoins.
+
+Verified 2026-12-02: `pokox_identity_step_up_test` passes with the COM-01
+block covering each refusal above, the five-change promotion, the twenty-change
+nomination, the role lock and offboarding.
+
+Note: the contribution ladder's trust enum is `ContributorTrust`; it is
+distinct from the sign-in `identity::TrustLevel` in `account_record.hpp`.
+
+## ENG-43 — Shader source language and permutations (2026-12-02)
+
+`engine/render/include/poko/render/shader_permutations.hpp` makes shader
+permutations explicit and bounded:
+
+- Eight compile-time options (fog, alpha test, skinning, shadows, instancing,
+  vertex color, normal map, emissive); a base shader declares the option mask
+  it actually `#ifdef`s.
+- `ShaderPermutationRegistry` seeds variant 0 as the no-option base, resolves
+  a key to a stable first-request id, and reuses the id for a repeated key.
+- An option outside the declared mask is refused with `invalid_argument`
+  rather than silently compiling a path the source does not have.
+- A 65th distinct supported key is refused with `runtime_error("permutation
+  explosion rejected")` because `kMaxShaderPermutations` is 64.
+
+Verified 2026-12-02: `pokox_framegraph_tests` passes with the ENG-43 block
+(base variant, reuse, unsupported option, 64-variant cap, zero-option shader).
+The same target passes in the ASan build.
