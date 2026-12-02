@@ -2986,3 +2986,22 @@ block: games summed over fresh slots only, stale slot removal at sixty-one
 seconds, heartbeat timeout emptying the list, sorted slots and characters,
 selection carrying characters/reports, stale and unknown session errors, direct
 session entry, failed reload keeping the snapshot, and error name/explanation.
+
+## MOD-08 — Appeal with balanced ledger reversal (2026-12-02)
+
+`server/mod/include/poko/mod/appeal.hpp` adds `AppealBook`: a resolved case can
+be appealed within thirty days (`kAppealWindowSeconds`), the appeal reopens as
+Appealed and must be assigned to a moderator who did not vote, paid with a key
+hash the original claim did not use. Overturning takes two distinct non-voter
+votes and one balanced `ReversalPlan` — entries such as `player:<id>`,
+`asset:<cid>` and `system:treasury` must sum to zero — while lifting the listed
+bans; upholding closes the case with the action intact. The reversal lands
+through the model because the ECO-02 ledger is still absent, so no balances
+exist to mutate yet.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the MOD-08
+block: empty reason refused, filing reopens the case, one appeal per case,
+original voters and the claim key refused, non-voter assignment, one-vote and
+one-sided reversal refusals, two-vote overturn restoring balances through the
+treasury, ban lift, thirty-day expiry, uphold path, wrong-status appeal writing
+no audit row, and error name/explanation.

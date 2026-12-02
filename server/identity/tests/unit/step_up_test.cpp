@@ -6,6 +6,7 @@
 #include "poko/mod/case_book.hpp"
 #include "poko/mod/dashboard.hpp"
 #include "poko/mod/drilldown.hpp"
+#include "poko/mod/appeal.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -425,6 +426,118 @@ int main() {
           "drill-down error has a name");
     check(!studio_explanation(DrillError::slot_not_found).empty(),
           "drill-down error has an explanation");
+  }
+
+  // MOD-08: an appeal overturns through a balanced reversal transaction.
+  {
+    using namespace poko::moderation;
+    ImmutableAuditLog audit;
+    CaseBook cases(audit);
+    cases.open_case("case-8", {"r-1"}, "arcade", 100);
+    cases.claim("case-8", "mod-a", "key-a", 200);
+    cases.start_review("case-8", "mod-a", 300);
+    cases.start_vote("case-8", "mod-a", 400);
+    check(cases.resolve("case-8", "mod-a", {"mod-a", "mod-b"}, 500) ==
+              CaseError::none,
+          "case-8 resolves with two votes");
+
+    AppealBook appeals(cases, audit);
+    check(appeals.file("case-8", "p-1", "", 600) ==
+              AppealError::empty_reason,
+          "an appeal needs a reason code");
+    check(appeals.file("case-8", "p-1", "REASON-APPEAL", 600) ==
+              AppealError::none,
+          "player files within thirty days");
+    check(cases.find("case-8")->status == CaseStatus::appealed,
+          "case reopens as appealed");
+    check(appeals.file("case-8", "p-1", "REASON-APPEAL", 600) ==
+              AppealError::already_appealed,
+          "a case carries one appeal");
+
+    check(appeals.assign("case-8", "mod-b", "key-b", 700) ==
+              AppealError::voter_conflict,
+          "an original voter cannot handle the appeal");
+    check(appeals.assign("case-8", "mod-c", "key-a", 700) ==
+              AppealError::reused_key,
+          "the claim key cannot pay for the appeal");
+    check(appeals.assign("case-8", "mod-c", "key-c", 700) ==
+              AppealError::none,
+          "a non-voter is assigned with a fresh key");
+
+    check(appeals.overturn("case-8", {"mod-c"}, {}, {}, 800) ==
+              AppealError::insufficient_votes,
+          "one vote cannot overturn");
+    check(appeals.overturn("case-8", {"mod-a", "mod-c"}, {}, {}, 800) ==
+              AppealError::voter_conflict,
+          "original voters cannot overturn their own case");
+    check(appeals.overturn("case-8", {"mod-c", "mod-d"}, {},
+                           {{"player:p-1", 250}}, 800) ==
+              AppealError::unbalanced_reversal,
+          "a one-sided reversal is rejected");
+    check(appeals.overturn(
+              "case-8", {"mod-c", "mod-d"}, {"ban-77"},
+              {{"player:p-1", 250},
+               {"asset:cid-9", 1},
+               {"system:treasury", -251}},
+              810) == AppealError::none,
+          "two distinct non-voter votes overturn");
+    check(cases.find("case-8")->status == CaseStatus::closed,
+          "overturned case closes");
+    const AppealRecord* reopened = appeals.find("case-8");
+    check(reopened != nullptr && reopened->overturned &&
+              reopened->votes.size() == 2,
+          "appeal records the overturn votes");
+    check(reopened->reversal.balanced() &&
+              reopened->reversal.total() == 0,
+          "overturn restores balances through one balanced transaction");
+    check(reopened->reversal.lifted_bans.size() == 1 &&
+              reopened->reversal.lifted_bans[0] == "ban-77",
+          "overturn lifts the ban");
+    check(!reopened->reversal.entries.empty() &&
+              reopened->reversal.entries.back().account == "system:treasury" &&
+              reopened->reversal.entries.back().amount == -251,
+          "Pokoins return from void through the treasury");
+
+    cases.open_case("case-9", {"r-9"}, "arcade", 900);
+    cases.claim("case-9", "mod-a", "key-a9", 910);
+    cases.start_review("case-9", "mod-a", 920);
+    cases.start_vote("case-9", "mod-a", 930);
+    check(cases.resolve("case-9", "mod-a", {"mod-a", "mod-b"}, 940) ==
+              CaseError::none,
+          "case-9 resolves");
+    check(appeals.file("case-9", "p-9", "LATE",
+                       940 + kAppealWindowSeconds + 1) ==
+              AppealError::window_expired,
+          "an appeal after thirty days is refused");
+
+    cases.open_case("case-10", {"r-10"}, "racing", 2600000);
+    cases.claim("case-10", "mod-a", "key-a10", 2600010);
+    cases.start_review("case-10", "mod-a", 2600020);
+    cases.start_vote("case-10", "mod-a", 2600030);
+    check(cases.resolve("case-10", "mod-a", {"mod-a", "mod-b"}, 2600040) ==
+              CaseError::none,
+          "case-10 resolves");
+    check(appeals.file("case-10", "p-10", "KEEP", 2600050) ==
+              AppealError::none,
+          "case-10 appeal is filed");
+    check(appeals.uphold("case-10", 2600060) == AppealError::none,
+          "upholding closes the appeal");
+    const AppealRecord* upheld = appeals.find("case-10");
+    check(upheld != nullptr && upheld->decided && !upheld->overturned &&
+              cases.find("case-10")->status == CaseStatus::closed,
+          "uphold keeps the action and closes the case");
+
+    cases.open_case("case-11", {"r-11"}, "arcade", 2600070);
+    check(appeals.file("case-11", "p-11", "EARLY", 2600080) ==
+              AppealError::wrong_status,
+          "an open case cannot be appealed");
+    check(audit.entries().back().action == "case.open",
+          "wrong-status appeal writes no audit row");
+
+    check(name(AppealError::voter_conflict) == "voter_conflict",
+          "appeal error has a name");
+    check(!studio_explanation(AppealError::unbalanced_reversal).empty(),
+          "appeal error has an explanation");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
