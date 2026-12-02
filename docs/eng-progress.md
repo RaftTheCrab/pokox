@@ -3166,3 +3166,21 @@ out-of-range supplies return 0; two base shares cost 4 with no tax; buying past
 10,000 is refused while the last share costs 24; selling one share at supply
 4000 grosses 8, taxes 1 and nets 7; selling at zero supply or above the issued
 count is refused.
+
+## EXC-03 — Atomic dual-ledger orders (2026-12-02)
+
+`server/economy/include/poko/economy/exchange.hpp` adds `ShareExchange`, whose
+`buy` posts the primary issuance across both ledgers as one order: the buyer
+pays the curve gross, the game's developer keeps 85% and void takes 15% in the
+Pokoins ledger, and the game float mints the shares to the buyer's canonical
+`player:<id>` account in the share ledger. The order is refused up front for
+an invalid id, a repeated order id (either ledger), an exhausted supply cap or
+an underfunded buyer; if the mint is rejected after the payment landed, a
+mirrored rollback transaction returns the Pokoins so nothing is orphaned.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the EXC-03
+block: a funded buyer takes 2 shares for 4 gross (3 to the developer, 1 to
+void), holds them, both ledgers stay conserved and no orphan remains; a
+repeated order id, an unfunded buyer and a buy past the 10,000 cap are refused
+with both ledgers untouched; a zero-share order is invalid; order errors have
+names.

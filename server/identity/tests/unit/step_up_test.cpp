@@ -16,6 +16,7 @@
 #include "poko/economy/shares.hpp"
 #include "poko/identity/device_graph.hpp"
 #include "poko/economy/curve.hpp"
+#include "poko/economy/exchange.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -1085,6 +1086,66 @@ int main() {
           "a sale pays the 15% seller tax");
     check(!quote_sell(0, 1).valid, "there is nothing to sell at zero supply");
     check(!quote_sell(10, 11).valid, "cannot sell more than is issued");
+  }
+
+  // EXC-03: a buy posts to both ledgers or neither.
+  {
+    using namespace poko::economy;
+    Ledger pokoins;
+    ShareLedger shares;
+    ShareExchange exchange(pokoins, shares);
+
+    Transaction funding;
+    funding.tx_id = "fund-buyer";
+    funding.type = TxType::weekly_grant;
+    funding.rows = {{"player:buyer", AccountType::player, 10},
+                    {"system:mint", AccountType::system, -10}};
+    check(pokoins.post(funding) == LedgerError::none, "the buyer is funded");
+
+    BuyFill fill;
+    check(exchange.buy("buyer", "g-3", 2, "o-1", 5, fill) ==
+              OrderError::none,
+          "a primary buy fills");
+    check(fill.shares == 2 && fill.gross == 4 && fill.tax == 1 &&
+              fill.net == 3,
+          "the fill reports shares, gross, tax and developer net");
+    check(pokoins.balance("player:buyer") == 6,
+          "the buyer pays the curve price");
+    check(pokoins.balance(account_name(developer_account("g-3"))) == 3,
+          "the developer keeps 85%");
+    check(pokoins.balance("void") == 1, "void takes the 15% tax");
+    check(shares.balance("g-3", "player:buyer") == 2,
+          "the buyer holds the shares");
+    check(shares.game_total("g-3") == 0, "the share side is conserved");
+    check(pokoins.total() == 0 && shares.size() == 1,
+          "the dual post leaves no orphan");
+
+    const std::size_t pokoin_count = pokoins.size();
+    check(exchange.buy("buyer", "g-3", 2, "o-1", 6, fill) ==
+              OrderError::duplicate,
+          "a repeated order id is refused");
+    check(pokoins.size() == pokoin_count && shares.size() == 1,
+          "a refused order posts nothing");
+
+    check(exchange.buy("unfunded", "g-3", 1, "o-2", 7, fill) ==
+              OrderError::insufficient_balance,
+          "an unfunded buyer is refused");
+    check(pokoins.size() == pokoin_count && shares.size() == 1,
+          "an unfunded order leaves both ledgers untouched");
+
+    check(shares.post(make_share_mint("g-3", "player:whale", 9998, 20,
+                                      "m-9998", 8)) == ShareError::none,
+          "the rest of the supply is issued");
+    check(exchange.buy("buyer", "g-3", 1, "o-3", 9, fill) ==
+              OrderError::supply_exhausted,
+          "a buy past the supply cap is refused");
+    check(fill.shares == 0, "a refused fill reports nothing");
+
+    check(exchange.buy("buyer", "g-3", 0, "o-4", 10, fill) ==
+              OrderError::invalid_order,
+          "a zero-share order is invalid");
+    check(name(OrderError::duplicate) == "duplicate",
+          "order errors have names");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
