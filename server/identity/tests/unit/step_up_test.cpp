@@ -14,6 +14,7 @@
 #include "poko/economy/rate.hpp"
 #include "poko/economy/reversal.hpp"
 #include "poko/economy/shares.hpp"
+#include "poko/identity/device_graph.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -1007,6 +1008,56 @@ int main() {
           "share errors have names");
     check(!studio_explanation(ShareError::duplicate_tx).empty(),
           "share errors have studio explanations");
+  }
+
+  // IDN-05: shared devices and payment paths cluster accounts for review.
+  {
+    using namespace poko::identity;
+    DeviceGraph graph;
+    graph.link("acc-1", "fp-aa", LinkKind::device);
+    graph.link("acc-2", "fp-aa", LinkKind::device);
+    graph.link("acc-3", "fp-bb", LinkKind::device);
+    graph.ban("acc-1");
+
+    const ClusterReport report = graph.inspect("acc-2");
+    check(report.flagged, "a banned device cluster is flagged");
+    check(report.banned_accounts == std::vector<std::string>{"acc-1"},
+          "the report names the banned account");
+    check((report.accounts ==
+           std::vector<std::string>{"acc-1", "acc-2"}),
+          "the report lists the whole cluster");
+    check(report.cluster_id == "cluster:acc-1",
+          "the cluster id is the smallest account");
+    check(graph.cluster_id("acc-1") == graph.cluster_id("acc-2"),
+          "both accounts share the cluster id");
+    check(!graph.is_banned("acc-2"),
+          "the graph never bans on its own");
+    check(!graph.inspect("acc-3").flagged,
+          "an unlinked device stays clear");
+
+    graph.link("acc-2", "card-77", LinkKind::payment);
+    graph.link("acc-4", "card-77", LinkKind::payment);
+    check(graph.inspect("acc-4").flagged,
+          "a shared payment path flags too");
+    check((graph.inspect("acc-4").accounts ==
+           std::vector<std::string>{"acc-1", "acc-2", "acc-4"}),
+          "device and payment links merge into one cluster");
+
+    graph.link("acc-3", "card-99", LinkKind::payment);
+    graph.link("acc-5", "card-99", LinkKind::payment);
+    graph.ban("acc-5");
+    const std::vector<ClusterReport> flagged = graph.flagged_clusters();
+    check(flagged.size() == 2, "each flagged cluster is reported once");
+    check(flagged.front().cluster_id < flagged.back().cluster_id,
+          "flagged clusters sort by id");
+
+    DeviceGraph empty;
+    check(!empty.inspect("ghost").flagged &&
+              empty.inspect("ghost").cluster_id == "cluster:ghost",
+          "an unknown account inspects clean");
+    empty.ban("lone");
+    check(!empty.inspect("lone").flagged,
+          "a lone banned account is not an evasion cluster");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }

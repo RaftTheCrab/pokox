@@ -3133,3 +3133,20 @@ a 40-share transfer moves both sides; a duplicate tx id, a repeated account,
 an unbalanced tx and a zero-count transfer are all refused without landing;
 a second game mints independently; balances do not leak across games; and the
 error names and studio explanations are present.
+
+## IDN-05 — Device graph for ban evasion (2026-12-02)
+
+`server/identity/include/poko/identity/device_graph.hpp` adds a header-only
+`DeviceGraph`: accounts linked to a device fingerprint or a payment path form
+one cluster through union-find, and a ban on any member makes the cluster a
+review target. `inspect` returns a sorted cluster with its banned accounts and
+a stable `cluster:<smallest account>` id; `flagged_clusters` reports each
+distinct flagged cluster once. The graph never bans on its own — a lone banned
+account is not an evasion cluster — matching the spec rule that a signal opens
+a case rather than banning.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the IDN-05
+block: a banned device flags its cluster while the neighbour stays unbanned, a
+shared payment path joins the same cluster, two flagged clusters are reported
+once each in id order, an unknown account inspects clean, and a lone banned
+account is not flagged.
