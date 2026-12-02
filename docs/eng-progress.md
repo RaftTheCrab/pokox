@@ -3199,3 +3199,19 @@ breaker; a zero price is refused; past the 24-hour window the breaker releases
 and only recent trades remain; 5% of 10,000 is 500 with exactly-at-cap allowed
 and 501 refused; an unissued game has no position room; trade errors have
 names.
+
+## EXC-05 — Dividends from the 15% pool (2026-12-02)
+
+`server/economy/include/poko/economy/dividend.hpp` splits a game's 15% tax
+pool pro-rata by held shares with floor math: `floor(pool * held / issued)`
+per holder, and the rounding remainder stays in the pool rather than being
+paid to anyone. `post_dividend` moves only the distributed total from
+`system:dividend:<game>` in one balanced `dividend:<game>:<week>` transaction,
+so a duplicate week is refused by the ledger and the pool can never pay out
+more than it holds.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the EXC-05
+block: a 100 pool over 1000 issued with 333/667 holdings pays 33 and 66 with
+1 retained; a dust holding gets nothing; empty pool or unissued game pays
+nothing; the posted dividend leaves 1 in the pool, keeps the ledger at zero,
+refuses a second payment for the same week, and an empty plan posts nothing.

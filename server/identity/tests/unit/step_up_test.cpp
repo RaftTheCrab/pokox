@@ -18,6 +18,7 @@
 #include "poko/economy/curve.hpp"
 #include "poko/economy/exchange.hpp"
 #include "poko/economy/market.hpp"
+#include "poko/economy/dividend.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -1192,6 +1193,52 @@ int main() {
           "an unissued game has no position room");
     check(name(TradeError::breaker_tripped) == "breaker_tripped",
           "trade errors have names");
+  }
+
+  // EXC-05: dividends split the 15% pool by floor math.
+  {
+    using namespace poko::economy;
+    const std::map<std::string, std::int64_t> holdings{
+        {"player:a", 333}, {"player:b", 667}};
+    const DividendPlan plan = plan_dividend(100, holdings, 1000);
+    check(plan.distributed == 99 && plan.retained == 1,
+          "floor math leaves the remainder in the pool");
+    check(plan.shares.size() == 2, "every holder gets a share");
+    check(plan.shares[0].account == "player:a" && plan.shares[0].amount == 33,
+          "the first holder gets floor(33.3)");
+    check(plan.shares[1].account == "player:b" && plan.shares[1].amount == 66,
+          "the second holder gets floor(66.7)");
+
+    const DividendPlan tiny = plan_dividend(2, {{"player:a", 1}}, 1000);
+    check(tiny.shares.empty() && tiny.retained == 2,
+          "a dust holding gets nothing and keeps the pool");
+
+    check(plan_dividend(0, holdings, 1000).shares.empty(),
+          "an empty pool pays nothing");
+    check(plan_dividend(100, holdings, 0).shares.empty(),
+          "an unissued game pays nothing");
+
+    Ledger ledger;
+    Transaction funding;
+    funding.tx_id = "seed-pool";
+    funding.type = TxType::dividend;
+    funding.rows = {{dividend_pool_account("g-6"), AccountType::system, 100},
+                    {"system:mint", AccountType::system, -100}};
+    check(ledger.post(funding) == LedgerError::none, "the pool is funded");
+    check(post_dividend(ledger, "g-6", 1'000'000, plan),
+          "the dividend posts");
+    check(ledger.balance("player:a") == 33 &&
+              ledger.balance("player:b") == 66,
+          "holders receive their exact shares");
+    check(ledger.balance(dividend_pool_account("g-6")) == 1,
+          "only the remainder stays in the pool");
+    check(ledger.total() == 0, "the dividend is conserved");
+    check(!post_dividend(ledger, "g-6", 1'000'000, plan),
+          "the same week cannot pay twice");
+    check(!post_dividend(ledger, "g-6", 2'000'000, DividendPlan{}),
+          "an empty plan posts nothing");
+    check(dividend_pool_account("g-6") == "system:dividend:g-6",
+          "the pool account names the game");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
