@@ -15,6 +15,7 @@
 #include "poko/economy/reversal.hpp"
 #include "poko/economy/shares.hpp"
 #include "poko/identity/device_graph.hpp"
+#include "poko/economy/curve.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -1058,6 +1059,32 @@ int main() {
     empty.ban("lone");
     check(!empty.inspect("lone").flagged,
           "a lone banned account is not an evasion cluster");
+  }
+
+  // EXC-02: the bonding curve prices shares from the issued supply.
+  {
+    using namespace poko::economy;
+    check(share_price(0) == 2, "P(0) is 2 Pokoins");
+    check(share_price(4000) == 8, "P(4000) is 8 Pokoins");
+    check(share_price(2000) == 5, "4.5 rounds half-up to 5");
+    check(share_price(1000) == 3, "3.125 rounds down to 3");
+    check(share_price(-1) == 0 && share_price(10001) == 0,
+          "prices outside the supply range are refused");
+
+    check(buy_cost(0, 2) == 4, "two shares at the base cost 4");
+    const CurveQuote buy = quote_buy(0, 2);
+    check(buy.valid && buy.gross == 4 && buy.tax == 0 && buy.net == 4,
+          "a buy pays the curve price without tax");
+    check(!quote_buy(9999, 2).valid,
+          "a buy past the 10,000 supply is refused");
+    check(buy_cost(9999, 1) == 24, "the last share keeps its curve price");
+
+    check(sell_proceeds(4000, 1) == 8, "selling walks one step down");
+    const CurveQuote sell = quote_sell(4000, 1);
+    check(sell.valid && sell.gross == 8 && sell.tax == 1 && sell.net == 7,
+          "a sale pays the 15% seller tax");
+    check(!quote_sell(0, 1).valid, "there is nothing to sell at zero supply");
+    check(!quote_sell(10, 11).valid, "cannot sell more than is issued");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }

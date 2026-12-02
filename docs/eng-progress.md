@@ -3150,3 +3150,19 @@ block: a banned device flags its cluster while the neighbour stays unbanned, a
 shared payment path joins the same cluster, two flagged clusters are reported
 once each in id order, an unknown account inspects clean, and a lone banned
 account is not flagged.
+
+## EXC-02 — Bonding-curve pricing (2026-12-02)
+
+`server/economy/include/poko/economy/curve.hpp` prices shares from the spec 09
+formula `P(s) = 2 * (1 + s/4000)^2`, rounded half-up to whole Pokoins.
+`buy_cost` walks up the curve from the current supply, `sell_proceeds` walks
+down it, and both refuse counts that would leave 0..10,000 issued shares.
+`quote_buy` returns the gross curve cost; `quote_sell` applies the 15%
+seller-side tax through `split_tax` and returns gross, tax and net.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the EXC-02
+block: P(0)=2, P(4000)=8, P(2000)=4.5 rounds to 5, P(1000)=3.125 rounds to 3,
+out-of-range supplies return 0; two base shares cost 4 with no tax; buying past
+10,000 is refused while the last share costs 24; selling one share at supply
+4000 grosses 8, taxes 1 and nets 7; selling at zero supply or above the issued
+count is refused.
