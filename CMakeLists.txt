@@ -1481,7 +1481,7 @@ add_test(NAME pokox_identity_device_binding_test COMMAND pokox_identity_device_b
 set_tests_properties(pokox_identity_device_binding_test PROPERTIES TIMEOUT 15)
 add_executable(pokox_identity_step_up_test server/identity/tests/unit/step_up_test.cpp)
 target_include_directories(pokox_identity_step_up_test PRIVATE server/identity/include)
-target_link_libraries(pokox_identity_step_up_test PRIVATE poko_mod_hash_key poko_mod_audit poko_mod_dashboard poko_mod_drilldown poko_mod_appeal poko_mod_precision)
+target_link_libraries(pokox_identity_step_up_test PRIVATE poko_mod_hash_key poko_mod_audit poko_mod_dashboard poko_mod_drilldown poko_mod_appeal poko_mod_precision poko_economy_ledger)
 target_compile_features(pokox_identity_step_up_test PRIVATE cxx_std_20)
 set_target_properties(pokox_identity_step_up_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME pokox_identity_step_up_test COMMAND pokox_identity_step_up_test)
@@ -2492,6 +2492,13 @@ if(WIN32)
     server/mod/include)
   target_compile_features(poko_mod_precision PUBLIC cxx_std_20)
   set_target_properties(poko_mod_precision PROPERTIES CXX_EXTENSIONS OFF)
+
+  add_library(poko_economy_ledger STATIC
+    server/economy/src/ledger.cpp)
+  target_include_directories(poko_economy_ledger PUBLIC
+    server/economy/include)
+  target_compile_features(poko_economy_ledger PUBLIC cxx_std_20)
+  set_target_properties(poko_economy_ledger PROPERTIES CXX_EXTENSIONS OFF)
 endif()
 
 if(WIN32)

@@ -3025,3 +3025,20 @@ precision, dismiss-reason counts, minimum-sample floor for one dismissal,
 full precision for a clean detector, next-week isolation, a mostly-dismissed
 detector flagged for retuning with aggregated reasons, all-time rows, and
 error name/explanation.
+
+## ECO-01 — Ledger primitives and conservation (2026-12-02)
+
+`server/economy/include/poko/economy/ledger.hpp` adds the Pokoins ledger: an
+append-only `Ledger::post` that rejects missing ids, non-pokoin/shares
+currencies, fewer than two rows, duplicates, and any transaction whose rows do
+not sum to zero. Accounts are named strings (`player:<id>`, `developer:<id>`,
+`system:mint`, `void`, `escrow:<id>`), balances are derived from rows, and the
+whole ledger sums to zero because every mint debits `system:mint`. It also adds
+`round_ratio` (half up) and the `make_weekly_grant` (1500 x R) and
+`make_play_payout` builders with their idempotency keys.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the ECO-01
+block: grant id and idempotency key, R of 1.0 minting 1500, the mint funding it,
+a zero ledger total, verify, rounding, half-rate grants, unbalanced/one-row/no-id
+rejections, currency check, duplicate ids, play payout staying whole with the
+developer, and error names.

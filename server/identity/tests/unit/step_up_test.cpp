@@ -8,6 +8,7 @@
 #include "poko/mod/drilldown.hpp"
 #include "poko/mod/appeal.hpp"
 #include "poko/mod/precision.hpp"
+#include "poko/economy/ledger.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -633,6 +634,78 @@ int main() {
           "precision error has a name");
     check(!studio_explanation(PrecisionError::invalid_outcome).empty(),
           "precision error has an explanation");
+  }
+
+  // ECO-01: every transaction balances and the ledger sums to zero.
+  {
+    using namespace poko::economy;
+    Ledger ledger;
+    const Account alice = player_account("alice");
+    const Account mint = system_account("mint");
+    Transaction grant = make_weekly_grant("alice", 1000, "2026-W49", 100);
+    check(grant.tx_id == "grant:alice:2026-W49" &&
+              grant.idem_key == "weekly_grant:alice:2026-W49",
+          "weekly grant carries id and idempotency key");
+    check(ledger.post(grant) == LedgerError::none, "a balanced grant posts");
+    check(ledger.balance(account_name(alice)) == 1500,
+          "R of 1.0 mints 1500 to the player");
+    check(ledger.balance(account_name(mint)) == -1500,
+          "the mint account funds the grant");
+    check(ledger.total() == 0, "the ledger sums to zero");
+    check(ledger.verify(grant.tx_id), "the transaction verifies");
+
+    check(round_ratio(1500, 507, 1000) == 761, "ratio rounds half up");
+    check(round_ratio(1500, 500, 1000) == 750, "half of 1500 is 750");
+    check(round_ratio(1001, 15, 100) == 150, "fifteen percent rounds up");
+
+    Transaction half = make_weekly_grant("bob", 500, "2026-W49", 110);
+    check(ledger.post(half) == LedgerError::none, "a half-rate grant posts");
+    check(ledger.balance(account_name(player_account("bob"))) == 750,
+          "R of 0.5 mints 750");
+
+    Transaction skewed = make_weekly_grant("eve", 900, "2026-W50", 120);
+    skewed.rows[1].delta -= 1;
+    check(ledger.post(skewed) == LedgerError::unbalanced,
+          "an unbalanced transaction is rejected");
+    check(ledger.size() == 2, "a rejected transaction is not stored");
+
+    Transaction one_row;
+    one_row.tx_id = "thin:1";
+    one_row.rows = {{account_name(alice), AccountType::player, 0}};
+    check(ledger.post(one_row) == LedgerError::empty_tx,
+          "a one-row transaction is rejected");
+
+    Transaction no_id = make_weekly_grant("cara", 1000, "2026-W49", 130);
+    no_id.tx_id.clear();
+    check(ledger.post(no_id) == LedgerError::missing_tx_id,
+          "a transaction needs an id");
+
+    Transaction bad_currency = make_weekly_grant("dan", 1000, "2026-W49", 140);
+    bad_currency.currency = "gems";
+    check(ledger.post(bad_currency) == LedgerError::wrong_currency,
+          "only pokoins and shares live in the ledger");
+
+    check(ledger.post(grant) == LedgerError::duplicate_tx,
+          "a transaction id cannot be reused");
+
+    Transaction payout = make_play_payout("studio-1", 5, "s-1", "0", 150);
+    check(ledger.post(payout) == LedgerError::none, "a play payout posts");
+    check(ledger.balance(account_name(developer_account("studio-1"))) == 5,
+          "a play payout stays whole with the developer");
+    check(ledger.balance(account_name(mint)) == -2255,
+          "the mint funds payouts too");
+    check(ledger.total() == 0, "the ledger still sums to zero");
+    check(ledger.verify("grant:bob:2026-W49"),
+          "verify accepts a posted transaction");
+    check(!ledger.verify("grant:nobody:2026-W49"),
+          "an unposted transaction does not verify");
+
+    check(name(AccountType::void_account) == "void",
+          "the void account has a name");
+    check(name(LedgerError::unbalanced) == "unbalanced",
+          "ledger error has a name");
+    check(!studio_explanation(LedgerError::unbalanced).empty(),
+          "ledger error has an explanation");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
