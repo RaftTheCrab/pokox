@@ -391,6 +391,7 @@ The deterministic engine, Mute VM, and server authority layers are built and tes
 ## Credits & Acknowledgements
 
 - **Founding & Planning**: **Raft-The-Crab** — Founder, project planner, and lead vision.
+- **Domain & Infrastructure**: Special thanks to **[DigitalPlat](https://domain.digitalplat.org/)** (FreeDomain) for providing the free `dpdns.org` public suffix subdomain (`pokox.dpdns.org`) used by Project Poko.
 - **AI Acknowledgements**: Special thanks to **Claude** (including Opus 5.5, Fable 5), **Gemini** (including Gemini 4 Hydrogen), **ChatGPT** (including GPT 6.1 SOL), and **HY4** (Chinese AI model) for assistance across architecture planning, specifications, code, and documentation.
 
 ---
