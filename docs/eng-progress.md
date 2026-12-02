@@ -2935,3 +2935,18 @@ the full lifecycle, owner checks, duplicate/empty-case errors, timeout boundary
 (no timeout one second early, timeout at exactly two hours), claimant clearing,
 key-still-spent after timeout, and audit rows for opening, timeout and the
 lifecycle.
+
+## MOD-07 — Two-vote actions (2026-12-02)
+
+`CaseBook::resolve` now refuses to act on a single moderator: it collects the
+distinct non-empty voter ids in the tally and returns `insufficient_votes` unless
+two different moderators voted. One vote, a repeated id, or an empty tally leaves
+the case in Voting and appends no `case.resolve` row, so no side effect can come
+from a lone moderator. The claiming moderator still submits the tally, and the
+two-vote rule is the only new policy: severity thresholds and per-action choices
+remain the spec's later wave.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the MOD-07
+block: one vote refused, repeated vote refused, empty tally refused, the case
+still in Voting after each refusal, no resolve audit row on refusal, and two
+distinct moderators resolving.

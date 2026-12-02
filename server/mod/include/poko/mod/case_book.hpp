@@ -41,6 +41,7 @@ enum class CaseError : std::uint8_t {
   unknown_case,
   wrong_status,
   not_owner,
+  insufficient_votes,
 };
 
 std::string_view name(CaseError error);

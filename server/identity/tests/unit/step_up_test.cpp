@@ -253,6 +253,40 @@ int main() {
           "case error has an explanation");
   }
 
+  // MOD-07: one moderator cannot act; resolution needs two distinct votes.
+  {
+    using namespace poko::moderation;
+    ImmutableAuditLog audit;
+    CaseBook cases(audit);
+    check(cases.open_case("v1", {"r1"}, "game", 100) == CaseError::none,
+          "case opens");
+    check(cases.claim("v1", "mod-a", "hash", 200) == CaseError::none,
+          "case claimed");
+    check(cases.start_review("v1", "mod-a", 300) == CaseError::none,
+          "review starts");
+    check(cases.start_vote("v1", "mod-a", 400) == CaseError::none,
+          "voting starts");
+    check(cases.resolve("v1", "mod-a", {"mod-a"}, 500) ==
+              CaseError::insufficient_votes,
+          "one vote cannot act");
+    check(cases.resolve("v1", "mod-a", {"mod-a", "mod-a"}, 510) ==
+              CaseError::insufficient_votes,
+          "a repeated vote is still one moderator");
+    check(cases.resolve("v1", "mod-a", {}, 520) == CaseError::insufficient_votes,
+          "no votes cannot act");
+    check(cases.find("v1")->status == CaseStatus::voting,
+          "refusal leaves the case in Voting");
+    check(audit.entries().back().action != "case.resolve",
+          "refusal writes no resolve row");
+    check(cases.resolve("v1", "mod-a", {"mod-a", "mod-b"}, 600) == CaseError::none,
+          "two distinct moderators resolve");
+    check(cases.find("v1")->status == CaseStatus::resolved, "case resolved");
+    check(name(CaseError::insufficient_votes) == "insufficient_votes",
+          "vote error has a name");
+    check(!studio_explanation(CaseError::insufficient_votes).empty(),
+          "vote error has an explanation");
+  }
+
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
   std::cout << "step-up tests passed\n";
   return 0;

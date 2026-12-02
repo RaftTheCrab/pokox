@@ -2,6 +2,7 @@
 #include "poko/mod/case_book.hpp"
 
 #include <array>
+#include <unordered_set>
 #include <utility>
 
 namespace poko::moderation {
@@ -51,10 +52,10 @@ std::string_view name(CaseStatus status) {
 }
 
 std::string_view name(CaseError error) {
-  static constexpr std::array<std::string_view, 10> kNames{
+  static constexpr std::array<std::string_view, 11> kNames{
       "none",        "empty_case",   "empty_game",  "empty_reports",
       "empty_moderator", "empty_key", "duplicate_case", "unknown_case",
-      "wrong_status", "not_owner",
+      "wrong_status", "not_owner", "insufficient_votes",
   };
   const auto index = static_cast<std::size_t>(error);
   return index < kNames.size() ? kNames[index] : std::string_view{"unknown"};
@@ -82,6 +83,8 @@ std::string_view studio_explanation(CaseError error) {
       return "The case is not in a state that allows this action.";
     case CaseError::not_owner:
       return "Only the moderator who claimed the case may act on it.";
+    case CaseError::insufficient_votes:
+      return "Two distinct moderators must vote before the case can be resolved.";
   }
   return {"Unrecognised case error."};
 }
@@ -177,6 +180,11 @@ CaseError CaseBook::resolve(std::string_view case_id,
     return owner;
   }
   if (target.status != CaseStatus::voting) return CaseError::wrong_status;
+  std::unordered_set<std::string> voters;
+  for (const std::string& vote : votes) {
+    if (!vote.empty()) voters.insert(vote);
+  }
+  if (voters.size() < 2) return CaseError::insufficient_votes;
   target.status = CaseStatus::resolved;
   target.resolved_at = now;
   target.votes = std::move(votes);
