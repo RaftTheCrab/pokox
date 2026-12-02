@@ -1,29 +1,65 @@
-> **DRAFT — NEEDS COUNSEL REVIEW.** Not legal advice. See `docs/plan/17-identity-security.md` and `20-legal-privacy.md`.
+> **PRE-LAUNCH (NOT FINAL).** Not legal advice. See [`docs/plan/17-identity-security.md`](../plan/17-identity-security.md) and [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md).
 
-# Children's Privacy Notice (draft)
+# Children's Privacy Notice
 
-## 1. Age gates
+**Effective Date:** `2026-12-02 (Pre-Launch)`  
+**Last Updated:** `2026-12-02`  
+**Version:** `0.1-pre-launch (Not Final)`
 
-Users under 13 require verifiable parental consent and have no chat or Exchange access, with capped grants. Users 13–17 have no Exchange access, filtered chat and a lower spend cap. All gates are enforced server-side, never by the client.
+This Children's Privacy Notice supplements our [Privacy Policy](Privacy-Policy.md) and describes how **Project Poko** ("**PokoX**", "**we**", "**us**") collects, uses, and protects personal information from users under the age of 13 (or the applicable age of digital consent in their jurisdiction) in compliance with the U.S. Children's Online Privacy Protection Act (**COPPA**) and equivalent international laws.
 
-## 2. Information collected
+---
 
-For a child account we collect only what is needed to operate the service and enforce the age tier: an account identifier, parental consent record where required, and minimal necessary telemetry. Telemetry is disabled for minors and guests.
+## 1. Age Gates and Restricted Account Tiers
 
-## 3. No profiling
+All age gates are enforced **server-side**; client-reported ages are never trusted.
 
-There is no behavioural advertising, no ad profiling, and no sale of data. Positional history and chat content are never included in telemetry.
+1. **Under 13 (Child Account):**
+   - Requires **verifiable parental consent** before online account activation.
+   - **No chat** (text or voice) and **no Exchange access**.
+   - Capped Pokoins weekly grants; no telemetry collection.
+2. **Ages 13–17 (Teen Account):**
+   - Filtered chat and lower spend caps.
+   - **No Exchange access** (the Exchange is strictly 18+).
+   - Error telemetry disabled by default.
+3. **Guest Mode (Offline Only):**
+   - Permits cached single-player gameplay without creating an account and collects no personal data or telemetry.
 
-## 4. Retention and deletion
+---
 
-Identity data is retained for the account life plus 30 days. Ledger entries are permanent and pseudonymised on deletion to preserve conservation. A parent may request access, correction or deletion of their child's data.
+## 2. Information We Collect from Children
 
-## 5. Contact
+For an approved child account (under 13), we collect **only** what is strictly necessary to operate the service and enforce safety tiers:
 
-A dedicated privacy contact is required before launch. Complaints may also be raised with the relevant supervisory authority.
+- An internal account identifier;
+- Parental/guardian contact information and verifiable parental consent record; and
+- Basic server-side entitlement and safety state.
 
-## Open questions for counsel
+We do **not** collect error telemetry, positional history, or chat content from child accounts.
 
-- Age assurance method and COPPA compliance.
-- Jurisdiction-specific consent requirements.
-- Interaction with the 18+ Exchange gate.
+---
+
+## 3. No Profiling, Behavioral Advertising, or Data Sales
+
+- We do **not** engage in behavioral advertising, cross-site tracking, or profiling of children.
+- We do **not** sell or rent children's personal information to any third party.
+- We do **not** condition a child's participation in games on disclosing more personal information than is reasonably necessary.
+
+---
+
+## 4. Parental Rights, Retention, and Deletion
+
+1. **Retention:** Identity and parental consent records are retained for the life of the account plus **30 days** after deletion. Ledger entries are retained permanently in pseudonymized form (hashed user ID) to preserve ledger conservation.
+2. **Parental Rights:** A parent or legal guardian may at any time:
+   - Review the personal information collected from their child;
+   - Request correction or deletion of their child's personal information; and
+   - Revoke parental consent and refuse any further collection or use (which will deactivate the child's online account).
+3. **How to Exercise Rights:** Contact `pokox.commercial@gmail.com` with the subject line `"Parental Privacy Request"` and include your verification details.
+
+---
+
+## 5. Contact and Complaints
+
+- **Privacy Contact:** `pokox.commercial@gmail.com`
+
+Parents and guardians also have the right to raise concerns with their local data protection authority or the U.S. Federal Trade Commission (FTC).

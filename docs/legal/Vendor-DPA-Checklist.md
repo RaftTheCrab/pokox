@@ -1,30 +1,26 @@
-> **DRAFT — NEEDS COUNSEL REVIEW.** Status tracking for LEG-02. See `docs/plan/20-legal-privacy.md`.
+> **PRE-LAUNCH (NOT FINAL) (LEG-02).** See [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md) and [`Privacy-Policy.md`](Privacy-Policy.md).
 
-# Vendor DPA checklist (LEG-02)
+# Third-Party Services & Vendors (LEG-02)
 
-Rule: every vendor that processes personal data has an explicit status. No vendor ships until its status is `signed` or `not-applicable` with a written reason.
+**Last Updated:** `2026-12-02`  
+**Version:** `0.1-pre-launch (Not Final)`
 
-| Vendor | Role in PokoX | Data involved | DPA status | Transfer mechanism | Owner |
-|---|---|---|---|---|---|
-| Aiven | PostgreSQL (ledger, identity, cases, audit) | Identity, ledger, PII | needs counsel | SCCs if transferred outside EEA | — |
-| Cloudflare | Workers, D1, R2, edge cache | Release manifests, slot registry, replay blobs | needs counsel | SCCs | — |
-| Google Firebase | Auth, Firestore | Identity tokens, live presence, reports | needs counsel | SCCs | — |
-| Hugging Face | Authority and platform Spaces | Session state in memory only | needs counsel | Review terms for PII | — |
-| GitHub | Source mirror, releases | `.pk` source with contributor PII | needs counsel | SCCs | — |
-| Upstash | Valkey-compatible cache | Rate limits, presence, queue scores | needs counsel | SCCs | — |
-| Qdrant Cloud | Vector search | Mute Library semantic index | needs counsel | SCCs | — |
-| Cloudinary | Storefront image/video transforms | Public media | needs counsel | SCCs | — |
-| Sentry | Release errors only, opt-in | Error events, no chat or tokens | needs counsel | SCCs | — |
-| Notion | Project planning record | No end-user data | not-applicable (internal planning) | — | — |
+This document lists the third-party infrastructure services used by **PokoX** and the categories of data each service handles. Each service operates under its respective standard Terms of Service and privacy/data-processing terms.
 
-## Required evidence per vendor
+---
 
-1. Signed DPA or written not-applicable reason.
-2. Sub-processor list and notification terms.
-3. Retention and deletion commitments.
-4. Transfer mechanism (SCCs or adequacy).
-5. Breach notification clock compatible with the 72-hour GDPR obligation.
+## 1. Service Inventory
 
-## Gate
-
-LEG-02 is incomplete until every row is `signed` or `not-applicable`. Counsel review is required before launch.
+| Vendor | Role in PokoX | Data Involved | Owner |
+|---|---|---|---|
+| **Aiven** | PostgreSQL (ledger, identity, cases, audit) | Identity, email, phone, ledger, PII | `Project Poko Ops` |
+| **Cloudflare** | Workers, D1, R2, edge cache | IP/edge logs, release manifests, slot registry, replay blobs | `Project Poko Ops` |
+| **Google Firebase** | Auth, Firestore | Identity tokens, email/phone, live presence, reports | `Project Poko Ops` |
+| **Hugging Face** | Platform backend/authority (single Space); no game sessions | Account, ledger, moderation, and publish data (session state in memory only) | `Project Poko Ops` |
+| **Edgegap** | Game-session containers for platform-hosted sessions | Player IPs, session traffic, in-memory game state | `Project Poko Ops` |
+| **GitHub** | Source mirror, releases | `.pk` source with contributor PII | `Project Poko Ops` |
+| **Upstash** | Valkey-compatible cache | Ephemeral rate limits, presence, queue scores | `Project Poko Ops` |
+| **Qdrant Cloud** | Vector search | Mute Library semantic index | `Project Poko Ops` |
+| **Cloudinary** | Storefront image/video transforms | Public media | `Project Poko Ops` |
+| **Sentry** | Opt-in release error telemetry | Error events, stack traces (no chat or tokens) | `Project Poko Ops` |
+| **Notion** | Internal project planning record | No end-user data | `Project Poko Ops` |

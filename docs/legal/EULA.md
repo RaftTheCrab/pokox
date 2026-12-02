@@ -1,28 +1,83 @@
-> **DRAFT — NEEDS COUNSEL REVIEW.** Not legal advice. See `docs/plan/20-legal-privacy.md`.
+> **PRE-LAUNCH (NOT FINAL).** Not legal advice. See [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md).
 
-# End User Licence Agreement (draft)
+# End User License Agreement (EULA)
 
-## 1. Licence granted
+**Effective Date:** `2026-12-02 (Pre-Launch)`  
+**Last Updated:** `2026-12-02`  
+**Version:** `0.1-pre-launch (Not Final)`
 
-PokoX grants a personal, non-exclusive, non-transferable, revocable licence to use the client and bundled runtime for playing games and using the authoring tools, subject to this agreement and the Terms of Service.
+This End User License Agreement ("**EULA**") is a legal agreement between you and **Project Poko** ("**PokoX**", "**we**", "**us**", or "**our**") governing your installation and use of the **PokoX** player client, **Poko Studio** creator toolset, **Poko Mod** moderation client, and the bundled **Mute** runtime and engine libraries (collectively, the "**Software**").
 
-## 2. Restrictions
+By downloading, installing, or running the Software, you agree to be bound by this EULA and the [Terms of Service](ToS.md).
 
-Users may not reverse engineer the authority validator, circumvent the version signature check, extract or redistribute runtime assets outside the platform, or use the software to violate the Community Guidelines. Client integrity checks are advisory; the authority is the real enforcement point.
+---
 
-## 3. Open source components
+## 1. License Grant
 
-The engine uses third-party components under their own licences: SDL3, DiligentCore, ImGui, spdlog, Catch2, Basis Universal, Opus and OFL fonts (Noto Sans, DejaVu Sans Mono). Segoe UI and Tahoma are not bundled. A full inventory with licence text ships with each release.
+Subject to your compliance with this EULA and the [Terms of Service](ToS.md), Project Poko grants you a personal, limited, non-exclusive, non-transferable, non-sublicensable, revocable license to:
 
-## 4. Updates
+1. Download, install, and run **PokoX** on compatible Windows and Android devices you own or control for playing games;
+2. Download, install, and run **Poko Studio** to create, test, package, and publish games and assets for the Platform; and
+3. If explicitly authorized and elevated as a moderator, run **Poko Mod** strictly in accordance with the [Moderator Code of Conduct](Moderator-Code-of-Conduct.md).
 
-The client self-updates on Windows from a signed manifest and direct release URL, with an R2 mirror. Verification failure falls back to the last known-good binary. Android updates follow the normal APK install flow.
+---
 
-## 5. Termination
+## 2. License Restrictions
 
-Access may be suspended or terminated under the Terms of Service. Ledger and audit rows are preserved.
+Except as expressly permitted by this EULA, an applicable open-source license, or non-waivable law, you may **not**:
 
-## Open questions for counsel
+1. Reverse engineer, decompile, disassemble, or attempt to circumvent the **authority validator**, version signature verification, or `.pkB` schema enforcement mechanisms;
+2. Modify, bypass, or tamper with client integrity checks, capability audits, or sandbox boundaries;
+3. Extract, rip, or redistribute bundled runtime assets, character models, or third-party user `.pkx` packages outside the Platform without authorization from the respective rights holder;
+4. Rent, lease, lend, sell, or sublicense access to the Software; or
+5. Use the Software in violation of the [Community Guidelines](Community-Guidelines.md) or applicable law.
 
-- Licence inventory completeness.
-- Enforceability of the reverse-engineering clause in relevant jurisdictions.
+*Note on Architecture:* Client-side integrity checks are advisory; server-side authority validation is the authoritative enforcement point.
+
+---
+
+## 3. Third-Party and Open-Source Components
+
+1. The Software incorporates third-party open-source libraries and assets governed by their respective licenses, including:
+   - **SDL3**
+   - **DiligentCore**
+   - **Dear ImGui**
+   - **spdlog**
+   - **Catch2**
+   - **Basis Universal**
+   - **Opus**
+   - **OFL Fonts:** Noto Sans, DejaVu Sans Mono
+2. Proprietary system fonts such as Segoe UI and Tahoma are **not** bundled with the Software.
+3. A complete third-party license inventory and full license texts ship with each Software release (and are accessible via the release `THIRD-PARTY-NOTICES` file and the in-app **About** menu). To the extent any open-source license conflicts with this EULA, the open-source license controls with respect to that component.
+
+---
+
+## 4. Updates and Patching
+
+1. **Windows:** The Software self-updates from a cryptographically signed manifest and direct release URL, with a Cloudflare R2 mirror. If signature or hash verification fails, the updater automatically falls back to the last known-good binary.
+2. **Android:** Updates are distributed through the standard Android APK / store installation flow.
+3. You acknowledge that certain updates may be required to continue accessing online Platform services.
+
+---
+
+## 5. Ownership
+
+The Software is licensed, not sold. Project Poko and its licensors retain all right, title, and interest in and to the Software, including all intellectual property rights not expressly granted to you.
+
+---
+
+## 6. Termination
+
+This license is effective until terminated. Your rights under this EULA terminate automatically without notice if you fail to comply with its terms, or if your account is suspended or terminated under the [Terms of Service](ToS.md). Upon termination, you must cease all use of the Software and uninstall it. Account ledger and audit records are preserved in accordance with the [Privacy Policy](Privacy-Policy.md).
+
+---
+
+## 7. Disclaimer of Warranties & Limitation of Liability
+
+THE SOFTWARE IS PROVIDED **"AS IS"**, WITHOUT WARRANTY OF ANY KIND. TO THE MAXIMUM EXTENT PERMITTED BY LAW, Project Poko DISCLAIMS ALL WARRANTIES AND LIMITS LIABILITY TO THE FULLEST EXTENT SET FORTH IN SECTIONS 7 AND 8 OF THE [TERMS OF SERVICE](ToS.md).
+
+---
+
+## 8. Governing Law and Contact
+
+This EULA is governed by applicable law as set forth in the [Terms of Service](ToS.md). Questions regarding this EULA may be directed to `pokox.commercial@gmail.com`.

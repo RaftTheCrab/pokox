@@ -43,7 +43,7 @@ The first attempt failed miserably—the scope was huge, the architecture wasn't
 
 ## Platform Rules, Legal & Pokoins Policy
 
-> **Draft Notice**: The legal documents under [`docs/legal/`](docs/legal/) are engineering drafts prepared for formal legal counsel review prior to public launch. See [`docs/plan/20-legal-privacy.md`](docs/plan/20-legal-privacy.md) for the compliance checklist and data-retention map.
+> **Pre-Launch Notice (Not Final)**: The legal documents under [`docs/legal/`](docs/legal/) are pre-launch policies (version `0.1-pre-launch`, updated `2026-12-02`) and are not yet final. See [`docs/plan/20-legal-privacy.md`](docs/plan/20-legal-privacy.md) for the compliance checklist and data-retention map.
 
 - **Pokoins are not real money**: Pokoins have **zero cash value**. They **cannot be bought, sold, or traded for real currency**, and they are **non-transferable outside PokoX**.
 - **Developer external sales (allowed) vs. player RMT (prohibited)**: Creators may sell their own copyright-owned games, access keys, or standalone assets **externally** outside PokoX (with PokoX taking 0% and never touching payments), provided they accept sole responsibility for taxes/refunds, disclose that PokoX is not the seller, and do not tie sales to Pokoins. **Player-to-player real-money trading (RMT)**—such as players selling in-game pets, items, or accounts for cash—is strictly prohibited, and developers are required to include these terms.
@@ -69,6 +69,8 @@ The first attempt failed miserably—the scope was huge, the architecture wasn't
 | [DMCA Policy](docs/legal/DMCA-Policy.md) | Copyright takedown, counter-notice, and repeat-infringer process |
 | [Moderator Code of Conduct](docs/legal/Moderator-Code-of-Conduct.md) | Hash-key usage, dual-vote neutrality, privacy, and appeal handling |
 | [Vendor DPA Checklist](docs/legal/Vendor-DPA-Checklist.md) | Third-party infrastructure processor agreements |
+| [Incident Response Runbook](docs/legal/Incident-Response-Runbook.md) | Security & data-breach response procedure (72-hour GDPR clock) |
+| [Data Protection Impact Assessment (DPIA)](docs/legal/DPIA.md) | Privacy risk assessment and architectural mitigations |
 | [Security Policy](SECURITY.md) | Vulnerability reporting and disclosure |
 | [Code of Conduct](CODE_OF_CONDUCT.md) & [Contributing](CONTRIBUTING.md) | Contributor standards and project participation |
 
@@ -168,6 +170,8 @@ enum ShopError { Insufficient, SoldOut, InvalidId }
 ---
 
 ## Developer Features
+
+> **Developer Notice — Review Wait Times**: Project Poko / PokoX is run by a very small team and community. While clean updates with default capabilities can pass automated Tier 0 checks, uploading a new game or triggering manual review (Tier 1–3) **may take several days or even weeks** before approval. Please plan your release schedule accordingly.
 
 - **Built-in UI Widget Library**: Includes A-tier controls (`Panel`, `BevelButton`, `GlossInput`, `InventoryGrid`, `TabStrip`, `Dialog`) and AA-tier controls (`RichText`, `TreeView`, `SplitPane`, `ColorPicker`, `Graph`, `ToastArea`) with compile-time checking against Mute `@state` fields.
 - **Word-Based Versioning**: Releases are named with memorable words (such as `publish`, `SecretV1?`, or `WobblyMango`) tracked in an append-only registry, allowing instant rollbacks and hotfix revisions without deleting history.

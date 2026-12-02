@@ -1,46 +1,78 @@
-> **DRAFT — NEEDS COUNSEL REVIEW.** Not legal advice. See `docs/plan/08-publishing-and-versions.md`, `18-contributors.md` and `20-legal-privacy.md`.
+> **PRE-LAUNCH (NOT FINAL).** Not legal advice. See [`docs/plan/08-publishing-and-versions.md`](../plan/08-publishing-and-versions.md), [`docs/plan/18-contributors.md`](../plan/18-contributors.md), and [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md).
 
-# Developer Agreement (draft)
+# Developer Agreement
 
-## 1. Developer role
+**Effective Date:** `2026-12-02 (Pre-Launch)`  
+**Last Updated:** `2026-12-02`  
+**Version:** `0.1-pre-launch (Not Final)`
 
-Developer status requires a verified account, a registered developer key and a 24-hour cooldown before the first publish. The developer retains copyright in their game, source and assets.
+This Developer Agreement ("**Agreement**") governs your use of **Poko Studio** and the **PokoX** publishing pipeline to create, test, package, and distribute games, worlds, and assets ("**Developer Content**") on the Platform operated by **Project Poko** ("**PokoX**", "**we**", "**us**", or "**our**"). This Agreement supplements our [Terms of Service](ToS.md).
 
-## 2. Licence to PokoX
+---
 
-The developer grants PokoX a perpetual, royalty-free licence to host, store, reproduce, transmit and display the submitted package and its metadata for operating the platform. This licence ends on takedown subject to the published refund and audit rules.
+## 1. Developer Eligibility and Onboarding
 
-## 3. Publishing obligations
+1. **Prerequisites.** To publish Developer Content, you must hold a verified PokoX account in good standing, register a cryptographic developer signing key, and complete a **24-hour cooldown** period prior to your first publish.
+2. **Age and Authority.** You represent that you are at least **18 years old** (or have verifiable parental/guardian consent as permitted by law) and have full legal authority to enter into this Agreement.
+3. **Independent Status.** Nothing in this Agreement creates an employment, agency, partnership, joint venture, or payroll relationship between you and Project Poko.
 
-- Submit only content the developer has the right to distribute.
-- Declare capabilities, field policies and migrations honestly.
-- Do not mark protected domains as `Trusted`; the platform forces them to `ServerOwned`.
-- Pass determinism lint, capability audit, signature checks and the sandbox run.
-- Declare `activityMode: "varied"` for clicker games.
+---
 
-## 4. Review and distribution
+## 2. Ownership and License to PokoX
 
-Review tiers run from automated Tier 0 to senior moderator Tier 3. BYO servers must run the signed validator image and accept scoped tokens. Donated nodes are untrusted hardware with no access to ledger, identity, moderation or audit data.
+1. **Developer Ownership.** You retain all copyright and other intellectual property rights in your games, **Mute** source code, `.pkx` packages, `.pkB` schemas, and original assets.
+2. **Platform License.** You grant Project Poko a worldwide, non-exclusive, royalty-free, sublicensable (solely to infrastructure and CDN sub-processors) license to host, store, chunk, reproduce, transmit, cache, and display your submitted Developer Content and its metadata for the purpose of operating, reviewing, moderating, and distributing the Platform.
+3. **License Duration.** This license terminates upon takedown or removal of your Developer Content, except as reasonably necessary to: (a) honor cached edge/client transitions; (b) preserve audit trails and active moderation/legal case evidence; and (c) execute published shareholder and user refund rules.
 
-## 5. Economy terms
+---
 
-Developers receive the full play payout (5 Pokoins per 2 minutes of verified active play). Dividends come only from the 15% tax pool of that game's asset sales and share trades. Pokoins are virtual and are the developer's own tax responsibility; no employment or payroll relationship is created.
+## 3. Publishing and Technical Obligations
 
-## 6. External developer sales & anti-RMT rules
+You agree that all submitted Developer Content will:
 
-Developers may sell access to their own copyright-owned games, supporter keys, or standalone assets externally (for example, on their own website or third-party storefronts) outside PokoX. PokoX does not process real-money payments, hold funds, or take a platform cut. Any developer who offers external real-money sales must agree to and include the following terms:
+1. **Rights Clearance:** Contain only code, models, audio, and assets that you created or have a valid license to distribute on the Platform;
+2. **Honest Declarations:** Accurately declare required capabilities, `.pkB` field policies, and schema migrations;
+3. **Protected Domains:** Never attempt to mark protected authority domains as `Trusted` (the Platform forces protected domains to `ServerOwned`);
+4. **Preflight Gates:** Pass all automated and manual publishing checks, including determinism lint, capability audit, cryptographic signature verification, and sandbox tick execution; and
+5. **Activity Mode Accuracy:** Accurately declare `activityMode: "varied"` for clicker or idle games (raw click counts are never valid activity proof).
 
-- **Sole responsibility**: The developer—not PokoX—is the seller of record and is solely responsible for payment processing, taxes, customer support, and refunds. Store pages must clearly disclose that the transaction is with the developer and not Project Poko / PokoX.
-- **No Pokoins cash-out**: External sales must never be used to buy, sell, or cash out Pokoins, nor to convert Pokoins into real-world currency.
-- **No player-to-player RMT**: Games must not enable, facilitate, or endorse player-to-player real-money trading (selling or trading in-game items, pets, or accounts for real currency), nor real-money gambling or paid lootboxes.
-- **Platform features stay free**: Developers may not charge players for platform-provided features or misrepresent PokoX as insuring or guaranteeing external purchases.
+---
 
-## 7. Takedown and removal
+## 4. Review Tiers, BYO Servers, and Donated Nodes
 
-A takedown moves the live pointer, writes an audit event and preserves the ledger. Share holders are refunded according to the published rules.
+1. **Review Tiers & Wait Times.** Submissions pass through tiered review from **Tier 0** (automated static/sandbox checks) up to **Tier 3** (senior moderator review). **Developer Notice:** PokoX is operated by a very small team; while clean updates with default capabilities may clear Tier 0 automatically, new game uploads and submissions requiring manual review (Tier 1–3) **may take days or weeks** before approval.
+2. **Bring-Your-Own-Server (BYOS).** If you host your own game servers, your servers must run the official signed validator image, accept scoped session tokens, and submit authoritative state transitions in compliance with Platform protocols.
+3. **Donated Community Nodes.** Donated nodes operate as untrusted compute hardware only and have **no access** to ledger records, user identities, moderation cases, or audit data.
 
-## Open questions for counsel
+---
 
-- CLA/DCO interaction with this agreement.
-- Tax treatment of developer Pokoins.
-- Counsel review is required before donors or the Exchange ship.
+## 5. Developer Economy Terms
+
+1. **Active Play Payouts.** Developers receive the full play payout of **5 Pokoins per 2 minutes** of verified active play in their published games, subject to the [Virtual Currency and Refund Terms](Virtual-Currency-and-Refund-Terms.md) and server-side activity proof.
+2. **Exchange Dividends.** Where a game is listed on the Exchange under the [Marketplace and Exchange Terms](Marketplace-and-Exchange-Terms.md), shareholder dividends are funded exclusively from the **15% seller-side tax pool** generated by that game's asset sales and share trades.
+3. **Virtual Nature & Taxes.** Pokoins are virtual units with zero cash value and cannot be cashed out through PokoX. To the extent any virtual rewards or external sales create tax obligations, **you are solely responsible** for reporting and paying all applicable taxes.
+
+---
+
+## 6. External Developer Sales & Anti-RMT Rules
+
+Developers may independently sell access to their own copyright-owned games, supporter keys, or standalone assets **externally** (for example, on their own website or third-party storefronts) outside PokoX. PokoX does not process real-money payments, hold funds, or take any revenue share from external sales. Any developer offering external real-money sales must comply with and clearly include all of the following terms:
+
+1. **Sole Responsibility & Disclosure:** You—not PokoX—are the seller of record and are solely responsible for payment processing, chargebacks, taxes, customer support, and refunds. Your external store pages must clearly and conspicuously disclose that the transaction is strictly with you and **not** with Project Poko / Project Poko.
+2. **No Pokoins Cash-Out or Tie-In:** External sales must never be used to buy, sell, mint, or cash out Pokoins, nor to convert Pokoins into real-world currency.
+3. **No Player-to-Player RMT or Gambling:** Your games must not enable, facilitate, or endorse player-to-player real-money trading (selling or trading in-game items, pets, shares, or accounts for real currency), nor real-money gambling or paid lootboxes.
+4. **Platform Features Stay Free:** You may not charge players for Platform-provided features or represent that PokoX insures, endorses, or guarantees any external purchase.
+
+---
+
+## 7. Takedown, Removal, and Suspension
+
+1. **Takedown Mechanics.** A takedown atomically moves the live release pointer, marks the release taken down, writes an append-only audit event, invalidates edge caches, and preserves the ledger.
+2. **Refunds.** Where a game with active Exchange shares is taken down or delisted, shareholders are refunded in Pokoins in accordance with the [Marketplace and Exchange Terms](Marketplace-and-Exchange-Terms.md).
+3. **Suspension.** PokoX may suspend publishing privileges, hold payouts, or remove Developer Content for violations of this Agreement, the [Community Guidelines](Community-Guidelines.md), or a valid [DMCA Policy](DMCA-Policy.md) notice.
+
+---
+
+## 8. Disclaimers, Liability, and Governing Law
+
+Sections 7 (Disclaimers), 8 (Limitation of Liability), 9 (Indemnification), 11 (Governing Law and Dispute Resolution), and 12 (General) of the [Terms of Service](ToS.md) apply equally to this Agreement.

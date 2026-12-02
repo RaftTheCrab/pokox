@@ -1,38 +1,77 @@
-> **DRAFT — NEEDS COUNSEL REVIEW. HIGHEST RISK DOCUMENT.** Not legal advice. The Exchange is 18+ gated pending counsel. See `docs/plan/09-economy.md` and `20-legal-privacy.md`.
+> **PRE-LAUNCH (NOT FINAL).** Not legal advice. The Exchange is **18+ gated**. See [`docs/plan/09-economy.md`](../plan/09-economy.md) and [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md).
 
-# Marketplace and Exchange Terms (draft)
+# Marketplace and Exchange Terms
 
-## 1. Terminology
+**Effective Date:** `2026-12-02 (Pre-Launch)`  
+**Last Updated:** `2026-12-02`  
+**Version:** `0.1-pre-launch (Not Final)`
 
-Use "support a game", never "invest". Shares are virtual support units inside PokoX. They are not securities, not real-money instruments, and carry no promise of return. Dividends are Pokoins redeemable only inside PokoX.
+These Marketplace and Exchange Terms ("**Marketplace Terms**") govern your participation in the **PokoX Marketplace** (virtual asset listings) and the **PokoX Exchange** (virtual game support shares) operated by **Project Poko** ("**PokoX**", "**we**", "**us**", or "**our**"). These Marketplace Terms supplement the [Terms of Service](ToS.md) and [Virtual Currency and Refund Terms](Virtual-Currency-and-Refund-Terms.md).
 
-## 2. Eligibility
+---
 
-A game may list after 30 days, 500 active users, 1,000 CCU-hours and a clean record. Access is 18+ pending counsel review. No leverage, shorting, real-money buy-in or cash-out.
+## 1. Nature of Game Support Shares (Not Securities)
 
-## 3. Supply and pricing
+1. **Terminology and Intent.** The Exchange allows eligible adult users to **support a game** using virtual Pokoins—never to "invest."
+2. **Virtual Support Units Only.** Game shares are virtual, non-monetary support units usable solely within PokoX. They are **not** financial securities, equity, debt, derivatives, commodities, or investment contracts, and they carry **no promise or expectation of financial return**.
+3. **No Real-Money Buy-In or Cash-Out.** Shares cannot be purchased with real-world currency, cannot be redeemed for real-world currency, and cannot be transferred outside PokoX. All dividends are paid exclusively in virtual Pokoins redeemable only inside PokoX.
 
-10,000 shares per game; developer retains 20% locked for 180 days. Bonding curve `P(s) = 2 * (1 + s/4000)^2` Pokoins. v1 is bonding curve only; an order book v2 requires manipulation data.
+---
 
-## 4. Tax, dividends and caps
+## 2. Eligibility and Access Gates
 
-15% seller-side tax flows to that game's pool. Weekly dividends come from that pool, pro rata, using exact floor math. Position caps: 5% per game, 20 games, 10,000 Pokoins per game. Lock-ups: 7 days user, 180 days developer. Circuit breaker: ±10% per 24 hours on secondary trades.
+1. **User Age Gate (18+):** Access to the Exchange is strictly restricted to verified accounts aged **18 or older** (or the age of majority in your jurisdiction, if higher), enforced server-side. Accounts under 18 have **no Exchange access**.
+2. **Game Listing Eligibility:** A published game may list on the Exchange only after meeting all of the following thresholds:
+   - At least **30 days** since initial public release;
+   - At least **500 active users**;
+   - At least **1,000 CCU-hours**; and
+   - A clean moderation and compliance record.
+3. **Prohibited Features:** Leverage, margin trading, short selling, real-money buy-in, and real-money cash-out are strictly prohibited.
 
-## 5. Perks
+---
 
-10 badge, 100 cosmetic, 500 title, 1,000 shareholder server, 2,500 quarterly vote. Perks are cosmetic or advisory; they never alter the ledger, bans or releases.
+## 3. Supply, Lock-Ups, and Bonding Curve Pricing
 
-## 6. Misconduct
+1. **Share Supply:** Each listed game has a fixed supply of **10,000 virtual shares**. The game's developer retains **20% (2,000 shares)**, which are **locked for 180 days** from listing.
+2. **Bonding Curve (v1):** Version 1 of the Exchange operates exclusively via an automated bonding curve:
+   `P(s) = 2 * (1 + s / 4000)^2` Pokoins
+   *(An order-book v2 will not be enabled without prior manipulation-monitoring data.)*
 
-Wash trades, self-trading and manipulation create cases in Poko Mod and may be reversed as new balanced ledger transactions. Delisting after 90 days offline refunds the last price minus 15%.
+---
 
-## 7. Conservation
+## 4. Taxes, Dividends, Position Caps, and Circuit Breakers
 
-Pokoins and share ledgers move atomically. No orphan transactions are permitted. Client-reported share counts are never trusted.
+1. **Seller-Side Tax Pool:** A **15% seller-side tax** applies to asset sales and share trades for a listed game and flows into that game's dividend pool.
+2. **Weekly Dividends:** Weekly dividends are distributed pro rata from that game's tax pool using exact integer floor math.
+3. **Position Caps:** To prevent concentration and manipulation, each user is subject to:
+   - Maximum **5%** of any single game's shares;
+   - Maximum **20** games held concurrently; and
+   - Maximum **10,000 Pokoins** exposure per game.
+4. **Holding Lock-Ups:** User-acquired shares are subject to a **7-day lock-up**; developer-retained shares are subject to a **180-day lock-up**.
+5. **Circuit Breaker:** Secondary trades are subject to a **±10% per 24-hour** price-movement circuit breaker.
 
-## Open questions for counsel
+---
 
-- Whether these units could be characterised as securities or investment products.
-- Whether "dividend" terminology should change.
-- Jurisdictional gating and age assurance.
-- Counsel review is a hard gate before the Exchange ships.
+## 5. Shareholder Perks
+
+Holding shares may unlock non-monetary, cosmetic, or advisory perks at the following thresholds:
+- **10 shares:** Supporter badge
+- **100 shares:** Cosmetic item
+- **500 shares:** Profile title
+- **1,000 shares:** Access to shareholder server
+- **2,500 shares:** Quarterly advisory vote
+
+Perks are strictly cosmetic or advisory; they **never** alter ledger balances, moderation decisions, bans, or software releases.
+
+---
+
+## 6. Market Misconduct and Delisting Refunds
+
+1. **Prohibited Manipulation:** Wash trading, self-trading, coordinated spoofing, or Sybil manipulation creates a review case in **Poko Mod**. Confirmed misconduct may result in trade suspension, permanent ban, and reversal of manipulative trades as new balanced ledger transactions.
+2. **Delisting Refunds:** If a listed game remains offline for **90 consecutive days** or is taken down, the game is delisted and shareholders are refunded the **last price minus 15%** in Pokoins via balanced ledger transactions.
+
+---
+
+## 7. Ledger Conservation
+
+Pokoins and share ledgers move atomically. Orphan transactions are impossible by design, and client-reported share counts are never trusted.
