@@ -3062,3 +3062,20 @@ accounts, an unbalanced grant is rejected without burning its key, a corrected
 retry applies, a transaction posted straight to the ledger shows up as two
 mismatched accounts, `rebuild()` reports and repairs them, and the key helpers
 format the spec keys.
+
+## ECO-04 — Sinks and the void account (2026-12-02)
+
+`server/economy/include/poko/economy/sinks.hpp` adds the sink builders over
+the ledger: `make_asset_buy` and `make_share_sell` keep 85% with the
+developer/seller and credit the 15% seller tax to `void`, `make_server_rent`
+burns the whole rent to `void`, and `make_share_refund` pays a delisting
+refund from the treasury at last price minus the 15% tax. `split_tax` gives
+the tax the rounding remainder, so kept plus tax always equals the price, and
+every builder refuses a non-positive amount by returning an empty transaction
+that the ledger rejects.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the ECO-04
+block: 100 splits 85/15, 99 keeps 84 and burns 15, asset and share tax land in
+void, rent is burned in full, the refund puts 170 with the holder and 30 in
+void, the ledger still sums to zero across all sinks, and free or negative
+amounts are refused.

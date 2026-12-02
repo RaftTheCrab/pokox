@@ -10,6 +10,7 @@
 #include "poko/mod/precision.hpp"
 #include "poko/economy/ledger.hpp"
 #include "poko/economy/idempotency.hpp"
+#include "poko/economy/sinks.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -762,6 +763,55 @@ int main() {
           "the order key names the order");
     check(name(PostResult::duplicate) == "duplicate",
           "post result has a name");
+  }
+
+  // ECO-04: seller tax, rent and refund tax burn to void.
+  {
+    using namespace poko::economy;
+    check(split_tax(100).kept == 85 && split_tax(100).tax == 15,
+          "the tax split keeps 85% and burns 15%");
+    check(split_tax(99).kept + split_tax(99).tax == 99,
+          "the tax takes the rounding remainder");
+    check(split_tax(99).kept == 84, "an odd price rounds the kept share");
+    check(split_tax(0).tax == 0, "a free price has no tax");
+
+    Ledger ledger;
+    const Transaction buy = make_asset_buy("buyer", "dev", 100, "o-1", 10);
+    check(buy.idem_key == asset_buy_key("o-1"),
+          "the asset buy is keyed by order");
+    check(ledger.post(buy) == LedgerError::none, "an asset buy posts");
+    check(ledger.balance("void") == 15, "the asset tax lands in void");
+    check(ledger.balance(account_name(developer_account("dev"))) == 85,
+          "the developer keeps 85%");
+    check(ledger.balance(account_name(player_account("buyer"))) == -100,
+          "the buyer pays the full price");
+
+    check(ledger.post(make_share_sell("seller", "buyer2", 99, "t-1", 11)) ==
+              LedgerError::none,
+          "a share sale posts");
+    check(ledger.balance("void") == 30, "the share tax lands in void");
+    check(ledger.balance(account_name(player_account("seller"))) == 84,
+          "the seller keeps the rounded 85%");
+
+    check(ledger.post(make_server_rent("dev", 50, "srv-1", "2026-W49", 12)) ==
+              LedgerError::none,
+          "server rent posts");
+    check(ledger.balance("void") == 80, "rent is burned in full");
+
+    check(ledger.post(make_share_refund("holder", 200, "game-1", 13)) ==
+              LedgerError::none,
+          "a delisting refund posts");
+    check(ledger.balance("void") == 110, "the refund tax lands in void");
+    check(ledger.balance(account_name(player_account("holder"))) == 170,
+          "the holder gets last price minus 15%");
+
+    check(ledger.total() == 0, "sinks keep the ledger conserved");
+    check(ledger.post(make_asset_buy("buyer", "dev", 0, "o-0", 14)) ==
+              LedgerError::missing_tx_id,
+          "a free asset buy is refused");
+    check(ledger.post(make_server_rent("dev", -5, "srv-2", "2026-W49", 15)) ==
+              LedgerError::missing_tx_id,
+          "a negative rent is refused");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
