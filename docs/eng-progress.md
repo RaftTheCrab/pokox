@@ -2877,3 +2877,22 @@ on a two-holder plan (24'500 milli, 500 and 100 shares → 10'412 and 2'082 PKOI
 test fixtures published into fresh registries without `register_game`, so the first publish
 was `unknown_game`; the eligibility checks that dereference `takedown()` then read an empty
 optional and crashed the registry binary.
+
+## MOD-01 — Key issuance and single-use (2026-12-02)
+
+`server/mod/include/poko/mod/hash_key.hpp` implements spec 10's moderator hash keys:
+token = HMAC-SHA256(secret, moderator|shift|nonce), 64 hex chars, valid 24 hours and
+bound to one device. The server keeps only SHA-256(token) as keyHash, so the stored
+row cannot be turned back into a token and the token carries no moderator identity.
+`ModeratorKeyService::claim` looks a token up by keyHash and refuses a wrong device,
+expiry at exactly 24 hours, a reused key, and a second case while one is open;
+success consumes the key, appends the audit row (moderator, report, keyHash,
+timestamp) and holds the case for two hours, after which the moderator can take
+another case while the key stays spent. Rejection appends nothing. Postgres 0004 adds
+`moderator_keys` with a 24-hour expiry check, one-consumption invariant and a partial
+index for open keys; claims themselves belong to `audit_log` (MOD-02).
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the MOD-01 block:
+deterministic issuance, 24-hour lifetime, device binding, first claim writes one
+audit row, reuse rejected with no new row, one-case-per-shift, two-hour stale
+release, expiry, empty-field errors, and name/explanation for every error.

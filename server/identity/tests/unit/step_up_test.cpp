@@ -2,6 +2,7 @@
 // OTP step-up before spending; step-up binds the device at Device trust; a
 // wrong code never binds; a revoked device cannot step up back to trust.
 #include "poko/identity/step_up.hpp"
+#include "poko/mod/hash_key.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -58,6 +59,82 @@ int main() {
   denied = false;
   try { step_up.require_device_trust(uid, "dev-new"); } catch (const std::runtime_error&) { denied = true; }
   check(denied, "spend stays refused for revoked device");
+
+  // MOD-01: moderator hash keys are device-bound, single-use and 24h.
+  {
+    using namespace poko::moderation;
+    constexpr std::uint64_t t0 = 1'000'000;
+    ModeratorKeyService keys("server-secret");
+    auto issued = keys.issue("mod-1", "shift-a", "nonce-1", "dev-mod", t0);
+    check(issued.ok(), "key issued");
+    check(issued.key.token.size() == 64, "token is 64 hex chars");
+    check(issued.key.key_hash.size() == 64, "key hash is 64 hex chars");
+    check(issued.key.expires_at == t0 + kKeyLifetimeSeconds, "key lives 24 hours");
+    check(issued.key.token != issued.key.key_hash, "token is stored only as a hash");
+    check(keys.issued_count() == 1, "issued key recorded once");
+
+    auto again = keys.issue("mod-1", "shift-a", "nonce-1", "dev-mod", t0);
+    check(again.key.token == issued.key.token, "issuance is deterministic per nonce");
+    check(keys.issued_count() == 1, "replaying a nonce stores one key");
+
+    auto wrong = keys.claim(issued.key.token, "report-1", "dev-other", t0 + 60);
+    check(wrong.error == KeyError::wrong_device, "wrong device rejected");
+    check(keys.claims().empty(), "wrong device writes no audit row");
+
+    auto claimed = keys.claim(issued.key.token, "report-1", "dev-mod", t0 + 60);
+    check(claimed.ok(), "key claimed once");
+    check(claimed.claim.moderator_id == "mod-1" &&
+              claimed.claim.report_id == "report-1",
+          "claim names moderator and report");
+    check(claimed.claim.key_hash == issued.key.key_hash, "claim audits keyHash");
+    check(keys.claims().size() == 1, "claim appended to the audit trail");
+    check(keys.shift_case_open("mod-1", t0 + 61), "one case per shift is open");
+
+    auto reuse = keys.claim(issued.key.token, "report-2", "dev-mod", t0 + 120);
+    check(reuse.error == KeyError::already_used, "reused key rejected");
+    check(keys.claims().size() == 1, "reuse writes no audit row");
+
+    auto second = keys.issue("mod-1", "shift-a", "nonce-2", "dev-mod", t0);
+    auto blocked = keys.claim(second.key.token, "report-2", "dev-mod", t0 + 180);
+    check(blocked.error == KeyError::shift_case_open,
+          "second case refused while one is open");
+
+    keys.resolve_case("mod-1");
+    auto next = keys.claim(second.key.token, "report-2", "dev-mod", t0 + 200);
+    check(next.ok(), "second case allowed after resolving the first");
+
+    // A claim older than two hours stops holding the moderator; the key stays spent.
+    auto stale = keys.issue("mod-2", "shift-b", "nonce-3", "dev-mod-2", t0);
+    check(keys.claim(stale.key.token, "report-3", "dev-mod-2", t0 + 10).ok(),
+          "stale-case key claimed");
+    auto fresh = keys.issue("mod-2", "shift-b", "nonce-4", "dev-mod-2", t0);
+    auto after_timeout_claim = keys.claim(fresh.key.token, "report-4", "dev-mod-2",
+                                    t0 + 10 + kClaimTimeoutSeconds);
+    check(after_timeout_claim.ok(), "two-hour stale claim stops holding the moderator");
+    auto stale_reuse = keys.claim(stale.key.token, "report-5", "dev-mod-2",
+                                  t0 + 20 + kClaimTimeoutSeconds);
+    check(stale_reuse.error == KeyError::already_used, "timed-out key is still spent");
+
+    auto old = keys.issue("mod-3", "shift-c", "nonce-5", "dev-mod-3", t0);
+    auto expired = keys.claim(old.key.token, "report-6", "dev-mod-3",
+                              t0 + kKeyLifetimeSeconds);
+    check(expired.error == KeyError::expired, "24-hour-old key rejected");
+
+    check(issue_key("", "m", "s", "n", "d", t0).error == KeyError::empty_secret,
+          "issuance needs a secret");
+    check(issue_key("secret", "", "s", "n", "d", t0).error == KeyError::empty_moderator,
+          "issuance needs a moderator");
+    check(issue_key("secret", "m", "s", "n", "", t0).error == KeyError::empty_device,
+          "issuance needs a device");
+    check(issue_key("other-secret", "m", "s", "n", "d", t0).key.token !=
+              issue_key("secret", "m", "s", "n", "d", t0).key.token,
+          "different secrets derive different tokens");
+
+    check(name(KeyError::already_used) == "already_used", "key error has a name");
+    check(!moderator_explanation(KeyError::shift_case_open).empty(),
+          "key error has an explanation");
+    check(moderator_explanation(KeyError::none).empty(), "none has no explanation");
+  }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
   std::cout << "step-up tests passed\n";
