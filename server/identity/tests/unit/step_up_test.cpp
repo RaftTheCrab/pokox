@@ -7,6 +7,7 @@
 #include "poko/mod/dashboard.hpp"
 #include "poko/mod/drilldown.hpp"
 #include "poko/mod/appeal.hpp"
+#include "poko/mod/precision.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -538,6 +539,100 @@ int main() {
           "appeal error has a name");
     check(!studio_explanation(AppealError::unbalanced_reversal).empty(),
           "appeal error has an explanation");
+  }
+
+  // MOD-09: weekly detector precision with dismiss reasons and retune flags.
+  {
+    using namespace poko::moderation;
+    PrecisionTracker tracker;
+    check(tracker.flag("", "c-x", 10) == PrecisionError::empty_detector,
+          "a flag needs a detector");
+    check(tracker.flag("chat", "", 10) == PrecisionError::empty_case,
+          "a flag needs a case");
+    check(tracker.flag("chat", "c-1", 100) == PrecisionError::none,
+          "a detector flags a case");
+    check(tracker.flag("chat", "c-1", 100) == PrecisionError::duplicate_case,
+          "the same case is flagged once");
+    tracker.flag("chat", "c-2", 200);
+    tracker.flag("chat", "c-3", 300);
+    tracker.flag("upload", "c-4", 400);
+    tracker.flag("chat", "c-5", 500);
+    tracker.flag("tiny", "c-6", 600);
+
+    check(tracker.decide("ghost", DetectorOutcome::confirmed, "") ==
+              PrecisionError::unknown_case,
+          "an unknown case cannot be decided");
+    check(tracker.decide("c-1", DetectorOutcome::pending, "") ==
+              PrecisionError::invalid_outcome,
+          "pending is not a decision");
+    check(tracker.decide("c-2", DetectorOutcome::dismissed, "") ==
+              PrecisionError::empty_reason,
+          "a dismissal needs a reason");
+    check(tracker.decide("c-1", DetectorOutcome::confirmed, "") ==
+              PrecisionError::none,
+          "a detection confirms");
+    check(tracker.decide("c-1", DetectorOutcome::confirmed, "") ==
+              PrecisionError::already_decided,
+          "a case is decided once");
+    tracker.decide("c-2", DetectorOutcome::dismissed, "benign");
+    tracker.decide("c-3", DetectorOutcome::dismissed, "false-positive");
+    tracker.decide("c-4", DetectorOutcome::confirmed, "");
+    tracker.decide("c-6", DetectorOutcome::dismissed, "no-action");
+
+    auto week = tracker.weekly(1000);
+    check(week.size() == 3 && week[0].detector_id == "chat" &&
+              week[1].detector_id == "tiny" &&
+              week[2].detector_id == "upload",
+          "the week lists each detector once, sorted");
+    check(week[0].opened == 4 && week[0].confirmed == 1 &&
+              week[0].dismissed == 2 && week[0].pending == 1,
+          "chat counts decided and pending flags");
+    check(week[0].precision() > 0.33 && week[0].precision() < 0.34,
+          "chat precision is one over three");
+    check(week[0].dismiss_reasons.size() == 2 &&
+              week[0].dismiss_reasons.at("benign") == 1 &&
+              week[0].dismiss_reasons.at("false-positive") == 1,
+          "dismiss reasons are logged per detector");
+    check(!week[0].below_floor(), "a small sample is never retuned");
+    check(week[1].decided() == 1 && week[1].precision() == 0.0 &&
+              !week[1].below_floor() &&
+              week[1].suggested_action() == "keep",
+          "one dismissal is below the minimum sample");
+    check(week[2].confirmed == 1 && week[2].precision() == 1.0,
+          "a clean detector keeps full precision");
+
+    for (int i = 1; i <= 10; ++i) {
+      const std::string case_id = "r-" + std::to_string(i);
+      tracker.flag("report", case_id, 700000 + static_cast<std::uint64_t>(i));
+    }
+    for (int i = 1; i <= 9; ++i) {
+      const std::string case_id = "r-" + std::to_string(i);
+      tracker.decide(case_id, DetectorOutcome::dismissed, "no-action");
+    }
+    tracker.decide("r-10", DetectorOutcome::confirmed, "");
+
+    auto next_week = tracker.weekly(700010);
+    check(next_week.size() == 1 && next_week[0].detector_id == "report",
+          "the next week holds only its own flags");
+    check(next_week[0].decided() == 10 && next_week[0].confirmed == 1 &&
+              next_week[0].dismissed == 9,
+          "report precision is one over ten");
+    check(next_week[0].precision() > 0.09 && next_week[0].precision() < 0.11,
+          "report precision is one over ten in the ratio");
+    check(next_week[0].below_floor() &&
+              next_week[0].suggested_action() == "retune",
+          "a mostly-dismissed detector is flagged for retuning");
+    check(next_week[0].dismiss_reasons.at("no-action") == 9,
+          "weekly dismiss reasons aggregate");
+
+    auto all_time = tracker.all();
+    check(all_time.size() == 4 && all_time[3].detector_id == "upload",
+          "all-time rows cover every detector");
+
+    check(name(PrecisionError::empty_reason) == "empty_reason",
+          "precision error has a name");
+    check(!studio_explanation(PrecisionError::invalid_outcome).empty(),
+          "precision error has an explanation");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }

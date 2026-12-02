@@ -3005,3 +3005,23 @@ original voters and the claim key refused, non-voter assignment, one-vote and
 one-sided reversal refusals, two-vote overturn restoring balances through the
 treasury, ban lift, thirty-day expiry, uphold path, wrong-status appeal writing
 no audit row, and error name/explanation.
+
+## MOD-09 — Detector precision tracking (2026-12-02)
+
+`server/mod/include/poko/mod/precision.hpp` adds `PrecisionTracker`: each
+detector flag is tracked by case id, decisions are `confirmed` or `dismissed`,
+and every dismissal must carry a reason code, which is counted per detector.
+`weekly(at)` buckets cases by the week they were flagged (`kPrecisionWeekSeconds`)
+and reports opened/confirmed/dismissed/pending counts plus precision
+(confirmed over decided). A detector with at least `kMinimumDecisions` decided
+cases below `kPrecisionFloor` is flagged with the `retune` action; everything
+else keeps. `all()` gives the same rows across weeks.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the MOD-09
+block: empty detector/case refused, duplicate case refused, unknown case,
+pending rejected as a decision, dismissal without a reason refused, double
+decision refused, sorted weekly rows with pending counts, one-in-three
+precision, dismiss-reason counts, minimum-sample floor for one dismissal,
+full precision for a clean detector, next-week isolation, a mostly-dismissed
+detector flagged for retuning with aggregated reasons, all-time rows, and
+error name/explanation.
