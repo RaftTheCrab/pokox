@@ -3098,3 +3098,21 @@ Gini 0.8 gives 0.925, no sink gives 0.82, a no-mint week stays 1.0, flooding
 hits the 0.5 floor, 0.998 is rounded to three decimals, 95% of the cap forces
 0.5 with a 10% sink discount and a 750 grant, 94,999,999 does not trip it, and
 the audit line carries the week, rate, cap flag and grant.
+
+## MOD-08 (finish) — Reversal posts to the real ledger (2026-12-02)
+
+The EC0-02 ledger now backs the MOD-08 overturn. `server/economy/include/poko/economy/reversal.hpp`
+adds `make_reversal`, which turns the appeal's non-asset entries into one
+`reversal:<case>` transaction (new `TxType::reversal`) and requires the
+Pokoins subset to sum to zero per currency; asset rows stay in the appeal
+record as share restitution. `AppealBook` takes an optional `economy::Ledger*`
+and, when wired, posts the reversal before closing the case: a refused posting
+returns the new `reversal_rejected` error and leaves the case appealed, so a
+failed reversal never half-applies.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the new block:
+a mixed-currency reversal (250 Pokoins + 1 share - 251 treasury) is refused per
+currency with nothing posted and the case still appealed; a balanced reversal
+posts one `reversal:case-9`, restores 250 to the player, takes 100 from void and
+150 from the treasury, keeps the ledger at zero, and a second overturn returns
+`already_decided` without a second transaction.

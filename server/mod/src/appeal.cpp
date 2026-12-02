@@ -1,6 +1,7 @@
 // MOD-08: appeal window, non-voter assignment, two-vote overturn and the
 // balanced reversal transaction.
 #include "poko/mod/appeal.hpp"
+#include "poko/economy/reversal.hpp"
 
 #include <array>
 #include <unordered_set>
@@ -45,13 +46,13 @@ bool voted_on_case(const ModCase& target, std::string_view moderator_id) {
 }  // namespace
 
 std::string_view name(AppealError error) {
-  static constexpr std::array<std::string_view, 16> kNames{
+  static constexpr std::array<std::string_view, 17> kNames{
       "none",          "unknown_case",     "unknown_appeal",
       "wrong_status",  "window_expired",   "empty_player",
       "empty_reason",  "empty_moderator",  "empty_key",
       "voter_conflict", "reused_key",      "already_assigned",
       "already_appealed", "already_decided", "insufficient_votes",
-      "unbalanced_reversal",
+      "unbalanced_reversal", "reversal_rejected",
   };
   const auto index = static_cast<std::size_t>(error);
   return index < kNames.size() ? kNames[index] : std::string_view{"unknown"};
@@ -91,6 +92,8 @@ std::string_view studio_explanation(AppealError error) {
       return "Two distinct moderators who did not vote must overturn.";
     case AppealError::unbalanced_reversal:
       return "The reversal must be one balanced transaction.";
+    case AppealError::reversal_rejected:
+      return "The ledger refused the reversal transaction.";
   }
   return {"Unrecognised appeal error."};
 }
@@ -193,6 +196,24 @@ AppealError AppealBook::overturn(std::string_view case_id,
   plan.lifted_bans = std::move(lifted_bans);
   plan.entries = std::move(entries);
   if (!plan.balanced()) return AppealError::unbalanced_reversal;
+
+  if (ledger_ != nullptr) {
+    std::vector<economy::ReversalEntry> pokoins;
+    std::int64_t sum = 0;
+    for (const LedgerEntry& entry : plan.entries) {
+      if (economy::is_share_account(entry.account)) continue;
+      pokoins.push_back({entry.account, entry.amount});
+      sum += entry.amount;
+    }
+    if (pokoins.size() < 2 || sum != 0) {
+      return AppealError::unbalanced_reversal;
+    }
+    const economy::Transaction tx =
+        economy::make_reversal(plan.case_id, pokoins, now);
+    if (ledger_->post(tx) != economy::LedgerError::none) {
+      return AppealError::reversal_rejected;
+    }
+  }
 
   if (cases_.close(case_id, votes.front(), now) != CaseError::none) {
     return AppealError::wrong_status;

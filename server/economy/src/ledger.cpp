@@ -54,9 +54,9 @@ Account escrow_account(std::string id) {
 }
 
 std::string_view name(TxType type) {
-  static constexpr std::array<std::string_view, 9> kNames{
+  static constexpr std::array<std::string_view, 10> kNames{
       "weekly_grant", "play_payout", "dividend", "asset_buy", "share_buy",
-      "share_sell",  "share_refund", "server_rent", "task_reward"};
+      "share_sell",  "share_refund", "server_rent", "task_reward", "reversal"};
   const auto index = static_cast<std::size_t>(type);
   return index < kNames.size() ? kNames[index] : std::string_view{"unknown"};
 }

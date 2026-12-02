@@ -12,6 +12,7 @@
 #include "poko/economy/idempotency.hpp"
 #include "poko/economy/sinks.hpp"
 #include "poko/economy/rate.hpp"
+#include "poko/economy/reversal.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -888,6 +889,63 @@ int main() {
     check(audit_json(capped, "2026-W49").find("\"grant_pokoins\":750") !=
               std::string::npos,
           "the audit line carries the near-cap grant");
+  }
+
+  // MOD-08 / ECO-02: an overturn posts a real balanced ledger transaction.
+  {
+    using namespace poko::moderation;
+    using namespace poko::economy;
+    ImmutableAuditLog audit;
+    CaseBook cases(audit);
+    cases.open_case("case-9", {"r-1"}, "arcade", 100);
+    cases.claim("case-9", "mod-a", "key-a", 200);
+    cases.start_review("case-9", "mod-a", 300);
+    cases.start_vote("case-9", "mod-a", 400);
+    check(cases.resolve("case-9", "mod-a", {"mod-a", "mod-b"}, 500) ==
+              CaseError::none,
+          "case-9 resolves");
+
+    Ledger ledger;
+    AppealBook appeals(cases, audit, &ledger);
+    check(appeals.file("case-9", "p-1", "REASON-RESTORE", 600) ==
+              AppealError::none,
+          "the player appeals case-9");
+    check(appeals.assign("case-9", "mod-c", "key-c", 700) == AppealError::none,
+          "a non-voter handles the appeal");
+    check(appeals.overturn(
+              "case-9", {"mod-c", "mod-d"}, {},
+              {{"player:p-1", 250},
+               {"asset:cid-9", 1},
+               {"system:treasury", -251}},
+              800) == AppealError::unbalanced_reversal,
+          "a mixed-currency reversal is refused per currency");
+    check(cases.find("case-9")->status == CaseStatus::appealed,
+          "a refused reversal leaves the case open");
+    check(ledger.size() == 0, "a refused reversal posts nothing");
+
+    check(appeals.overturn("case-9", {"mod-c", "mod-d"}, {"ban-9"},
+                           {{"player:p-1", 250},
+                            {"void", -100},
+                            {"system:treasury", -150}},
+                           810) == AppealError::none,
+          "a balanced reversal overturns and posts");
+    check(ledger.size() == 1, "the overturn posts one transaction");
+    check(ledger.transactions().front().type == TxType::reversal &&
+              ledger.transactions().front().tx_id == "reversal:case-9",
+          "the transaction is a case-keyed reversal");
+    check(ledger.balance("player:p-1") == 250,
+          "the player's Pokoins return");
+    check(ledger.balance("void") == -100,
+          "void gives back the burned share");
+    check(ledger.balance("system:treasury") == -150,
+          "the treasury funds the rest");
+    check(ledger.total() == 0, "the reversal is conserved");
+    check(appeals.overturn("case-9", {"mod-c", "mod-d"}, {}, {}, 820) ==
+              AppealError::already_decided,
+          "an overturned case cannot post twice");
+    check(ledger.size() == 1, "no second reversal transaction");
+    check(name(AppealError::reversal_rejected) == "reversal_rejected",
+          "reversal rejection has a name");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }

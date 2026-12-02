@@ -46,6 +46,7 @@ enum class TxType : std::uint8_t {
   share_refund,
   server_rent,
   task_reward,
+  reversal,
 };
 
 std::string_view name(TxType type);

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "poko/mod/case_book.hpp"
+#include "poko/economy/ledger.hpp"
 
 #include <cstdint>
 #include <string>
@@ -36,6 +37,7 @@ enum class AppealError : std::uint8_t {
   already_decided,
   insufficient_votes,
   unbalanced_reversal,
+  reversal_rejected,
 };
 
 std::string_view name(AppealError error);
@@ -71,8 +73,9 @@ struct AppealRecord {
 
 class AppealBook {
  public:
-  AppealBook(CaseBook& cases, ImmutableAuditLog& audit)
-      : cases_(cases), audit_(audit) {}
+  AppealBook(CaseBook& cases, ImmutableAuditLog& audit,
+             economy::Ledger* ledger = nullptr)
+      : cases_(cases), audit_(audit), ledger_(ledger) {}
 
   // Files an appeal on a resolved case within thirty days and reopens it.
   AppealError file(std::string_view case_id, std::string_view player_id,
@@ -101,6 +104,7 @@ class AppealBook {
 
   CaseBook& cases_;
   ImmutableAuditLog& audit_;
+  economy::Ledger* ledger_ = nullptr;
   std::unordered_map<std::string, AppealRecord> appeals_;
 };
 
