@@ -391,7 +391,7 @@ The deterministic engine, Mute VM, and server authority layers are built and tes
 ## Credits & Acknowledgements
 
 - **Founding & Planning**: **Raft-The-Crab** — Founder, project planner, and lead vision.
-- **AI Acknowledgements**: Special thanks to **Claude**, **Gemini** (including Gemini 4 Hydrogen), **ChatGPT**, and **HY4** (Chinese AI model) for assistance across architecture planning, specifications, code, and documentation.
+- **AI Acknowledgements**: Special thanks to **Claude** (including Opus 5.5, Fable 5), **Gemini** (including Gemini 4 Hydrogen), **ChatGPT** (including GPT 6.1 SOL), and **HY4** (Chinese AI model) for assistance across architecture planning, specifications, code, and documentation.
 
 ---
 
