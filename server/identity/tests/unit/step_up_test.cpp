@@ -9,6 +9,7 @@
 #include "poko/mod/appeal.hpp"
 #include "poko/mod/precision.hpp"
 #include "poko/economy/ledger.hpp"
+#include "poko/economy/idempotency.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -706,6 +707,61 @@ int main() {
           "ledger error has a name");
     check(!studio_explanation(LedgerError::unbalanced).empty(),
           "ledger error has an explanation");
+  }
+
+  // ECO-02: idempotency keys, materialized balances, reconcile and rebuild.
+  {
+    using namespace poko::economy;
+    Ledger ledger;
+    IdempotentLedger book(ledger);
+    const std::string alice = account_name(player_account("alice"));
+    const Transaction grant = make_weekly_grant("alice", 1000, "2026-W49", 200);
+
+    check(book.post_once(grant) == PostResult::applied,
+          "a first grant applies once");
+    check(book.post_once(grant) == PostResult::duplicate,
+          "a retried grant is a duplicate");
+    check(ledger.size() == 1 && book.applied() == 1,
+          "a duplicate never reaches the ledger");
+    check(book.balance(alice) == 1500,
+          "the materialized balance holds the full grant");
+    check(book.reconcile().clean(), "materialized balances reconcile");
+    check(book.reconcile().checked_accounts == 2,
+          "reconcile covers both accounts");
+    check(book.balance("player:nobody") == 0, "an unknown balance is zero");
+
+    Transaction broken = make_weekly_grant("bob", 1000, "2026-W49", 210);
+    broken.rows[1].delta -= 1;
+    check(book.post_once(broken) == PostResult::rejected,
+          "an unbalanced grant is rejected");
+    check(ledger.size() == 1, "a rejected grant never reaches the ledger");
+    Transaction retried = make_weekly_grant("bob", 1000, "2026-W49", 211);
+    check(book.post_once(retried) == PostResult::applied,
+          "a rejected key is not burned and can be retried");
+    check(book.balance(account_name(player_account("bob"))) == 1500,
+          "the retried grant materializes");
+
+    Transaction stray = make_weekly_grant("cara", 1000, "2026-W49", 220);
+    check(ledger.post(stray) == LedgerError::none,
+          "a transaction can bypass the idempotent wrapper");
+    const ReconcileReport drift = book.reconcile();
+    check(!drift.clean() && drift.mismatched_accounts.size() == 2,
+          "reconcile finds the unmirrored accounts");
+    const ReconcileReport repaired = book.rebuild();
+    check(repaired.mismatched_accounts.size() == 2,
+          "rebuild reports what it repaired");
+    check(book.reconcile().clean(), "rebuild restores a clean cache");
+    check(book.balance(alice) == 1500, "rebuild keeps applied balances");
+
+    check(weekly_grant_key("alice", "2026-W49") ==
+              "weekly_grant:alice:2026-W49",
+          "the weekly grant key names user and week");
+    check(play_payout_key("s-1", "0") == "play_payout:s-1:0",
+          "the payout key names session and bucket");
+    check(asset_buy_key("order-7") == "asset_buy:order-7",
+          "the order key names the order");
+    check(name(PostResult::duplicate) == "duplicate",
+          "post result has a name");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }

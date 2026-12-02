@@ -3042,3 +3042,23 @@ block: grant id and idempotency key, R of 1.0 minting 1500, the mint funding it,
 a zero ledger total, verify, rounding, half-rate grants, unbalanced/one-row/no-id
 rejections, currency check, duplicate ids, play payout staying whole with the
 developer, and error names.
+
+## ECO-02 — Idempotency and materialized balances (2026-12-02)
+
+`server/economy/include/poko/economy/idempotency.hpp` adds `IdempotentLedger`
+over the ECO-01 `Ledger`: `post_once` applies a transaction once per
+`idem_key`, returns `duplicate` for a retried key and records nothing for a
+rejected transaction (so the key can be retried). Balances are materialized on
+apply; `reconcile()` compares them with the append-only rows and
+`rebuild()` reports the mismatched accounts before restoring them from the
+ledger. `weekly_grant_key`, `play_payout_key` and `asset_buy_key` derive the
+spec 09 keys (`weekly_grant:<user>:<isoWeek>`, `play_payout:<session>:<bucket>`,
+`asset_buy:<orderId>`).
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the ECO-02
+block: a grant applies once, a retry is a duplicate and never reaches the
+ledger, the materialized balance holds 1500, reconcile is clean over both
+accounts, an unbalanced grant is rejected without burning its key, a corrected
+retry applies, a transaction posted straight to the ledger shows up as two
+mismatched accounts, `rebuild()` reports and repairs them, and the key helpers
+format the spec keys.
