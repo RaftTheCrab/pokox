@@ -17,6 +17,7 @@
 #include "poko/identity/device_graph.hpp"
 #include "poko/economy/curve.hpp"
 #include "poko/economy/exchange.hpp"
+#include "poko/economy/market.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -1146,6 +1147,51 @@ int main() {
           "a zero-share order is invalid");
     check(name(OrderError::duplicate) == "duplicate",
           "order errors have names");
+  }
+
+  // EXC-04: the 24-hour breaker and the 5% position cap.
+  {
+    using namespace poko::economy;
+    MarketGuard guard;
+    check(guard.reference("g-5", 1000) == 0,
+          "a quiet market has no reference");
+    check(guard.check_trade("g-5", 100, 1000) == TradeError::none,
+          "the first trade always passes");
+    guard.observe("g-5", 100, 1000);
+
+    check(guard.check_trade("g-5", 110, 4600) == TradeError::none,
+          "exactly +10% is allowed");
+    check(guard.check_trade("g-5", 111, 4600) ==
+              TradeError::breaker_tripped,
+          "above +10% trips the breaker");
+    check(guard.check_trade("g-5", 90, 4600) == TradeError::none,
+          "exactly -10% is allowed");
+    check(guard.check_trade("g-5", 89, 4600) ==
+              TradeError::breaker_tripped,
+          "below -10% trips the breaker");
+    check(guard.check_trade("g-5", 0, 4600) == TradeError::bad_price,
+          "a zero price is refused");
+
+    check(guard.check_trade("g-5", 200, 1000 + kBreakerWindow + 1) ==
+              TradeError::none,
+          "past the window the breaker releases");
+
+    guard.observe("g-5", 105, 1000 + kBreakerWindow + 1);
+    check(guard.reference("g-5", 1000 + kBreakerWindow + 1) == 105,
+          "the window keeps only recent trades");
+
+    check(MarketGuard::position_cap(10000) == 500,
+          "5% of 10,000 is 500 shares");
+    check(!MarketGuard::exceeds_position(495, 5, 10000),
+          "exactly at the cap is allowed");
+    check(MarketGuard::exceeds_position(496, 5, 10000),
+          "above the cap is refused");
+    check(!MarketGuard::exceeds_position(0, 0, 10000),
+          "a zero buy never breaches the cap");
+    check(MarketGuard::position_cap(0) == 0,
+          "an unissued game has no position room");
+    check(name(TradeError::breaker_tripped) == "breaker_tripped",
+          "trade errors have names");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }

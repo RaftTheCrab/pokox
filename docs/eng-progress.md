@@ -3184,3 +3184,18 @@ void), holds them, both ledgers stay conserved and no orphan remains; a
 repeated order id, an unfunded buyer and a buy past the 10,000 cap are refused
 with both ledgers untouched; a zero-share order is invalid; order errors have
 names.
+
+## EXC-04 — Circuit breaker and position caps (2026-12-02)
+
+`server/economy/include/poko/economy/market.hpp` adds `MarketGuard`: a
+secondary trade may not move more than +/-10% against the oldest price still
+inside the 24-hour window, the first trade of a window always passes, and a
+zero or negative price is refused. `position_cap` is 5% of the issued shares
+(floored) and `exceeds_position` refuses a buy that would cross it.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the EXC-04
+block: +10% and -10% pass while 111 and 89 against a 100 reference trip the
+breaker; a zero price is refused; past the 24-hour window the breaker releases
+and only recent trades remain; 5% of 10,000 is 500 with exactly-at-cap allowed
+and 501 refused; an unissued game has no position room; trade errors have
+names.
