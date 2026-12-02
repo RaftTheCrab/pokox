@@ -3079,3 +3079,22 @@ block: 100 splits 85/15, 99 keeps 84 and burns 15, asset and share tax land in
 void, rent is burned in full, the refund puts 170 with the holder and 30 in
 void, the ledger still sums to zero across all sinks, and free or negative
 amounts are refused.
+
+## ECO-05 — Weekly dynamic rate R (2026-12-02)
+
+`server/economy/include/poko/economy/rate.hpp` computes the spec 09 rate from
+the week's spend velocity (spent/minted), Gini and sink share (to_void/minted):
+`raw = 1 + 0.4*(0.25 - velocity) - 0.3*(gini - 0.55) - 0.3*max(0, 0.6 -
+sinkShare)`, clamped to 0.5..1.5 and rounded to three decimals. A week with no
+mint is neutral for both ratios instead of dividing by zero. At 95% of the
+100,000,000 supply cap R is forced to the 0.5 floor and sinks are discounted
+10%. `audit_json` publishes the weekly constant with the week, every input,
+the raw value, the cap flag and the resulting 1500 x R grant so the number can
+be audited after the fact.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the ECO-05
+block: target inputs yield 1.000, over-target spending gives 0.9, hoarding 1.1,
+Gini 0.8 gives 0.925, no sink gives 0.82, a no-mint week stays 1.0, flooding
+hits the 0.5 floor, 0.998 is rounded to three decimals, 95% of the cap forces
+0.5 with a 10% sink discount and a 750 grant, 94,999,999 does not trip it, and
+the audit line carries the week, rate, cap flag and grant.

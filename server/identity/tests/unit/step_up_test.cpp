@@ -11,6 +11,7 @@
 #include "poko/economy/ledger.hpp"
 #include "poko/economy/idempotency.hpp"
 #include "poko/economy/sinks.hpp"
+#include "poko/economy/rate.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -812,6 +813,81 @@ int main() {
     check(ledger.post(make_server_rent("dev", -5, "srv-2", "2026-W49", 15)) ==
               LedgerError::missing_tx_id,
           "a negative rent is refused");
+  }
+
+  // ECO-05: the weekly rate R from velocity, Gini and sink share.
+  {
+    using namespace poko::economy;
+    RateInputs neutral;
+    neutral.minted_7d = 1000;
+    neutral.spent_7d = 250;
+    neutral.to_void_7d = 600;
+    const RateQuote at_target = compute_rate(neutral);
+    check(at_target.rate == 1.0 && at_target.raw == 1.0,
+          "target inputs yield R = 1.000");
+    check(at_target.grant_pokoins() == 1500 &&
+              at_target.grant_rate_milli() == 1000,
+          "R = 1 grants the full 1500");
+
+    RateInputs spending = neutral;
+    spending.spent_7d = 500;
+    check(compute_rate(spending).rate == 0.9,
+          "spending above target lowers R");
+
+    RateInputs hoarding = neutral;
+    hoarding.spent_7d = 0;
+    check(compute_rate(hoarding).rate == 1.1,
+          "hoarding raises R");
+
+    RateInputs unequal = neutral;
+    unequal.gini = 0.8;
+    check(compute_rate(unequal).rate == 0.925,
+          "concentration lowers R");
+
+    RateInputs no_sink = neutral;
+    no_sink.to_void_7d = 0;
+    check(compute_rate(no_sink).rate == 0.82,
+          "a weak sink lowers R");
+
+    RateInputs quiet;
+    check(compute_rate(quiet).rate == 1.0,
+          "a week with no mint stays neutral");
+
+    RateInputs flood = neutral;
+    flood.spent_7d = 10'000;
+    flood.gini = 1.0;
+    flood.to_void_7d = 0;
+    check(compute_rate(flood).rate == 0.5,
+          "R never falls below the floor");
+
+    RateInputs precise = neutral;
+    precise.gini = 0.5551;
+    const RateQuote rounded = compute_rate(precise);
+    check(rounded.rate == 0.998, "R rounds to three decimals");
+    check(rounded.grant_rate_milli() == 998,
+          "the millis form matches the rounded rate");
+
+    RateInputs near_cap = neutral;
+    near_cap.supply = 95'000'000;
+    const RateQuote capped = compute_rate(near_cap);
+    check(capped.near_cap && capped.rate == 0.5,
+          "at 95% of the cap R is forced to the floor");
+    check(capped.sink_discount_percent == 10 && capped.grant_pokoins() == 750,
+          "near the cap sinks are discounted 10%");
+
+    RateInputs under_cap = neutral;
+    under_cap.supply = 94'999'999;
+    check(!compute_rate(under_cap).near_cap,
+          "below the mark the cap does not bite");
+
+    const std::string week = audit_json(at_target, "2026-W49");
+    check(week.find("\"iso_week\":\"2026-W49\"") != std::string::npos &&
+              week.find("\"rate\":1.000") != std::string::npos &&
+              week.find("\"near_cap\":false") != std::string::npos,
+          "the audit line carries the week, rate and inputs");
+    check(audit_json(capped, "2026-W49").find("\"grant_pokoins\":750") !=
+              std::string::npos,
+          "the audit line carries the near-cap grant");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
