@@ -421,4 +421,4 @@ Project Poko / PokoX is **source-available proprietary software**—made publicl
 
 ## Contact
 
-For questions, inquiries, or legal/licensing requests, reach out to our official email: **pokox.commercial@gmail.com**.
+For questions, inquiries, or legal/licensing requests, reach out to our official email: **support@pokox.dpdns.org**.
