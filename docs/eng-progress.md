@@ -2950,3 +2950,20 @@ remain the spec's later wave.
 block: one vote refused, repeated vote refused, empty tally refused, the case
 still in Voting after each refusal, no resolve audit row on refusal, and two
 distinct moderators resolving.
+
+## MOD-03 — Live dashboard from Firestore (2026-12-02)
+
+`server/mod/include/poko/mod/dashboard.hpp` defines `LiveDashboard`, which holds
+one snapshot of `SessionHeartbeat` rows (game, session, host, region, player
+count, flagged marker, heartbeat time) refreshed through an injected
+`DashboardSource` callback — the Firestore poller sits behind that seam, so the
+policy is testable without network or credentials. A snapshot is fresh through
+five seconds and stale at six; `view` returns `stale` with no games rather than
+showing old data, and a failed poll returns `source_failed` while keeping the last
+good snapshot for its own window. The real Firestore transport is deploy work and
+is not wired here. Drill-down is MOD-04.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the MOD-03 block:
+empty dashboard stale, load, fresh at exactly five seconds, stale at six, one poll
+per refresh, failed poll keeping the previous snapshot, empty live feed valid, and
+name/explanation for the errors.

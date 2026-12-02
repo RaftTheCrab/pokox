@@ -4,6 +4,7 @@
 #include "poko/identity/step_up.hpp"
 #include "poko/mod/audit.hpp"
 #include "poko/mod/case_book.hpp"
+#include "poko/mod/dashboard.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -285,6 +286,54 @@ int main() {
           "vote error has a name");
     check(!studio_explanation(CaseError::insufficient_votes).empty(),
           "vote error has an explanation");
+  }
+
+  // MOD-03: the dashboard snapshot is never older than five seconds.
+  {
+    using namespace poko::moderation;
+    int calls = 0;
+    bool failing = false;
+    std::vector<SessionHeartbeat> feed{
+        {"game", "s1", "host", "eu", 4, true, 900}};
+    LiveDashboard dashboard([&](std::vector<SessionHeartbeat>& out) {
+      ++calls;
+      if (failing) return false;
+      out = feed;
+      return true;
+    });
+
+    check(dashboard.view(100).error == DashboardError::stale,
+          "empty dashboard is stale");
+    auto first = dashboard.refresh(1000);
+    check(first.ok() && first.sessions.size() == 1, "refresh loads games");
+    check(dashboard.view(1005).ok(), "snapshot is fresh at five seconds");
+    check(dashboard.view(1006).error == DashboardError::stale &&
+              dashboard.view(1006).sessions.empty(),
+          "snapshot is stale after five seconds");
+    check(dashboard.refresh_count() == 1, "one poll so far");
+
+    failing = true;
+    auto failed = dashboard.refresh(2000);
+    check(failed.error == DashboardError::source_failed,
+          "failed poll names the source");
+    check(dashboard.cached().fetched_at == 1000 &&
+              dashboard.cached().sessions.size() == 1,
+          "failed poll keeps the last snapshot");
+    check(dashboard.view(1002).ok(), "kept snapshot stays fresh for its window");
+
+    failing = false;
+    feed.clear();
+    check(dashboard.refresh(3000).ok() && dashboard.view(3000).sessions.empty(),
+          "empty live feed is valid");
+    check(calls == 3 && dashboard.refresh_count() == 3, "every refresh polls once");
+    check(dashboard.view(3005).ok(), "empty snapshot is fresh at five seconds");
+    check(dashboard.view(3006).error == DashboardError::stale,
+          "empty snapshot goes stale after five seconds");
+
+    check(name(DashboardError::stale) == "stale",
+          "dashboard error has a name");
+    check(!studio_explanation(DashboardError::source_failed).empty(),
+          "dashboard error has an explanation");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
