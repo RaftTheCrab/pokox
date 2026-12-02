@@ -3116,3 +3116,20 @@ currency with nothing posted and the case still appealed; a balanced reversal
 posts one `reversal:case-9`, restores 250 to the player, takes 100 from void and
 150 from the treasury, keeps the ledger at zero, and a second overturn returns
 `already_decided` without a second transaction.
+
+## EXC-01 — Share ledger and per-game conservation (2026-12-02)
+
+`server/economy/include/poko/economy/shares.hpp` adds the share ledger from
+spec 09: append-only `ShareTransaction`s scoped to one game, each carrying a
+tx id, idempotency key, price and timestamp, with rows that must use distinct
+accounts and sum to zero. `ShareLedger` derives per-game per-account balances
+and the game total (always zero), and `make_share_mint` issues from the
+`game:<id>:float` account while `make_share_transfer` moves existing shares.
+Counts are never trusted to the client; every read comes from the ledger.
+
+*Verified 2026-12-02:* `pokox_identity_step_up_test` passes with the EXC-01
+block: a mint gives the holder 100 against a -100 float and a zero game total;
+a 40-share transfer moves both sides; a duplicate tx id, a repeated account,
+an unbalanced tx and a zero-count transfer are all refused without landing;
+a second game mints independently; balances do not leak across games; and the
+error names and studio explanations are present.

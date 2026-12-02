@@ -13,6 +13,7 @@
 #include "poko/economy/sinks.hpp"
 #include "poko/economy/rate.hpp"
 #include "poko/economy/reversal.hpp"
+#include "poko/economy/shares.hpp"
 #include "poko/mod/hash_key.hpp"
 
 #include <iostream>
@@ -946,6 +947,66 @@ int main() {
     check(ledger.size() == 1, "no second reversal transaction");
     check(name(AppealError::reversal_rejected) == "reversal_rejected",
           "reversal rejection has a name");
+  }
+
+  // EXC-01: the share ledger is append-only and conserved per game.
+  {
+    using namespace poko::economy;
+    ShareLedger shares;
+    const ShareTransaction mint =
+        make_share_mint("g-1", "player:p-1", 100, 10, "m-1", 1);
+    check(mint.game_id == "g-1" && mint.price == 10,
+          "the mint records game and price");
+    check(shares.post(mint) == ShareError::none, "a mint posts");
+    check(shares.balance("g-1", "player:p-1") == 100,
+          "the holder receives the shares");
+    check(shares.balance("g-1", float_account("g-1")) == -100,
+          "the game float issues them");
+    check(shares.game_total("g-1") == 0, "the game stays conserved");
+    check(shares.verify("share_mint:m-1"), "the posted mint verifies");
+
+    check(shares.post(make_share_transfer("g-1", "player:p-1", "player:p-2",
+                                          40, 12, "t-1", 2)) ==
+              ShareError::none,
+          "a transfer posts");
+    check(shares.balance("g-1", "player:p-1") == 60 &&
+              shares.balance("g-1", "player:p-2") == 40,
+          "both holders see the transfer");
+    check(shares.game_total("g-1") == 0, "a transfer preserves the game");
+
+    check(shares.post(mint) == ShareError::duplicate_tx,
+          "the same transaction id cannot post twice");
+
+    ShareTransaction doubled = make_share_transfer(
+        "g-1", "player:p-1", "player:p-2", 10, 12, "t-2", 3);
+    doubled.rows.push_back({"player:p-1", -10});
+    check(shares.post(doubled) == ShareError::duplicate_account,
+          "one account cannot appear twice");
+
+    ShareTransaction unbalanced =
+        make_share_transfer("g-1", "player:p-1", "player:p-2", 10, 12, "t-3", 4);
+    unbalanced.rows[1].delta = 9;
+    check(shares.post(unbalanced) == ShareError::unbalanced,
+          "unbalanced share rows are refused");
+    check(shares.size() == 2, "refused transactions never land");
+
+    check(shares.post(make_share_transfer("g-1", "player:p-1", "player:p-2",
+                                          0, 12, "t-4", 5)) ==
+              ShareError::missing_tx_id,
+          "a zero-count transfer is refused");
+
+    check(shares.post(make_share_mint("g-2", "player:p-1", 7, 3, "m-2", 6)) ==
+              ShareError::none,
+          "a second game mints independently");
+    check(shares.balance("g-2", "player:p-1") == 7,
+          "balances are scoped to the game");
+    check(shares.balance("g-1", "player:p-1") == 60,
+          "another game does not move this balance");
+    check(shares.game_total("g-2") == 0, "the second game is conserved");
+    check(name(ShareError::unbalanced) == "unbalanced",
+          "share errors have names");
+    check(!studio_explanation(ShareError::duplicate_tx).empty(),
+          "share errors have studio explanations");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
