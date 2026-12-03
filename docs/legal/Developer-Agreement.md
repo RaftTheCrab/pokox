@@ -26,9 +26,9 @@ This Developer Agreement ("**Agreement**") governs your use of **Poko Studio** a
 
 ## 3. Publishing and Technical Obligations
 
-You agree that all submitted Developer Content will:
+You represent, warrant, and agree that all submitted Developer Content will:
 
-1. **Rights Clearance:** Contain only code, models, audio, and assets that you created or have a valid license to distribute on the Platform;
+1. **Rights Clearance & No Infringing Copies:** Contain only code, models, audio, and assets that you created or have a valid license to distribute on the Platform, and **must not** copy, clone, or infringe another game's copyrighted code, assets, trademarks, or protected intellectual property;
 2. **Honest Declarations:** Accurately declare required capabilities, `.pkB` field policies, and schema migrations;
 3. **Protected Domains:** Never attempt to mark protected authority domains as `Trusted` (the Platform forces protected domains to `ServerOwned`);
 4. **Preflight Gates:** Pass all automated and manual publishing checks, including determinism lint, capability audit, cryptographic signature verification, and sandbox tick execution; and
@@ -56,18 +56,21 @@ You agree that all submitted Developer Content will:
 
 Developers may independently sell access to their own copyright-owned games, supporter keys, or standalone assets **externally** (for example, on their own website or third-party storefronts) outside PokoX. PokoX does not process real-money payments, hold funds, or take any revenue share from external sales. Any developer offering external real-money sales must comply with and clearly include all of the following terms:
 
-1. **Sole Responsibility & Disclosure:** You—not PokoX—are the seller of record and are solely responsible for payment processing, chargebacks, taxes, customer support, and refunds. Your external store pages must clearly and conspicuously disclose that the transaction is strictly with you and **not** with Project Poko / Project Poko.
+1. **Sole Responsibility & Disclosure:** You—not PokoX—are the seller of record and are solely responsible for payment processing, chargebacks, VAT/GST/sales taxes, customer support, refunds, and compliance with all applicable consumer-protection and e-commerce laws in every jurisdiction where you sell (including Philippine R.A. 7394 / BIR, EU/UK consumer directives, U.S. FTC/state laws, Brazil CDC, and Australian ACL). Your external store pages must clearly and conspicuously disclose that the transaction is strictly with you and **not** with Project Poko.
 2. **No Pokoins Cash-Out or Tie-In:** External sales must never be used to buy, sell, mint, or cash out Pokoins, nor to convert Pokoins into real-world currency.
 3. **No Player-to-Player RMT or Gambling:** Your games must not enable, facilitate, or endorse player-to-player real-money trading (selling or trading in-game items, pets, shares, or accounts for real currency), nor real-money gambling or paid lootboxes.
 4. **Platform Features Stay Free:** You may not charge players for Platform-provided features or represent that PokoX insures, endorses, or guarantees any external purchase.
 
 ---
 
-## 7. Takedown, Removal, and Suspension
+## 7. Forceful Takedown, Developer Liability, and Non-Involvement
 
-1. **Takedown Mechanics.** A takedown atomically moves the live release pointer, marks the release taken down, writes an append-only audit event, invalidates edge caches, and preserves the ledger.
-2. **Refunds.** Where a game with active Exchange shares is taken down or delisted, shareholders are refunded in Pokoins in accordance with the [Marketplace and Exchange Terms](Marketplace-and-Exchange-Terms.md).
-3. **Suspension.** PokoX may suspend publishing privileges, hold payouts, or remove Developer Content for violations of this Agreement, the [Community Guidelines](Community-Guidelines.md), or a valid [Copyright & Takedown Policy](DMCA-Policy.md) notice.
+1. **Forceful Removal for Rule Violations & Copyright Claims:** If your Developer Content copies another game or third-party work, violates Platform rules, or is the subject of a valid [Copyright & Takedown Policy](DMCA-Policy.md) notice, PokoX will **forcefully and immediately remove** the application, release, or asset without prior notice or liability to you.
+2. **Takedown Mechanics:** A takedown atomically moves the live release pointer, marks the release taken down, writes an append-only audit event, invalidates edge caches, and preserves the ledger.
+3. **Developer Sole Accountability & Indemnification:** Project Poko does not verify copyright ownership prior to publishing and **shall not be held accountable** for infringing Developer Content. If a third party sends a DMCA or copyright claim against your game, **you—the developer—are solely responsible and liable**, and you agree to indemnify, defend, and hold harmless Project Poko, its maintainers, contributors, and moderators from any resulting claims, damages, losses, and legal fees.
+4. **Refunds:** Where a game with active Exchange shares is taken down or delisted, shareholders are refunded in Pokoins in accordance with the [Marketplace and Exchange Terms](Marketplace-and-Exchange-Terms.md).
+5. **Suspension:** PokoX may suspend publishing privileges, hold or forfeit fraudulent payouts, or permanently ban repeat infringers for violations of this Agreement, the [Community Guidelines](Community-Guidelines.md), or our [Copyright & Takedown Policy](DMCA-Policy.md).
+6. **Non-Involvement in Developer Disputes:** Project Poko is a neutral technical platform and **does not get involved** in private disputes between developers (including team ownership disagreements, revenue splits, or uncopyrightable game-idea/genre similarities) or between developers and players regarding external sales. We act solely to enforce Platform rules and valid legal/takedown notices.
 
 ---
 

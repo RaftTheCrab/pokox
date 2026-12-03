@@ -1,4 +1,4 @@
-> **v1 Status:** Online accounts for users under 13 are **disabled in v1**. Users under 13 may only use offline Guest Mode (which collects no personal data or telemetry).
+> **v1 Status & General-Audience Platform:** PokoX is a **general-audience platform** and is **not designed, marketed, or prioritized for children**. Online accounts for users under 13 are **disabled in v1**. Users under 13 may only use offline Guest Mode (which collects no personal data or telemetry). Because games on PokoX are created by independent third parties, Project Poko **cannot guarantee** that any third-party application will be a safe space or age-appropriate; parents and legal guardians are responsible for supervising any minor's use.
 
 # Children's Privacy Notice
 
@@ -6,7 +6,15 @@
 **Last Updated:** `2026-12-03`  
 **Version:** `1.0`
 
-This Children's Privacy Notice supplements our [Privacy Policy](Privacy-Policy.md) and describes how **Project Poko** ("**PokoX**", "**we**", "**us**") collects, uses, and protects personal information from users under the age of 13 (or the applicable age of digital consent in their jurisdiction) in compliance with the U.S. Children's Online Privacy Protection Act (**COPPA**) and equivalent international laws.
+This Children's Privacy Notice supplements our [Privacy Policy](Privacy-Policy.md) and describes how **Project Poko** ("**PokoX**", "**we**", "**us**") handles age gates and protects minors across global jurisdictions, including:
+
+- **United States:** Children's Online Privacy Protection Act (**COPPA**, 16 CFR Part 312) and mandatory CSAM reporting (**18 U.S.C. § 2258A** / NCMEC);
+- **Philippines:** Data Privacy Act (**R.A. 10173**) and Anti-OSAEC / Child Protection (**R.A. 11930**);
+- **European Union / EEA:** **GDPR Article 8** (digital consent age 13–16 depending on Member State) and **Digital Services Act (DSA Article 28)**;
+- **United Kingdom:** **UK GDPR** (age 13), **Age Appropriate Design Code (AADC)**, and **Online Safety Act 2023**;
+- **Brazil:** **LGPD Article 14** & Child and Adolescent Statute (**ECA**);
+- **South Korea & PRC:** **PIPA** and **PIPL** (under-14 parental consent thresholds); and
+- **Australia & Canada:** **Australian Online Safety Act 2021**, **Privacy Act 1988**, and **PIPEDA**.
 
 ---
 
@@ -62,4 +70,4 @@ We do **not** collect error telemetry, positional history, or chat content from 
 
 - **Privacy Contact:** `privacy@pokox.dpdns.org`
 
-Parents and guardians also have the right to raise concerns with their local data protection authority (such as the Philippine **National Privacy Commission (NPC)**) or, where applicable, the U.S. Federal Trade Commission (FTC).
+Parents and guardians also have the right to raise concerns with their local data protection or online-safety authority, including the Philippine **National Privacy Commission (NPC)**, the U.S. **Federal Trade Commission (FTC)**, your local **EU Data Protection Authority**, the UK **Information Commissioner's Office (ICO)**, Brazil's **ANPD**, Canada's **OPC**, or Australia's **OAIC / eSafety Commissioner**.

@@ -85,8 +85,9 @@ You may request deletion of your account at any time via `privacy@pokox.dpdns.or
 
 We use third-party infrastructure providers (including Aiven, Cloudflare, Google Firebase, Hugging Face, Edgegap, GitHub, Upstash, Qdrant Cloud, Cloudinary, Sentry, Axiom, and Layerbase) to operate the Platform, as listed in our [Third-Party Services & Vendors](Vendor-DPA-Checklist.md) inventory.
 
-Where personal data is transferred outside your jurisdiction (including transfers from the EEA/UK):
-- **GDPR / UK GDPR:** Transfers rely on Standard Contractual Clauses (SCCs) or applicable adequacy decisions.
+Where personal data is transferred outside your jurisdiction (including transfers from the EEA, UK, or Brazil):
+- **GDPR / UK GDPR:** Transfers rely on European Commission Standard Contractual Clauses (**SCCs**), the UK International Data Transfer Addendum (**IDTA**), or applicable adequacy decisions.
+- **Brazil (LGPD) & Other Jurisdictions:** Cross-border transfers follow applicable standard contractual clauses, adequacy determinations, or statutory safeguards.
 - **PIPL (PRC):** Where applicable, PRC user data is region-pinned, and any cross-border transfer requires separate consent and documented transfer assessments.
 
 ---
@@ -96,11 +97,15 @@ Where personal data is transferred outside your jurisdiction (including transfer
 Depending on where you live, you may have the following rights:
 
 - **Philippines (Data Privacy Act of 2012 — R.A. 10173):** Right to be informed, right to object, right to access, right to rectification, right to erasure or blocking (subject to ledger conservation), right to damages, right to data portability, and right to file a complaint with the **National Privacy Commission (NPC)**.
-- **Southeast Asia & Asia-Pacific (e.g., Singapore PDPA, Malaysia PDPA, Indonesia PDP Law, Thailand PDPA, and comparable laws):** Right to access and correct your personal data, withdraw consent, and contact your local data protection authority where applicable.
-- **GDPR / UK GDPR (EEA & UK):** Right to access, rectify, erase (subject to ledger conservation), restrict, or object to processing; right to data portability; right to withdraw consent; and right to lodge a complaint with your local supervisory authority. We notify relevant authorities of qualifying data breaches within **72 hours**.
-- **CCPA / CPRA (California):** Right to know what personal information is collected, right to delete, right to correct, and right to non-discrimination. **We do not "sell" or "share" personal information** for cross-context behavioral advertising.
-- **COPPA (United States):** Online accounts for children under 13 are disabled in v1. If a child under 13 has inadvertently created an account, a parent or legal guardian may contact us to review and delete that account immediately.
-- **PIPL (People's Republic of China):** Right to know, decide, access, copy, correct, supplement, and delete personal information, and to withdraw separate consent.
+- **European Union / EEA & United Kingdom (GDPR / UK GDPR):** Right to access, rectify, erase (subject to ledger conservation), restrict, or object to processing; right to data portability; right to withdraw consent; and right to lodge a complaint with your local supervisory authority (e.g., an EU DPA or the UK **ICO**). We notify relevant authorities of qualifying data breaches within **72 hours**.
+- **United States — California (CCPA / CPRA) & Other State Privacy Laws (including Virginia VCDPA, Colorado CPA, Connecticut CTDPA, Utah UCPA, Texas TDPSA, and comparable laws):** Right to know/access what personal information is collected, right to delete, right to correct, right to data portability, right to appeal a denied rights request, and right to non-discrimination. **We do not "sell" or "share" personal information** for cross-context behavioral advertising, and we do not engage in targeted advertising or profiling in furtherance of legal/similarly significant decisions.
+- **United States — COPPA:** Online accounts for children under 13 are disabled in v1. If a child under 13 has inadvertently created an account, a parent or legal guardian may contact us to review and delete that account immediately.
+- **Brazil (LGPD — Law No. 13.709/2018):** Right to confirm processing, access, correct, anonymize/block/delete unnecessary or non-compliant data, port data, revoke consent, and petition the **ANPD** (*Autoridade Nacional de Proteção de Dados*).
+- **Canada (PIPEDA & Provincial Privacy Laws):** Right to access personal information, challenge its accuracy, withdraw consent, and file a complaint with the **Office of the Privacy Commissioner of Canada (OPC)** or applicable provincial commissioner.
+- **Australia (Privacy Act 1988 & Australian Privacy Principles):** Right to access and request correction of personal information held about you and to complain to the **Office of the Australian Information Commissioner (OAIC)**.
+- **Japan (APPI) & South Korea (PIPA):** Right to request disclosure, correction, addition, deletion, or suspension of use/third-party provision of personal data, and to withdraw consent.
+- **Southeast Asia & Asia-Pacific (e.g., Singapore PDPA, Malaysia PDPA, Indonesia PDP Law No. 27/2022, Thailand PDPA, and comparable laws):** Right to access and correct your personal data, withdraw consent, and contact your local data protection authority where applicable.
+- **People's Republic of China (PIPL):** Right to know, decide, access, copy, correct, supplement, and delete personal information, and to withdraw separate consent.
 
 To exercise any of these rights, contact `privacy@pokox.dpdns.org`. We will verify your identity and respond within the statutory timeframe (typically 30–45 days).
 

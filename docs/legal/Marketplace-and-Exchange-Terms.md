@@ -14,7 +14,7 @@ These Marketplace and Exchange Terms ("**Marketplace Terms**") govern your parti
 
 1. **Terminology and Intent.** The Exchange allows eligible adult users to **support a game** using virtual Pokoins—never to "invest."
 2. **Virtual Support Units Only.** Game shares are virtual, non-monetary support units usable solely within PokoX. They are **not** financial securities, equity, debt, derivatives, commodities, or investment contracts, and they carry **no promise or expectation of financial return**.
-3. **No Real-Money Buy-In or Cash-Out.** Shares cannot be purchased with real-world currency, cannot be redeemed for real-world currency, and cannot be transferred outside PokoX. All dividends are paid exclusively in virtual Pokoins redeemable only inside PokoX.
+3. **No Real-Money Buy-In or Cash-Out (Global Regulatory Boundary).** Shares cannot be purchased with real-world currency, cannot be redeemed for real-world currency, and cannot be transferred outside PokoX. All dividends are paid exclusively in virtual Pokoins redeemable only inside PokoX. Accordingly, shares are designed as closed-loop virtual units—not regulated securities, crypto-assets, e-money, or investment instruments under Philippine (SEC/BSP), U.S. (SEC/FinCEN), EU (MiCA/MiFID II/PSD2), UK (FCA), Singapore (MAS), or comparable regional laws. If any jurisdiction restricts virtual game-support features, access may be geo-restricted as required by law.
 
 ---
 

@@ -29,7 +29,7 @@ This Moderator Code of Conduct ("**Code**") governs all individuals granted elev
 1. **Dual-Vote Requirement:** Any punitive enforcement action (mute, ban, takedown, trade suspension, or payout hold) requires **two distinct moderator votes**. The initial claim and the final approval **may not** originate from the same key.
 2. **Rotating Assignment & Daily Ceiling:** Case assignment rotates across active moderators. Moderators are capped at **100 reports per day** to prevent fatigue and rushed decisions.
 3. **Claim Timeout:** A claimed case times out after **two (2) hours** if unresolved, returning the case to `Open` status while the consumed claim key remains spent.
-4. **Neutrality:** Decisions must be grounded strictly in the [Community Guidelines](Community-Guidelines.md), [Terms of Service](ToS.md), and verifiable case evidence—never personal bias or retaliation.
+4. **Neutrality & Mandatory Escalation:** Decisions must be grounded strictly in the [Community Guidelines](Community-Guidelines.md), [Terms of Service](ToS.md), and verifiable case evidence—never personal bias or retaliation. Any suspected CSAM, credible threat of violence, or legal takedown notice must be escalated immediately in accordance with [Incident-Response-Runbook.md](Incident-Response-Runbook.md) and [DMCA-Policy.md](DMCA-Policy.md) for mandatory statutory reporting (e.g., PH R.A. 11930, US NCMEC / 18 U.S.C. § 2258A, UK Online Safety Act 2023).
 
 ---
 

@@ -47,9 +47,11 @@ This document is the canonical inventory of personal and operational data proces
 
 ---
 
-## 4. Deletion & Pseudonymization Behavior
+## 4. Deletion, Pseudonymization & Cross-Border Transfers
 
 When a user deletes their account:
 1. A 30-day grace/scrub window begins, after which PII (email, phone, display identifiers) is permanently scrubbed from Firebase Auth and PostgreSQL.
 2. Historical double-entry ledger rows remain in PostgreSQL with the user's ID replaced by a one-way cryptographic hash so total Pokoins/share conservation remains mathematically provable.
 3. This behavior is explicitly disclosed in the [Privacy Policy](Privacy-Policy.md) and [Virtual Currency and Refund Terms](Virtual-Currency-and-Refund-Terms.md).
+
+Cross-border transfers to sub-processors listed in [Vendor-DPA-Checklist.md](Vendor-DPA-Checklist.md) rely on EU Standard Contractual Clauses (**SCCs**), the UK International Data Transfer Addendum (**IDTA**), adequacy decisions (including EU-US DPF where applicable), and regional transfer safeguards under Philippine **R.A. 10173**, Brazil **LGPD**, and PRC **PIPL** (region-pinned where applicable).

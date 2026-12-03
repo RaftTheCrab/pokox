@@ -19,12 +19,14 @@ These Guidelines apply across the entire Platform, including:
 
 ---
 
-## 2. Expected Conduct & Safety Standards
+## 2. Expected Conduct & Platform Scope
+
+> **No "Safe Space" Guarantee & General-Audience Platform:** PokoX hosts third-party user-generated games and interactions and is **not designed or prioritized for children**. Project Poko **cannot and does not guarantee** that any third-party game, world, or interaction will be a "safe space" or free of offensive or unexpected content. Moderation is reactive and best-effort; we do not pre-screen all content or get involved in private interpersonal disputes outside Platform rule enforcement.
 
 1. **Respect Others.** Treat players, creators, and contributors with respect. Constructive criticism is welcome; targeted abuse is not.
 2. **No Harassment or Hate.** Do not harass, bully, stalk, threaten, dox, impersonate, or discriminate against others based on protected characteristics.
 3. **Protect Privacy.** Do not share personal or confidential information (real names, addresses, phone numbers, private messages, or financial details) belonging to someone else.
-4. **Zero Tolerance for Child Exploitation.** Sexually explicit content involving minors, grooming, or child sexual abuse material (CSAM) is strictly prohibited. Such content results in immediate permanent removal and mandatory reporting to relevant authorities as required by law.
+4. **Zero Tolerance for Child Exploitation.** Sexually explicit content involving minors, grooming, or child sexual abuse material (CSAM) is strictly prohibited. Such content results in immediate permanent removal and mandatory reporting to relevant authorities as required by law (including Philippine **R.A. 11930**, U.S. **18 U.S.C. § 2258A / NCMEC**, UK **Online Safety Act 2023**, and equivalent national authorities).
 5. **Age-Appropriate Content.** Content must respect Platform age tiers. Graphic violence, sexually explicit material, or extreme horror must not be surfaced to minor accounts.
 
 ---
@@ -37,6 +39,7 @@ These Guidelines apply across the entire Platform, including:
 4. **Real-Money Trading (RMT).** Do not buy, sell, or trade in-game items, pets, shares, Pokoins, or accounts for real currency, gift cards, or external value. (Authorized external sales of a developer's own copyright-owned games or standalone assets are governed separately by the [Developer Agreement](Developer-Agreement.md).)
 5. **Ban Evasion.** Do not evade active suspensions or bans using alternate accounts, shared devices, or device-fingerprint manipulation.
 6. **Moderator Interference.** Do not harass moderators, attempt to identify or deanonymize moderators, or abuse the reporting system with false or retaliatory reports.
+7. **Copyright Infringement & Unauthorized Copying.** Do not upload games, code, or assets that copy another game or infringe third-party intellectual property. Infringing content will be **forcefully removed**, and the uploading developer bears sole legal liability under our [Copyright & Takedown Policy](DMCA-Policy.md) and [Developer Agreement](Developer-Agreement.md).
 
 ---
 
@@ -44,7 +47,7 @@ These Guidelines apply across the entire Platform, including:
 
 1. **Case Creation.** Automated suspicion signals and user reports generate a review case in **Poko Mod**. No single automated signal results in an instant permanent ban.
 2. **Single-Use Keys & Dual-Vote Rule.** A moderator claims a case using a single-use, 24-hour, device-bound HMAC hash key. Any punitive action requires **two distinct moderator votes**; the claim and final approval cannot originate from the same key.
-3. **Transparency & Privacy.** Players receive a standardized reason code and case reference number. Moderator identities are never disclosed.
+3. **Transparency & Privacy.** Players receive a standardized reason code and case reference number (consistent with EU Digital Services Act Article 17 statement-of-reasons principles). Moderator identities are never disclosed. Aggregated moderation metrics are published in our periodic transparency reports ([Transparency-Report-Template.md](Transparency-Report-Template.md)).
 4. **Appeals.** Players may submit an appeal within **30 days** of an enforcement notice via `support@pokox.dpdns.org` (or the in-app appeals flow).
 
 ---

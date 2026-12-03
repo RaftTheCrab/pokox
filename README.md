@@ -43,15 +43,15 @@ The first attempt failed miserably—the scope was huge, the architecture wasn't
 
 ## Platform Rules, Legal & Pokoins Policy
 
-> **v1.0 Policy Notice:** The legal documents under [`docs/legal/`](docs/legal/) (version `1.0`, effective `2026-12-03`) are governed by the laws of the **Republic of the Philippines**. For v1, online accounts are **13+ only** (under-13 users may use offline Guest Mode only) and the **Exchange** is disabled. See [`docs/plan/20-legal-privacy.md`](docs/plan/20-legal-privacy.md) for the compliance checklist and data-retention map.
+> **v1.0 Policy Notice:** The legal documents under [`docs/legal/`](docs/legal/README.md) (version `1.0`, effective `2026-12-03`) are primarily governed by the laws of the **Republic of the Philippines** while incorporating regional protections for the **EU/EEA, UK, United States, Brazil, Canada, Australia, Japan, South Korea, ASEAN, and PRC**. For v1, online accounts are **13+ only** (under-13 users may use offline Guest Mode only) and the **Exchange** is disabled. See [`docs/plan/20-legal-privacy.md`](docs/plan/20-legal-privacy.md) for the compliance checklist and data-retention map.
 
 - **Pokoins are not real money**: Pokoins have **zero cash value**. They **cannot be bought, sold, or traded for real currency**, and they are **non-transferable outside PokoX**.
 - **Developer external sales (allowed) vs. player RMT (prohibited)**: Creators may sell their own copyright-owned games, access keys, or standalone assets **externally** outside PokoX (with PokoX taking 0% and never touching payments), provided they accept sole responsibility for taxes/refunds, disclose that PokoX is not the seller, and do not tie sales to Pokoins. **Player-to-player real-money trading (RMT)**—such as players selling in-game pets, items, or accounts for cash—is strictly prohibited, and developers are required to include these terms.
 - **No secondary market or cash-out**: There is no peer-to-peer real-money trading, no cash-out, and no real-money consideration between users. Game shares are virtual support units only, not financial securities or investments.
 - **No farming or bypassing**: Automating accounts for grants or payouts, tampering with authority validation, or bypassing publishing gates and moderation rules is prohibited.
 - **Privacy by design**: Refresh tokens stay in the OS keystore (Windows Credential Manager / Android Keystore), telemetry is minimal and opt-in with zero ad tracking, and replay rings exclude inventory and economy fields.
-- **Age & safety protections**: Online play requires an account (guest mode is offline single-player only). Users under 13 require parental consent (COPPA), and users 13–17 have restricted chat and no Exchange access.
-- **DMCA & copyright**: Creators retain copyright in their games and assets, granting PokoX a license to host and distribute them. Infringing content is handled through the published DMCA takedown and counter-notice process.
+- **Age, safety & non-involvement**: PokoX is a **general-audience platform and is not prioritized for children**. Online play requires an account aged 13+ (guest mode is offline single-player only with zero telemetry; 13–17 accounts have restricted chat and no Exchange access). Because games are created by independent third parties, PokoX **cannot guarantee a "safe space"** and **does not get involved** in private player or developer disputes beyond enforcing Platform rules.
+- **Copyright, DMCA & developer accountability**: Creators retain copyright in their games and assets, granting PokoX a license to host and distribute them. Project Poko is a neutral intermediary and **is not held accountable** for infringing or copied games—the **uploading developer is solely liable**, and infringing applications are **forcefully and immediately removed** under our [Copyright & Takedown Policy](docs/legal/DMCA-Policy.md).
 
 ### Legal & Governance Documents
 
@@ -71,6 +71,11 @@ The first attempt failed miserably—the scope was huge, the architecture wasn't
 | [Vendor DPA Checklist](docs/legal/Vendor-DPA-Checklist.md) | Third-party infrastructure processor agreements |
 | [Incident Response Runbook](docs/legal/Incident-Response-Runbook.md) | Security & data-breach response procedure (72-hour GDPR clock) |
 | [Data Protection Impact Assessment (DPIA)](docs/legal/DPIA.md) | Privacy risk assessment and architectural mitigations |
+| [Donor Agreement](docs/legal/Donor-Agreement.md) | 18-clause terms for community-donated compute nodes |
+| [Contributor CLA & DCO](docs/legal/Contributor-CLA.md) | Contributor license grant, DCO sign-off, and governance boundaries |
+| [Transparency Report Template](docs/legal/Transparency-Report-Template.md) | Periodic public reporting for takedowns, moderation, DSRs, and breaches |
+| [Legal Suite Index (`LEG-01`–`LEG-07`)](docs/legal/README.md) | Full legal document index and pre-launch compliance gate tracker |
+| [Third-Party Notices](THIRD-PARTY-NOTICES) | Bundled open-source library and font license notices |
 | [Security Policy](SECURITY.md) | Vulnerability reporting and disclosure |
 | [Code of Conduct](CODE_OF_CONDUCT.md) & [Contributing](CONTRIBUTING.md) | Contributor standards and project participation |
 

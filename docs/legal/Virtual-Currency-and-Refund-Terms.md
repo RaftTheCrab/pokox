@@ -13,7 +13,7 @@ These Virtual Currency and Refund Terms ("**Currency Terms**") govern your acqui
 1. **Virtual Units Only.** Pokoins are non-monetary, virtual accounting units licensed for use solely within PokoX.
 2. **No Cash Value & No Purchase/Cash-Out.** Pokoins have **zero cash value**, cannot be purchased with real-world money, cannot be sold or redeemed for real-world money or property, and are strictly **non-transferable** outside PokoX.
 3. **Separate Sub-Game Units.** Sub-games such as *Poko Bakery* may use local units (e.g., *Buns*), which exist solely inside that experience and **never** convert into Pokoins.
-4. **No Property Interest.** You have no property, ownership, or monetary interest in Pokoins; Pokoins represent a revocable, limited license to use virtual features inside the Platform.
+4. **No Property Interest & Global Non-Money Status.** You have no property, ownership, or monetary interest in Pokoins; Pokoins represent a revocable, limited license to use virtual features inside the Platform. Because Pokoins are closed-loop virtual units with zero cash value and no purchase or cash-out mechanism, they are not legal tender, electronic money, payment instruments, or virtual financial assets under Philippine (BSP), U.S. (FinCEN), EU (PSD2/MiCA), UK (FCA), Singapore (MAS), or comparable regional laws.
 
 ---
 

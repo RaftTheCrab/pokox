@@ -22,7 +22,7 @@ Subject to your compliance with this EULA and the [Terms of Service](ToS.md), Pr
 
 ## 2. License Restrictions
 
-Except as expressly permitted by this EULA, an applicable open-source license, or non-waivable law, you may **not**:
+Except as expressly permitted by this EULA, an applicable open-source license, or non-waivable applicable law (including statutory interoperability or decompilation rights under the EU Software Directive 2009/24/EC or equivalent local laws), you may **not**:
 
 1. Reverse engineer, decompile, disassemble, or attempt to circumvent the **authority validator**, version signature verification, or `.pkB` schema enforcement mechanisms;
 2. Modify, bypass, or tamper with client integrity checks, capability audits, or sandbox boundaries;
@@ -40,10 +40,13 @@ Except as expressly permitted by this EULA, an applicable open-source license, o
    - **SDL3**
    - **DiligentCore**
    - **Dear ImGui**
+   - **egui / eframe**
    - **spdlog**
    - **Catch2**
    - **Basis Universal**
    - **Opus**
+   - **musl math**
+   - **Unicode 15.1 UCD**
    - **OFL Fonts:** Noto Sans, DejaVu Sans Mono
 2. Proprietary system fonts such as Segoe UI and Tahoma are **not** bundled with the Software.
 3. A complete third-party license inventory and full license texts ship with each Software release (and are accessible via the release `THIRD-PARTY-NOTICES` file and the in-app **About** menu). To the extent any open-source license conflicts with this EULA, the open-source license controls with respect to that component.
@@ -76,6 +79,6 @@ THE SOFTWARE IS PROVIDED **"AS IS"**, WITHOUT WARRANTY OF ANY KIND. TO THE MAXIM
 
 ---
 
-## 8. Governing Law and Contact
+## 8. Export Controls, Governing Law, and Contact
 
-This EULA is governed by applicable law as set forth in the [Terms of Service](ToS.md). Questions regarding this EULA may be directed to `legal@pokox.dpdns.org`.
+You may not download, use, or export the Software in violation of applicable export-control or sanctions laws. This EULA is governed by the laws of the **Republic of the Philippines**, subject to mandatory regional consumer protections as set forth in Section 11 of the [Terms of Service](ToS.md). Questions regarding this EULA may be directed to `legal@pokox.dpdns.org`.
