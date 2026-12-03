@@ -273,9 +273,26 @@ struct Vfs::Impl {
 
 Vfs::Vfs(std::size_t io_threads) : impl_(new Impl()) {
   const std::size_t count = std::clamp<std::size_t>(io_threads, 1, 4);
-  impl_->workers.reserve(count);
-  for (std::size_t i = 0; i < count; ++i) {
-    impl_->workers.emplace_back([this] { impl_->worker_loop(); });
+  // Thread construction can throw (EAGAIN under thread exhaustion). Without
+  // this guard the workers already running would outlive the failed object and
+  // dereference freed state through `this`.
+  try {
+    impl_->workers.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+      impl_->workers.emplace_back([this] { impl_->worker_loop(); });
+    }
+  } catch (...) {
+    {
+      std::lock_guard<std::mutex> lock(impl_->queue_mu);
+      impl_->stopping = true;
+    }
+    impl_->queue_cv.notify_all();
+    for (std::thread& t : impl_->workers) {
+      if (t.joinable()) t.join();
+    }
+    delete impl_;
+    impl_ = nullptr;
+    throw;
   }
 }
 

@@ -3397,3 +3397,94 @@ permutations explicit and bounded:
 Verified 2026-12-02: `pokox_framegraph_tests` passes with the ENG-43 block
 (base variant, reuse, unsupported option, 64-variant cap, zero-option shader).
 The same target passes in the ASan build.
+
+## COM-02 — CLA and DCO enforcement (2026-12-03)
+
+`server/identity/include/poko/identity/cla_dco.hpp` turns the portal's
+caller-asserted `dco_signed` flag into a verified fact.
+
+- `ClaRegistry` records a versioned acceptance (`kClaVersion = 1`): the
+  contributor keeps copyright and grants PokoX a perpetual, worldwide,
+  non-exclusive, no-charge, royalty-free, irrevocable, sublicensable licence.
+  An acceptance of any other version is refused (`runtime_error`), and
+  `current()` is true only for the current version.
+- `verify_dco` implements DCO 1.1: only the trailer paragraph (the lines after
+  the last blank line) counts, so a `Signed-off-by` mentioned in the body does
+  not; the trailer must parse as `Name <email>` and match the commit author.
+  Missing, malformed and mismatched sign-offs return distinct reasons. CRLF
+  messages and other trailers beside the sign-off are handled.
+- `ContributionGate::submit` needs the current CLA and a matching sign-off on
+  every commit; the first failure refuses the whole set and records nothing,
+  while an accepted set counts its commits.
+- CI: `.github/workflows/ci.yml` gains a `dco` job that rejects a pull request
+  whose commits lack `Signed-off-by: <author name> <author email>`.
+- Reviewer independence and the promotion ladder stay in `ContributorPortal`
+  (COM-01); this header only closes the sign-off hole.
+
+Verified 2026-12-03: `pokox_identity_step_up_test` passes with the COM-02
+block (CLA terms and stale version, signed/CRLF/body-only/mismatched/malformed
+sign-offs, mixed submission refused with the unsigned sha named and nothing
+recorded, unlicensed refusal, accepted pair, gate-approved change reaching the
+portal). The CI check was rehearsed in a scratch repository: an unsigned
+commit exits 1, a matching sign-off exits 0, a wrong signer exits 1.
+
+## Vfs worker-failure leak (2026-12-03)
+
+Variant of the `JobSystem` constructor leak fixed in 4bc6b37a: `Vfs::Vfs`
+(`engine/platform/src/vfs.cpp`) started its io workers in the constructor with
+no guard, so a throwing `std::thread` construction (EAGAIN under thread
+exhaustion) left `Impl` and the already-running workers leaked while they
+waited on a queue owned by a never-constructed object. The constructor now
+stops the queue, joins the started workers, frees `Impl` and rethrows, with
+`reserve` inside the same guard.
+
+The other thread and handle sites were inspected: `cvar.cpp`
+(`LocalConsoleServer`) and `resource/src/asset_store.cpp` already handle a
+failed thread start by rolling back, the Vulkan/GLES Android probes own their
+allocations by design, and `poko_jni.cpp`'s surface swap leaks an
+`ANativeWindow` reference only if thread creation throws (probe app, not
+product code).
+
+MSVC ASan on Windows has no leak detection (`detect_leaks` is unsupported, and
+`tools/msvc/*.bat` set `ASAN_OPTIONS=detect_leaks=0`), so no runtime leak count
+is available on this toolchain; the normal-path ASan suite is clean for
+use-after-free and overflow. `ASAN_OPTIONS=detect_leaks=1` under Linux ASan or
+valgrind is the check that exercises the failure path.
+
+## COM-03 — Contributor onboarding ladder (2026-12-04)
+
+`server/identity/include/poko/identity/onboarding.hpp` puts the portal (COM-01)
+and the CLA/DCO gate (COM-02) on one ordered path from a verified account to
+Trusted. The ladder holds no state: the rung is derived from the portal profile
+and the CLA registry on every call, so two ladders over the same registries
+agree and a lost call cannot leave a stale rung behind.
+
+- `OnboardingRung` is `unregistered`, `verified`, `role_declared`,
+  `agreement_accepted`, `licensed`, `contributing`, `trusted`, `maintainer`.
+  `status()` also returns the one `next_step` that moves the contributor up.
+- Each rung refuses out of order with its own reason: a role before joining,
+  the agreement before the role, the CLA before the agreement, a change before
+  the CLA. The portal's own checks still run behind these, so a caller that
+  skips the ladder gets the portal's refusal, not a second policy.
+- `submit_change` takes the commit set and the reviewers only. It runs
+  `ContributionGate::submit`, throws the gate's reason on refusal, and hands
+  the portal `submission.dco_signed = verified.accepted` plus `author =
+  user_id`. That closes the last caller-asserted field: the portal's DCO flag
+  is now always the gate's verdict.
+- A refused change leaves the profile count, the CLA record and the gate's
+  accepted-commit count untouched, because the gate records nothing on
+  refusal and the portal throws before writing.
+- Five gate-verified changes reach Trusted; `next_step` stays "submit a
+  reviewed change" until the twenty accepted changes a maintainer nomination
+  needs. A revoked profile keeps its rung and badges but reports "access is
+  revoked", so the ladder never names a call that would throw.
+
+Verified 2026-12-04: `pokox_identity_step_up_test` passes with the COM-03
+block (each out-of-order rung refused, unsigned change and one-reviewer change
+counted zero, four changes leaving the contributor contributing, the fifth
+promoting to Trusted, nomination refused before twenty, offboarding keeping
+the count and badges while refusing submission). The identity set is 6/6 and
+the same binary is clean under MSVC ASan for use-after-free and overflow; that
+runtime has no leak detection on Windows, and the header owns no raw memory, so
+leaks are excluded by construction rather than measured.
+

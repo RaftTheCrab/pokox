@@ -91,6 +91,7 @@ struct ContributorProfile {
 
 struct ChangeSubmission {
   std::string author;
+  // Comes from ContributionGate::submit (cla_dco.hpp), never asserted by hand.
   bool dco_signed = false;
   std::vector<std::string> reviewers;
 };

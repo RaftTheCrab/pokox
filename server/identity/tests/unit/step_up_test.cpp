@@ -3,6 +3,8 @@
 // wrong code never binds; a revoked device cannot step up back to trust.
 #include "poko/identity/step_up.hpp"
 #include "poko/identity/contributor.hpp"
+#include "poko/identity/cla_dco.hpp"
+#include "poko/identity/onboarding.hpp"
 #include "poko/mod/audit.hpp"
 #include "poko/mod/case_book.hpp"
 #include "poko/mod/dashboard.hpp"
@@ -1663,6 +1665,156 @@ int main() {
            "an offboarded contributor cannot submit");
     throws([&] { portal.register_verified("dev-1"); }, "registering twice is refused");
     check(!portal.find("nobody").has_value(), "unknown accounts are not contributors");
+  }
+
+  {  // COM-02 acceptance: the CLA keeps copyright and licenses the work; a
+     // commit without a DCO sign-off is rejected, one unsigned commit refuses
+     // the whole submission, and the portal's dco_signed flag then has a
+     // verified source instead of a caller-asserted one.
+    ClaRegistry cla;
+    check(!cla.current("dev-4"), "no accepted CLA means not current");
+    auto acceptance = cla.accept("dev-4", kClaVersion);
+    check(acceptance.grant.keeps_copyright, "the contributor keeps copyright");
+    check(acceptance.grant.perpetual && acceptance.grant.worldwide &&
+              acceptance.grant.royalty_free && acceptance.grant.no_charge &&
+              acceptance.grant.irrevocable && acceptance.grant.sublicensable,
+          "the CLA grants a perpetual, worldwide, royalty-free licence");
+    check(cla.current("dev-4"), "the accepted version is current");
+    auto stored = cla.find("dev-4");
+    check(stored.has_value() && stored->version == kClaVersion,
+          "the acceptance carries its version");
+    bool stale = false;
+    try { cla.accept("dev-5", kClaVersion - 1); } catch (const std::runtime_error&) { stale = true; }
+    check(stale, "a stale CLA version is refused");
+
+    auto commit = [](std::string sha, std::string message) {
+      return Commit{std::move(sha), "Dev Four", "dev4@example.org", std::move(message)};
+    };
+    const std::string signed_off = "Signed-off-by: Dev Four <dev4@example.org>";
+
+    check(verify_dco(commit("c1", "Fix the tick loop\n\n" + signed_off + "\n")).accepted,
+          "a signed commit passes DCO");
+    check(verify_dco(commit("c2", "Fix the tick loop\r\n\r\n" + signed_off + "\r\n")).accepted,
+          "a CRLF commit message passes DCO");
+    auto unsigned_commit = verify_dco(commit("c3", "Fix the tick loop\n"));
+    check(!unsigned_commit.accepted, "an unsigned commit is rejected");
+    check(unsigned_commit.reason == "dco sign-off missing",
+          "the unsigned commit names the missing sign-off");
+    check(!verify_dco(commit("c4", "Fix the tick loop\n\nWe now require " + signed_off + "\n"))
+               .accepted,
+          "a sign-off mentioned in the body does not count");
+    auto other = verify_dco(
+        commit("c5", "Fix the tick loop\n\nSigned-off-by: Grace Hopper <grace@example.org>\n"));
+    check(!other.accepted && other.reason == "dco sign-off does not match the author",
+          "a sign-off for another identity is refused");
+    auto malformed = verify_dco(commit("c6", "Fix the tick loop\n\nSigned-off-by: Dev Four\n"));
+    check(!malformed.accepted && malformed.reason == "dco sign-off malformed",
+          "a sign-off without an email is malformed");
+
+    ContributionGate gate(cla);
+    auto mixed = gate.submit("dev-4", {commit("c7", "Fix the tick loop\n\n" + signed_off + "\n"),
+                                       commit("c8", "Fix the spawn race\n")});
+    check(!mixed.accepted, "one unsigned commit refuses the whole submission");
+    check(mixed.reason.find("c8") != std::string::npos, "the refusal names the unsigned commit");
+    check(gate.accepted_commits() == 0, "a refusal records nothing");
+    auto unlicensed = gate.submit("dev-5", {commit("c9", "Fix the tick loop\n\n" + signed_off + "\n")});
+    check(!unlicensed.accepted &&
+              unlicensed.reason == "cla is not accepted at the current version",
+          "a submission without the CLA is refused");
+    auto accepted = gate.submit("dev-4", {commit("c10", "Fix the tick loop\n\n" + signed_off + "\n"),
+                                          commit("c11", "Fix the spawn race\n\n" + signed_off + "\n")});
+    check(accepted.accepted && gate.accepted_commits() == 2,
+          "the CLA and signed commits are accepted");
+
+    ContributorPortal portal;
+    portal.register_verified("dev-4");
+    portal.declare_role("dev-4", ContributionRole::code_contributor);
+    portal.accept_agreement("dev-4", kContributorAgreementVersion);
+    ChangeSubmission submission;
+    submission.author = "dev-4";
+    submission.dco_signed = accepted.accepted;
+    submission.reviewers = {"reviewer-a", "reviewer-b"};
+    check(portal.submit_change("dev-4", submission) == 1,
+          "a gate-approved change reaches the portal signed");
+  }
+
+  {  // COM-03 acceptance: the onboarding ladder — one ordered path from a
+     // verified account to Trusted. Every rung refuses out of order, the DCO
+     // flag comes from the gate, and five verified changes promote.
+    ClaRegistry cla;
+    ContributorPortal portal;
+    OnboardingLadder ladder(portal, cla);
+    const std::vector<std::string> reviewers{"reviewer-a", "reviewer-b"};
+    const auto change = [](const std::string& sha, const std::string& note) {
+      return Commit{sha, "Dev Six", "dev6@example.org",
+                    "Change " + note + "\n\nSigned-off-by: Dev Six <dev6@example.org>\n"};
+    };
+    const auto refused = [](auto&& fn) {
+      try { fn(); } catch (const std::exception&) { return true; }
+      return false;
+    };
+
+    check(ladder.status("dev-6").rung == OnboardingRung::unregistered,
+          "an unknown account is unregistered");
+    check(ladder.status("dev-6").next_step == "verify the account",
+          "the first rung names its step");
+    check(refused([&] { ladder.declare_role("dev-6", ContributionRole::code_contributor); }),
+          "a role before joining is refused");
+    check(ladder.join("dev-6").rung == OnboardingRung::verified, "joining verifies the account");
+    check(refused([&] { ladder.accept_agreement("dev-6", kContributorAgreementVersion); }),
+          "the agreement before the role is refused");
+    check(ladder.declare_role("dev-6", ContributionRole::code_contributor).rung ==
+              OnboardingRung::role_declared,
+          "declaring a role moves the rung");
+    check(refused([&] { ladder.sign_cla("dev-6", kClaVersion); }),
+          "the CLA before the agreement is refused");
+    check(ladder.accept_agreement("dev-6", kContributorAgreementVersion).rung ==
+              OnboardingRung::agreement_accepted,
+          "accepting the agreement moves the rung");
+    check(ladder.status("dev-6").next_step == "sign the CLA", "the next step is the CLA");
+    check(refused([&] { ladder.submit_change("dev-6", {change("s0", "one")}, reviewers); }),
+          "a change before the CLA is refused");
+    check(ladder.sign_cla("dev-6", kClaVersion).rung == OnboardingRung::licensed,
+          "signing the CLA reaches the licensed rung");
+
+    check(refused([&] {
+            ladder.submit_change("dev-6",
+                                 {Commit{"s1", "Dev Six", "dev6@example.org", "Unsigned change\n"}},
+                                 reviewers);
+          }),
+          "an unsigned change is refused by the gate");
+    check(ladder.status("dev-6").accepted_changes == 0,
+          "a refused change leaves the count at zero");
+    check(refused([&] { ladder.submit_change("dev-6", {change("s2", "two")}, {"reviewer-a"}); }),
+          "one reviewer is refused after the gate passes");
+    check(ladder.status("dev-6").accepted_changes == 0,
+          "a refused review leaves the count at zero");
+
+    for (int i = 1; i <= 4; ++i) {
+      check(ladder.submit_change("dev-6", {change("u" + std::to_string(i), "step")}, reviewers) ==
+                i,
+            "each gate-verified change counts");
+    }
+    const auto four = ladder.status("dev-6");
+    check(four.rung == OnboardingRung::contributing && four.accepted_changes == 4,
+          "four changes leave the contributor contributing");
+    check(ladder.submit_change("dev-6", {change("u5", "five")}, reviewers) == 5,
+          "the fifth change is accepted through the ladder");
+    const auto trusted = ladder.status("dev-6");
+    check(trusted.rung == OnboardingRung::trusted, "five verified changes promote to Trusted");
+    check(trusted.next_step == "submit a reviewed change",
+          "a fresh trusted contributor is short of a nomination");
+    check(refused([&] { ladder.nominate_maintainer("dev-6"); }),
+          "a nomination before twenty changes is refused");
+
+    ladder.offboard("dev-6");
+    check(refused([&] { ladder.submit_change("dev-6", {change("u6", "six")}, reviewers); }),
+          "an offboarded contributor cannot submit");
+    const auto revoked = ladder.status("dev-6");
+    check(revoked.accepted_changes == 5 && revoked.rung == OnboardingRung::trusted,
+          "offboarding keeps the accepted count, the badges and the trust");
+    check(revoked.next_step == "access is revoked",
+          "a revoked contributor is told so instead of the next rung");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
