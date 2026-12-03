@@ -27,7 +27,7 @@ The first attempt failed miserably—the scope was huge, the architecture wasn't
 - [Building from Source](#building-from-source)
 - [Project Layout](#project-layout)
 - [How to Contribute](#how-to-contribute)
-- [FAQ](#faq)
+- [FAQ](FAQ.md)
 - [Credits & Acknowledgements](#credits--acknowledgements)
 - [Third-Party Libraries & Credits](#third-party-libraries--credits)
 - [License](#license)
@@ -92,6 +92,7 @@ The player client for browsing, downloading, and playing games.
 
 The creator toolset for building, testing, and shipping games to PokoX.
 
+- **3D Scene & Game Editor**: Assemble 3D worlds, configure entities and physics, and test gameplay deterministically inside the Studio viewport.
 - **Visual UI Maker**: Build responsive, resolution-independent menus and HUDs in `.ui.json` with a deterministic layout solver, 9-slice styling, and live bindings to game state. UI markup stays separate from code.
 - **Asset packaging**: Convert 3D models, textures, and scenes into deduplicated, signed `.pkx` bundles.
 - **Mute workflow**: Write scripts alongside scenes with built-in compilation, determinism checks, capability audits, and a debug console.
@@ -164,7 +165,7 @@ enum ShopError { Insufficient, SoldOut, InvalidId }
 
 - **Account & Device Security**: Accounts bind to device keypairs (up to five devices per account), with OTP step-up verification for sensitive actions and impossible-travel session checks.
 - **Deduplicated Downloads**: Content-addressed chunks share common assets across games and updates, verified by SHA-256 inside an 8 GB LRU cache.
-- **Pokoins (Virtual Economy)**: A reputation-only currency backed by a double-entry ledger—no real money enters or leaves the platform. Players earn weekly grants, creators earn play payouts verified by activity-proof challenges, and games can issue shares that pay pro-rata dividends from a 15% marketplace tax pool.
+- **Pokoins (Virtual Economy)**: A reputation-only currency backed by a double-entry ledger—no real money enters or leaves the platform. Players earn weekly grants, creators earn play payouts verified by activity-proof challenges, and (when the Exchange is enabled in a future release) games can issue shares that pay pro-rata dividends from a 15% marketplace tax pool.
 - **Localization & Accessibility**: Interactive UI widgets expose accessibility nodes automatically, with full CLDR plural rules, right-to-left (RTL) layout flipping, and SDF font fallback chains.
 
 ---
@@ -303,14 +304,23 @@ flowchart LR
 
 ## Supported Platforms & Requirements
 
-| Target | Minimum OS | Graphics Backends (Target) | Notes |
+| Target | Status / Minimum OS | Graphics Backends (Target) | Notes |
 |---|---|---|---|
-| **Windows** | Windows 11+ (x64) | Direct3D 12 (preferred), Vulkan, OpenGL 4.6 fallback | Used for PokoX, Poko Studio, and Poko Mod |
-| **Android** | Android 11+ (ARM64) | Vulkan (preferred), OpenGL ES 3.2 fallback | Used for PokoX and Poko Studio |
-| **Linux** | Development / CI host | Vulkan / OpenGL | Used for building and automated tests (not a release target) |
+| **Windows** | Windows 11+ (x64) | Direct3D 12 (preferred), Vulkan, OpenGL 4.6 fallback | PokoX, Poko Studio, and Poko Mod |
+| **Android** | Android 11+ (ARM64) | Vulkan (preferred), OpenGL ES 3.2 fallback | PokoX and Poko Studio |
+| **Linux** | **Coming Soon** *(Late 2027, if project succeeds)* | Vulkan / OpenGL | Currently used for development & CI tests; desktop release planned for Late 2027 |
+| **macOS** | **Coming Soon** *(Late 2027, if project succeeds)* | Metal / Vulkan (MoltenVK) | Planned for Late 2027 if the project succeeds |
 
-- **To play**: No paid accounts or special hardware required; cached single-player games run offline within an 8 GB LRU chunk cache.
-- **To build from source**: CMake 3.28+, a C++20 compiler (MSVC on Windows, GCC/Clang on Linux), Git, Python 3.9+ (for tests), Rust (for the Windows `egui` shell), and vcpkg + DiligentCore for graphics-enabled builds.
+### Player & Creator Requirements
+- **Architecture:** 64-bit x86_64 (Windows) or ARM64 (Android)
+- **Memory (RAM):** 4 GB minimum (8 GB+ recommended for Poko Studio)
+- **Graphics:** GPU supporting Direct3D 12, Vulkan 1.1+, or OpenGL 4.6 (Windows); Vulkan 1.1+ or OpenGL ES 3.2 (Android)
+- **Storage:** ~500 MB for the client, plus up to **8 GB** for the local LRU `.pkx` chunk cache (cached single-player games run offline)
+- **Network:** Internet connection for sign-in, multiplayer, and game downloads (offline play works for already-cached single-player games)
+- **Account:** Free account (13+ for online play; under-13 supported via offline Guest Mode)
+
+### Building from Source
+- CMake 3.28+, a C++20 compiler (MSVC on Windows, GCC/Clang on Linux), Git, Python 3.9+ (for tests), Rust (for the Windows `egui` shell), and `vcpkg` + DiligentCore for graphics-enabled builds.
 
 ---
 
@@ -372,22 +382,6 @@ Contributors are welcome—anyone who submits a bug fix, pull request, or improv
 
 ---
 
-## FAQ
-
-**Is PokoX really free?**
-Yes. Project Poko is a non-profit, \$0-budget project. There are no paid platform tiers, no subscriptions, and Pokoins cannot be bought with real money.
-
-**Can developers earn money on PokoX?**
-Yes—creators can sell their own copyright-owned games, access keys, or standalone assets externally (e.g., on their own site or storefront) with PokoX taking 0%. However, player-to-player real-money trading (like selling in-game pets or items for cash) and Pokoins cash-outs are strictly prohibited.
-
-**Why is the source code public if it isn't MIT or GPL?**
-Transparency. As a non-profit without budget for commercial Windows 11 code-signing certificates or paid Android store infrastructure, making the code inspectable lets anyone audit how the apps work and verify local builds. You can contribute bug fixes, but you cannot copy or re-release the project as your own.
-
-**Why aren't the apps ready to download yet?**
-The deterministic engine, Mute VM, and server authority layers are built and tested first so that cross-platform simulation hashes match before the full PokoX, Poko Studio, and Poko Mod UIs ship.
-
----
-
 ## Credits & Acknowledgements
 
 - **Founding & Planning**: **Raft-The-Crab** — Founder, project planner, and lead vision.
@@ -422,4 +416,10 @@ Project Poko / PokoX is **source-available proprietary software**—made publicl
 
 ## Contact
 
-For questions, inquiries, or legal/licensing requests, reach out to our official email: **support@pokox.dpdns.org**.
+- **General Support & Appeals:** `support@pokox.dpdns.org`
+- **Legal & Licensing:** `legal@pokox.dpdns.org`
+- **Privacy & Data Requests:** `privacy@pokox.dpdns.org`
+- **Security Vulnerabilities:** `security@pokox.dpdns.org`
+- **Copyright & Takedowns:** `dmca@pokox.dpdns.org`
+
+See also [FAQ.md](FAQ.md) for common questions.
