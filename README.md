@@ -36,7 +36,7 @@ The first attempt failed miserably—the scope was huge, the architecture wasn't
 | Application | Who it's for | Platforms | What it does |
 |---|---|---|---|
 | **PokoX** | Players | Windows, Android | Game launcher, `.pkx` chunk streaming, offline play, multiplayer client |
-| **Poko Studio** | Creators | Windows, Android | Visual UI Maker, asset packager, Mute editor/debugger, publishing preflight |
+| **Poko Studio** | Creators | Windows, Android | 3D scene & game editor, Mute IDE/debugger, Visual UI Maker, `.pkx` asset packager, publishing preflight |
 | **Poko Mod** | Moderators | Windows | Live server/session browser, `.pkB` replay viewer, dual-vote case management |
 
 ---
