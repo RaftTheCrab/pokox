@@ -71,7 +71,9 @@ VersionedLoadResult load_versioned_cbor(std::string_view bytes,
                              "schemaWord must be text");
       return out;
     }
-    const std::string& word = *sw->second.string;
+    // Copied: mig->apply() rewrites (and may reallocate) out.root, which would
+    // dangle a reference into the old map.
+    const std::string word = *sw->second.string;
     if (word == spec.target_word) {
       break;
     }

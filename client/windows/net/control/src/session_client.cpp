@@ -154,6 +154,8 @@ bool SessionClient::handle_frame(const std::vector<std::uint8_t>& payload) {
       return true;
     }
   }
+  // Verb replies after JOIN (for example "OK LEAVE") travel unframed, so the
+  // raw-text path below is part of the protocol, not a fallback.
   const std::string text = as_text(payload);
   if (is_tick_broadcast(text)) {
     latest_snap_ = text;
@@ -188,7 +190,9 @@ std::string SessionClient::poll(int timeout_ms) {
     }
     feed();
     if (!latest_snap_.empty() || !sock_.is_open() || timeout_ms <= 0) break;
-    if (!got_bytes) waited += 20;
+    // Charge every iteration, not just idle ones: a stream that keeps sending
+    // non-tick frames would otherwise spin here forever.
+    waited += 20;
   } while (waited < timeout_ms);
   return latest_snap_;
 }
@@ -200,14 +204,22 @@ void SessionClient::adopt_ticket(const std::vector<std::string>& words) {
     return;
   }
   JoinTicket next;
-  next.session_id = static_cast<std::uint32_t>(std::stoul(words[2]));
-  next.slot_id = static_cast<std::uint32_t>(std::stoul(words[3]));
-  next.version = static_cast<std::uint32_t>(std::stoul(words[4]));
-  next.nonce = std::stoull(words[5]);
-  const std::string& hex = words[6];
-  for (std::size_t i = 0; i + 1 < hex.size(); i += 2)
-    next.frame_key.push_back(static_cast<std::uint8_t>(std::stoul(hex.substr(i, 2), nullptr, 16)));
-  next.tick = std::stoull(words[7]);
+  try {
+    next.session_id = static_cast<std::uint32_t>(std::stoul(words[2]));
+    next.slot_id = static_cast<std::uint32_t>(std::stoul(words[3]));
+    next.version = static_cast<std::uint32_t>(std::stoul(words[4]));
+    next.nonce = std::stoull(words[5]);
+    const std::string& hex = words[6];
+    for (std::size_t i = 0; i + 1 < hex.size(); i += 2)
+      next.frame_key.push_back(
+          static_cast<std::uint8_t>(std::stoul(hex.substr(i, 2), nullptr, 16)));
+    next.tick = std::stoull(words[7]);
+  } catch (const std::exception&) {
+    // std::stoul/stoull throw on junk or overflow; a malformed reply must not
+    // unwind out of poll(), whose contract is to return a string.
+    last_error_ = "malformed JOIN reply";
+    return;
+  }
   ticket_ = std::move(next);
   next_seq_ = 1;
   seen_.clear();

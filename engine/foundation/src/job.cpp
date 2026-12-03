@@ -83,7 +83,9 @@ struct JobSystem::Impl {
       slot.body = nullptr;
       slot.deps = 0;
       slot.dependents.clear();
-      ++slot.generation;  // a token from before this batch is now stale
+      // Masked to the 16 bits encode() keeps, so a retired slot never
+      // produces a token whose generation field aliases another slot's.
+      slot.generation = (slot.generation + 1) & 0xFFFFu;
     }
     ready.clear();
   }
@@ -193,6 +195,13 @@ JobSystem::Token JobSystem::submit(std::span<const Token> dependencies,
       ++impl_->completed_ok;
     } else {
       ++impl_->failed;
+    }
+    // Release dependents exactly as the worker path does; dropping them here
+    // would leave their dep counts permanently above zero.
+    for (Token dependent : slot->dependents) {
+      Slot* target = impl_->live(dependent);
+      if (target == nullptr) continue;
+      if (--target->deps == 0) impl_->ready.push_back(dependent);
     }
     slot->dependents.clear();
     --impl_->outstanding;

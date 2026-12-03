@@ -120,6 +120,16 @@ bool canonicalize_relative(std::string_view rel,
       segments.pop_back();
       continue;
     }
+#ifdef _WIN32
+    // Win32 strips trailing dots and spaces from each component, so ".. "
+    // reaches the filesystem as ".." while this validator sees an ordinary
+    // name; reject it instead of resolving outside the mount.
+    if (seg.back() == '.' || seg.back() == ' ') {
+      out_error = make_error(VfsErrc::invalid_path,
+                             "component ends with a dot or space");
+      return false;
+    }
+#endif
     if (is_windows_reserved_device(seg)) {
       out_error = make_error(VfsErrc::invalid_path,
                              "reserved device name in path");
@@ -171,8 +181,15 @@ struct Vfs::Impl {
       try {
         job.promise.set_value(read_sync(job.path));
       } catch (...) {
-        // Caller may have dropped the future or an unexpected error occurred;
-        // never let an exception escape a worker thread.
+        // Never let an exception escape a worker thread; failing the future
+        // (rather than leaving it unfulfilled) keeps get() from throwing
+        // future_error at the caller.
+        try {
+          VfsReadResult failed;
+          failed.error = make_error(VfsErrc::io_failed, job.path);
+          job.promise.set_value(std::move(failed));
+        } catch (...) {
+        }
       }
     }
   }

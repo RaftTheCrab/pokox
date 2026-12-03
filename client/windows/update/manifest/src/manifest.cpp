@@ -129,7 +129,7 @@ constexpr std::uint64_t kMaxPayloadBytes = std::uint64_t{1} << 33;
   if (path.size() >= 2 && path[1] == ':') return false;
   std::size_t start = 0;
   while (true) {
-    const std::size_t slash = path.find('/', start);
+    std::size_t slash = path.find_first_of("/\\", start);
     const std::string_view part =
         slash == std::string_view::npos ? path.substr(start) : path.substr(start, slash - start);
     if (part.empty() || part == "." || part == "..") return false;

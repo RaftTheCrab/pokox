@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <system_error>
 #include <utility>
 
@@ -558,11 +559,12 @@ WriteErrc write_crash_dir(const std::string& dir, const Report& report,
 
 void record_log_line(std::string_view line) noexcept {
   try {
-    g_lines_lock.lock();
+    // A guard, not lock()/unlock(): clip() allocates, and a throw here would
+    // otherwise leave the mutex held forever.
+    std::lock_guard guard(g_lines_lock);
     const std::uint64_t index = g_line_count.load(std::memory_order_relaxed);
     g_lines[index % kMaxLogLines] = clip(line, kMaxLogLineChars);
     g_line_count.store(index + 1, std::memory_order_release);
-    g_lines_lock.unlock();
   } catch (...) {
   }
 }
@@ -577,24 +579,24 @@ void record_frame(FrameSample sample) noexcept {
 
 void set_build_id(std::string_view build_id) noexcept {
   try {
-    g_meta_lock.lock();
+    std::lock_guard guard(g_meta_lock);
     g_build_id = clip(build_id, 128);
-    g_meta_lock.unlock();
   } catch (...) {
   }
 }
 
 void snapshot_log(std::vector<std::string>& out) noexcept {
   try {
-    g_lines_lock.lock();
-    const std::uint64_t total = g_line_count.load(std::memory_order_acquire);
-    const std::uint64_t count = std::min<std::uint64_t>(total, kMaxLogLines);
     std::vector<std::string> lines;
-    lines.reserve(static_cast<std::size_t>(count));
-    for (std::uint64_t i = total - count; i < total; ++i) {
-      lines.push_back(g_lines[i % kMaxLogLines]);
+    {
+      std::lock_guard guard(g_lines_lock);
+      const std::uint64_t total = g_line_count.load(std::memory_order_acquire);
+      const std::uint64_t count = std::min<std::uint64_t>(total, kMaxLogLines);
+      lines.reserve(static_cast<std::size_t>(count));
+      for (std::uint64_t i = total - count; i < total; ++i) {
+        lines.push_back(g_lines[i % kMaxLogLines]);
+      }
     }
-    g_lines_lock.unlock();
     out.insert(out.end(), std::make_move_iterator(lines.begin()),
                std::make_move_iterator(lines.end()));
   } catch (...) {

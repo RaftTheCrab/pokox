@@ -126,18 +126,21 @@ bool SdlPlatform::poll_event(Event& event, EventObserver observer, void* user) n
     }
     if (raw.type == SDL_EVENT_MOUSE_MOTION &&
         (raw.motion.state & SDL_BUTTON_LMASK)) {
+      event = {};
       event.type = EventType::mouse_motion;
       event.dx = static_cast<float>(raw.motion.xrel);
       event.dy = static_cast<float>(raw.motion.yrel);
       return true;
     }
     if (raw.type == SDL_EVENT_MOUSE_BUTTON_DOWN || raw.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+      event = {};
       event.type = EventType::mouse_button;
       event.button = static_cast<std::uint8_t>(raw.button.button);
       event.pressed = raw.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
       return true;
     }
     if (raw.type == SDL_EVENT_MOUSE_WHEEL) {
+      event = {};
       event.type = EventType::mouse_wheel;
       event.wheel = static_cast<float>(raw.wheel.y);
       return true;

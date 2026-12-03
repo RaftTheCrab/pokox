@@ -3,6 +3,7 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -11,7 +12,15 @@ import unittest
 OPTIONS = None
 PROJECT = Path(__file__).resolve().parents[4]
 SOURCE_FILES = ("CMakeLists.txt",)
-SOURCE_TREES = ("engine", "mute", "client/windows", "server/identity", "server/net", "server/authority", "server/matchmaker", "server/host", "studio", "tools/assetpack", "tools/version/cmake")
+SOURCE_TREES = (
+    "engine", "mute", "client/windows",
+    "server/authority", "server/economy", "server/host", "server/identity",
+    "server/matchmaker", "server/mod", "server/net", "server/publishing",
+    "studio", "tools/assetpack", "tools/publisher", "tools/version/cmake",
+)
+LIBRARY_BLOCK = re.compile(r"add_library\(\s*\w+\s+STATIC\s+([^)]*)\)", re.S)
+SOURCE_TOKEN = re.compile(
+    r"((?:engine|mute|client|server|studio|tools|shared)/[\w./-]+\.(?:cpp|cc|cxx|h|hpp))")
 COPY_IGNORE = shutil.ignore_patterns(
     ".git", "__pycache__", "*.py[cod]", "build-*", "artifacts", "graphify-out",
     ".workbuddy-ai", ".serena", "target", "node_modules", ".vs", "*.exe", "*.lib",
@@ -46,6 +55,19 @@ def copy_sources(root: Path) -> None:
         if not source.is_dir():
             raise AssertionError(f"missing source tree: {relative}")
         shutil.copytree(source, root / relative, ignore=COPY_IGNORE, dirs_exist_ok=True)
+
+
+def check_library_sources(root: Path) -> None:
+    """Fail with the missing trees instead of CMake's "No SOURCES" error."""
+    text = (PROJECT / "CMakeLists.txt").read_text(encoding="utf-8")
+    missing = sorted({
+        token
+        for block in LIBRARY_BLOCK.findall(text)
+        for token in SOURCE_TOKEN.findall(block)
+        if not (root / token).is_file()
+    })
+    if missing:
+        raise AssertionError("library sources not copied: " + ", ".join(missing))
 
 
 def build_env() -> dict[str, str]:
@@ -106,6 +128,7 @@ class VersionIntegrationTests(unittest.TestCase):
             root = Path(temp) / "source"
             build = Path(temp) / "build"
             copy_sources(root)
+            check_library_sources(root)
             configure = [OPTIONS.cmake, "-S", str(root), "-B", str(build),
                          "-G", OPTIONS.generator, "-DBUILD_TESTING=OFF",
                          "-DPOKO_WITH_DEPENDENCIES=OFF", "-DCMAKE_BUILD_TYPE=Debug",
