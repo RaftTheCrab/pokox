@@ -31,9 +31,9 @@ Please include:
 - This repository contains planning documents, engine foundations, and
   asset tooling. Much of the planned attack surface (network protocol,
   economy ledger, moderation) is not yet implemented.
-- Reports about the pre-launch legal documents under `docs/legal/` should go
-  through the maintainers (`pokox.commercial@gmail.com`); those documents are
-  pre-launch (not final) and not yet shipped policy.
+- Reports about the legal and policy documents under `docs/legal/` should go
+  through the maintainers (`legal@pokox.dpdns.org`), and security reports to
+  `security@pokox.dpdns.org`.
 
 ## Supported versions
 

@@ -1,10 +1,8 @@
-> **PRE-LAUNCH (NOT FINAL).** Not legal advice. See [`docs/plan/08-publishing-and-versions.md`](../plan/08-publishing-and-versions.md), [`docs/plan/18-contributors.md`](../plan/18-contributors.md), and [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md).
-
 # Developer Agreement
 
-**Effective Date:** `2026-12-02 (Pre-Launch)`  
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`
+**Effective Date:** `2026-12-03`  
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`
 
 This Developer Agreement ("**Agreement**") governs your use of **Poko Studio** and the **PokoX** publishing pipeline to create, test, package, and distribute games, worlds, and assets ("**Developer Content**") on the Platform operated by **Project Poko** ("**PokoX**", "**we**", "**us**", or "**our**"). This Agreement supplements our [Terms of Service](ToS.md).
 
@@ -69,7 +67,7 @@ Developers may independently sell access to their own copyright-owned games, sup
 
 1. **Takedown Mechanics.** A takedown atomically moves the live release pointer, marks the release taken down, writes an append-only audit event, invalidates edge caches, and preserves the ledger.
 2. **Refunds.** Where a game with active Exchange shares is taken down or delisted, shareholders are refunded in Pokoins in accordance with the [Marketplace and Exchange Terms](Marketplace-and-Exchange-Terms.md).
-3. **Suspension.** PokoX may suspend publishing privileges, hold payouts, or remove Developer Content for violations of this Agreement, the [Community Guidelines](Community-Guidelines.md), or a valid [DMCA Policy](DMCA-Policy.md) notice.
+3. **Suspension.** PokoX may suspend publishing privileges, hold payouts, or remove Developer Content for violations of this Agreement, the [Community Guidelines](Community-Guidelines.md), or a valid [Copyright & Takedown Policy](DMCA-Policy.md) notice.
 
 ---
 

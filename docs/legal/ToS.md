@@ -1,12 +1,10 @@
-> **PRE-LAUNCH (NOT FINAL).** Not legal advice. See [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md).
-
 # Terms of Service
 
-**Effective Date:** `2026-12-02 (Pre-Launch)`  
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`
+**Effective Date:** `2026-12-03`  
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`
 
-These Terms of Service ("**Terms**") govern your access to and use of **PokoX**, **Poko Studio**, **Poko Mod**, and related websites, APIs, and services (collectively, the "**Platform**" or "**Service**") operated by **Project Poko** ("**PokoX**", "**we**", "**us**", or "**our**").
+These Terms of Service ("**Terms**") govern your access to and use of **PokoX**, **Poko Studio**, **Poko Mod**, and related websites, APIs, and services (collectively, the "**Platform**" or "**Service**") operated by **Project Poko** (an independent, non-profit community project maintained in the Republic of the Philippines; "**PokoX**", "**we**", "**us**", or "**our**").
 
 By creating an account, launching the software, or accessing any part of the Platform, you agree to be bound by these Terms, our [Privacy Policy](Privacy-Policy.md), [End User License Agreement](EULA.md), [Community Guidelines](Community-Guidelines.md), [Virtual Currency and Refund Terms](Virtual-Currency-and-Refund-Terms.md), and any other policies referenced herein (collectively, the "**Agreements**"). If you do not agree, do not use the Platform.
 
@@ -15,9 +13,9 @@ By creating an account, launching the software, or accessing any part of the Pla
 ## 1. Eligibility and Accounts
 
 1. **Age Requirements.**
-   - **Under 13 (or higher applicable digital consent age):** You may not create an online account without verifiable parental consent in accordance with our [Children's Privacy Notice](Childrens-Privacy-Notice.md). Restricted child accounts have no chat access, no Exchange access, and capped virtual currency grants.
-   - **Ages 13–17:** You may use the Platform only with the consent of a parent or legal guardian who agrees to be bound by these Terms on your behalf. Users aged 13–17 have filtered chat, lower spend caps, and **no access** to the Marketplace Exchange.
-   - **Ages 18 and Over:** Full Platform eligibility, including Exchange access where permitted by local law and subject to applicable account standing requirements.
+   - **Under 13 (or higher applicable digital consent age in your jurisdiction):** Online accounts are **not available** in v1. Users under 13 may only use **offline Guest Mode** (cached single-player gameplay with no online state, no chat, and no personal data collection). See our [Children's Privacy Notice](Childrens-Privacy-Notice.md).
+   - **Ages 13–17:** You may create an account and use the Platform only with the consent of a parent or legal guardian who agrees to be bound by these Terms on your behalf. Users aged 13–17 have filtered chat, lower spend caps, and **no access** to the Marketplace Exchange.
+   - **Ages 18 and Over:** Full Platform eligibility (subject to feature availability; the Exchange is disabled in v1).
 2. **Account Registration and Guest Access.**
    - An account is required for online play, publishing, moderation, and economy features.
    - Guest access permits cached single-player gameplay only; guest sessions have no online state, no Pokoins, and telemetry disabled.
@@ -51,7 +49,7 @@ You agree to comply with the [Community Guidelines](Community-Guidelines.md) and
 
 1. **Pokoins.** Pokoins are virtual units usable solely within PokoX. They have **zero cash value**, cannot be purchased with or redeemed for real-world currency, and are non-transferable outside the Platform. See the [Virtual Currency and Refund Terms](Virtual-Currency-and-Refund-Terms.md) for full rules governing grants, activity proof, holds, and reversals.
 2. **Authoritative Ledger.** The server-side double-entry ledger is the sole source of truth for Pokoins and share balances. Lost, erased, or client-reported balances are not restored outside the published reversal process.
-3. **Marketplace and Exchange.** Asset listings and game support shares are governed by the [Marketplace and Exchange Terms](Marketplace-and-Exchange-Terms.md). Game shares are virtual support units only—not financial securities, equity, or investment instruments—and carry no promise of return.
+3. **Marketplace and Exchange.** Asset listings (and, when enabled in a future release, game support shares) are governed by the [Marketplace and Exchange Terms](Marketplace-and-Exchange-Terms.md). **The Exchange (game support shares, bonding curve, and dividends) is disabled in v1.** Game shares, when enabled, are virtual support units only—not financial securities, equity, or investment instruments—and carry no promise of return.
 
 ---
 
@@ -60,7 +58,7 @@ You agree to comply with the [Community Guidelines](Community-Guidelines.md) and
 1. **Your Ownership.** You retain all copyright and other intellectual property rights in the games, source code, `.pkx` packages, and assets you create and submit ("**User Content**").
 2. **License to PokoX.** By submitting User Content, you grant Project Poko a worldwide, non-exclusive, royalty-free, sublicensable (solely as necessary to operate infrastructure and content delivery) license to host, store, reproduce, chunk, transmit, cache, and display your User Content for the purpose of operating, securing, and improving the Platform. This license ends upon takedown or deletion of the User Content, subject to cached backups, active audit/case preservation, and published refund rules.
 3. **Creator Terms.** Publishing games or assets to PokoX is additionally governed by the [Developer Agreement](Developer-Agreement.md).
-4. **Copyright Infringement (DMCA).** We respond to notices of alleged copyright infringement in accordance with our [DMCA Policy](DMCA-Policy.md).
+4. **Copyright Infringement & Takedowns.** We respond to notices of alleged copyright infringement in accordance with our [Copyright & Takedown Policy](DMCA-Policy.md).
 
 ---
 
@@ -69,7 +67,7 @@ You agree to comply with the [Community Guidelines](Community-Guidelines.md) and
 1. **Review Process.** Suspicion signals and user reports create a review case; no single automated signal results in an instant permanent ban. Punitive enforcement actions require **two distinct moderator votes** (claim and approval may not come from the same device-bound key).
 2. **Reason Codes and Confidentiality.** Enforcement notices state a standardized reason code and case reference without disclosing moderator identities.
 3. **Enforcement Ladder.** Depending on severity and history, actions may include warnings, chat mutes, temporary bans (1, 7, or 30 days), permanent bans, asset removal, game takedown, share-trade suspension, or payout holds.
-4. **Appeals.** You may appeal an enforcement action within **30 days** of notice via `pokox.commercial@gmail.com` (or the in-app appeals flow).
+4. **Appeals.** You may appeal an enforcement action within **30 days** of notice via `support@pokox.dpdns.org` (or the in-app appeals flow).
 5. **Account Termination.** Upon account deletion or termination, personally identifiable information is scrubbed after 30 days in accordance with our [Privacy Policy](Privacy-Policy.md), while ledger entries are retained permanently under a pseudonymized (hashed) user identifier to preserve ledger conservation.
 
 ---
@@ -104,7 +102,7 @@ We may update these Terms from time to time. Material changes will be notified a
 
 ## 11. Governing Law and Dispute Resolution
 
-These Terms are governed by applicable law in the jurisdiction where Project Poko operates, without regard to conflict-of-law principles, unless mandatory consumer protection laws in your jurisdiction require otherwise.
+These Terms are governed by the laws of the **Republic of the Philippines**, without regard to conflict-of-law principles, unless mandatory consumer protection laws in your country of residence require otherwise.
 
 ---
 
@@ -113,4 +111,4 @@ These Terms are governed by applicable law in the jurisdiction where Project Pok
 - **Severability:** If any provision is held unenforceable, the remaining provisions remain in full force.
 - **Entire Agreement:** These Terms and the referenced Agreements constitute the entire agreement between you and Project Poko regarding the Platform.
 - **No Waiver:** Failure to enforce a provision is not a waiver of the right to do so later.
-- **Contact:** Legal notices and questions may be sent to `pokox.commercial@gmail.com`.
+- **Contact:** Legal notices and questions may be sent to `legal@pokox.dpdns.org`.

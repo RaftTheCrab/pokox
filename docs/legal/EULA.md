@@ -1,10 +1,8 @@
-> **PRE-LAUNCH (NOT FINAL).** Not legal advice. See [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md).
-
 # End User License Agreement (EULA)
 
-**Effective Date:** `2026-12-02 (Pre-Launch)`  
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`
+**Effective Date:** `2026-12-03`  
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`
 
 This End User License Agreement ("**EULA**") is a legal agreement between you and **Project Poko** ("**PokoX**", "**we**", "**us**", or "**our**") governing your installation and use of the **PokoX** player client, **Poko Studio** creator toolset, **Poko Mod** moderation client, and the bundled **Mute** runtime and engine libraries (collectively, the "**Software**").
 
@@ -80,4 +78,4 @@ THE SOFTWARE IS PROVIDED **"AS IS"**, WITHOUT WARRANTY OF ANY KIND. TO THE MAXIM
 
 ## 8. Governing Law and Contact
 
-This EULA is governed by applicable law as set forth in the [Terms of Service](ToS.md). Questions regarding this EULA may be directed to `pokox.commercial@gmail.com`.
+This EULA is governed by applicable law as set forth in the [Terms of Service](ToS.md). Questions regarding this EULA may be directed to `legal@pokox.dpdns.org`.

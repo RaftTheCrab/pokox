@@ -1,22 +1,20 @@
-> **PRE-LAUNCH (NOT FINAL) (LEG-04).** Not legal advice. Register a designated DMCA agent before public launch. See [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md) and [`docs/plan/08-publishing-and-versions.md`](../plan/08-publishing-and-versions.md).
+# Copyright & Takedown Policy
 
-# DMCA Copyright Policy
+**Effective Date:** `2026-12-03`  
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`
 
-**Effective Date:** `2026-12-02 (Pre-Launch)`  
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`
-
-**Project Poko** ("**PokoX**", "**we**", "**us**", or "**our**") respects the intellectual property rights of creators and expects all users and developers to do the same. We respond expeditiously to valid notices of alleged copyright infringement in accordance with the U.S. Digital Millennium Copyright Act (17 U.S.C. § 512) ("**DMCA**") and comparable applicable laws.
+**Project Poko** (operated from the Republic of the Philippines; "**PokoX**", "**we**", "**us**", or "**our**") respects the intellectual property rights of creators and expects all users and developers to do the same. We respond promptly to valid notices of alleged copyright infringement in accordance with the **Intellectual Property Code of the Philippines (R.A. 8293)** and international copyright standards.
 
 ---
 
-## 1. Designated DMCA Agent
+## 1. Copyright Takedown Contact
 
-A designated DMCA agent must be registered with the U.S. Copyright Office prior to public launch (`LEG-04`). Contact details will also be published in `/.well-known/security.txt` and the footer of every Platform application:
+Project Poko is a non-profit community project operated from the Philippines and does **not** currently maintain a U.S. Copyright Office registered DMCA agent. Good-faith copyright takedown notices and counter-notices are handled directly by our project maintainers at:
 
-- **Designated Agent:** `PokoX Copyright Agent`
+- **Takedown Contact:** `Project Poko Maintainers`
 - **Project:** Project Poko
-- **Email:** `pokox.commercial@gmail.com`
+- **Email:** `dmca@pokox.dpdns.org`
 
 ---
 

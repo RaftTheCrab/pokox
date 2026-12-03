@@ -43,7 +43,7 @@ The first attempt failed miserably—the scope was huge, the architecture wasn't
 
 ## Platform Rules, Legal & Pokoins Policy
 
-> **Pre-Launch Notice (Not Final)**: The legal documents under [`docs/legal/`](docs/legal/) are pre-launch policies (version `0.1-pre-launch`, updated `2026-12-02`) and are not yet final. See [`docs/plan/20-legal-privacy.md`](docs/plan/20-legal-privacy.md) for the compliance checklist and data-retention map.
+> **v1.0 Policy Notice:** The legal documents under [`docs/legal/`](docs/legal/) (version `1.0`, effective `2026-12-03`) are governed by the laws of the **Republic of the Philippines**. For v1, online accounts are **13+ only** (under-13 users may use offline Guest Mode only) and the **Exchange** is disabled. See [`docs/plan/20-legal-privacy.md`](docs/plan/20-legal-privacy.md) for the compliance checklist and data-retention map.
 
 - **Pokoins are not real money**: Pokoins have **zero cash value**. They **cannot be bought, sold, or traded for real currency**, and they are **non-transferable outside PokoX**.
 - **Developer external sales (allowed) vs. player RMT (prohibited)**: Creators may sell their own copyright-owned games, access keys, or standalone assets **externally** outside PokoX (with PokoX taking 0% and never touching payments), provided they accept sole responsibility for taxes/refunds, disclose that PokoX is not the seller, and do not tie sales to Pokoins. **Player-to-player real-money trading (RMT)**—such as players selling in-game pets, items, or accounts for cash—is strictly prohibited, and developers are required to include these terms.
@@ -368,7 +368,7 @@ Contributors are welcome—anyone who submits a bug fix, pull request, or improv
 - **Code & Bug Fixes**: Fork on GitHub solely to open a pull request, follow [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and run the local CTest suite before submitting.
 - **Translations & Accessibility**: Help review or refine localized strings and RTL layouts.
 - **Community Server Nodes**: Once hosting opens up, community members can donate server capacity to run game sessions (donated nodes are isolated and never access account, ledger, or moderation data).
-- **Security Issues**: Please report vulnerabilities privately per [SECURITY.md](SECURITY.md) or via **pokox.commercial@gmail.com**.
+- **Security Issues**: Please report vulnerabilities privately per [SECURITY.md](SECURITY.md) or via **security@pokox.dpdns.org**.
 
 ---
 

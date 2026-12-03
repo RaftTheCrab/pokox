@@ -1,4 +1,4 @@
-Contact: mailto:pokox.commercial@gmail.com
+Contact: mailto:security@pokox.dpdns.org
 Expires: 2027-12-02T00:00:00.000Z
 Preferred-Languages: en
-Policy: https://github.com/Project-Poko/Project-Poko/blob/main/SECURITY.md
+Policy: https://github.com/Raft-The-Crab/pokox/blob/main/SECURITY.md

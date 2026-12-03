@@ -1,10 +1,8 @@
-> **PRE-LAUNCH (NOT FINAL).** Not legal advice. See [`docs/plan/18-contributors.md`](../plan/18-contributors.md) and [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md).
-
 # Community Guidelines
 
-**Effective Date:** `2026-12-02 (Pre-Launch)`  
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`
+**Effective Date:** `2026-12-03`  
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`
 
 These Community Guidelines establish the behavioral and content standards for **PokoX**, **Poko Studio**, and **Poko Mod**. They are incorporated into our [Terms of Service](ToS.md) and apply to all users, creators, and moderators.
 
@@ -47,7 +45,7 @@ These Guidelines apply across the entire Platform, including:
 1. **Case Creation.** Automated suspicion signals and user reports generate a review case in **Poko Mod**. No single automated signal results in an instant permanent ban.
 2. **Single-Use Keys & Dual-Vote Rule.** A moderator claims a case using a single-use, 24-hour, device-bound HMAC hash key. Any punitive action requires **two distinct moderator votes**; the claim and final approval cannot originate from the same key.
 3. **Transparency & Privacy.** Players receive a standardized reason code and case reference number. Moderator identities are never disclosed.
-4. **Appeals.** Players may submit an appeal within **30 days** of an enforcement notice via `pokox.commercial@gmail.com` (or the in-app appeals flow).
+4. **Appeals.** Players may submit an appeal within **30 days** of an enforcement notice via `support@pokox.dpdns.org` (or the in-app appeals flow).
 
 ---
 

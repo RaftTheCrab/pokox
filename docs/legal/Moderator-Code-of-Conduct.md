@@ -1,10 +1,8 @@
-> **PRE-LAUNCH (NOT FINAL).** Not legal advice. See [`docs/plan/10-moderation.md`](../plan/10-moderation.md) and [`docs/plan/18-contributors.md`](../plan/18-contributors.md).
-
 # Moderator Code of Conduct
 
-**Effective Date:** `2026-12-02 (Pre-Launch)`  
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`
+**Effective Date:** `2026-12-03`  
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`
 
 This Moderator Code of Conduct ("**Code**") governs all individuals granted elevated moderation access to **Poko Mod** on the Platform operated by **Project Poko** ("**PokoX**", "**we**", "**us**", or "**our**"). Elevation to moderator status is conditional upon your acceptance of and strict compliance with this Code.
 
@@ -55,4 +53,4 @@ Any of the following constitutes grounds for immediate revocation of moderator e
 
 ## 6. Moderator Support and Burnout Prevention
 
-Moderator burnout is a recognized project risk. Growing case backlogs trigger moderator recruitment and shift balancing—never relaxation of the dual-vote rule or key reuse. Moderators may step down or pause shifts at any time via `pokox.commercial@gmail.com`.
+Moderator burnout is a recognized project risk. Growing case backlogs trigger moderator recruitment and shift balancing—never relaxation of the dual-vote rule or key reuse. Moderators may step down or pause shifts at any time via `support@pokox.dpdns.org`.

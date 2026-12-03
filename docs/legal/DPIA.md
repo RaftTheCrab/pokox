@@ -1,19 +1,17 @@
-> **PRE-LAUNCH (NOT FINAL).** See [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md), [`Privacy-Policy.md`](Privacy-Policy.md), and [`Data-Map.md`](Data-Map.md).
-
 # Data Protection Impact Assessment (DPIA)
 
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`  
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`  
 **Owner:** `Project Poko Engineering`  
-**Contact:** `pokox.commercial@gmail.com`
+**Contact:** `privacy@pokox.dpdns.org`
 
 ---
 
 ## 1. Purpose and Scope
 
-This DPIA evaluates privacy risks across **PokoX**, **Poko Studio**, **Poko Mod**, and the Platform backend before public launch, covering:
+This DPIA evaluates privacy risks across **PokoX**, **Poko Studio**, **Poko Mod**, and the Platform backend, covering:
 - Account identity and authentication (Firebase Auth + PostgreSQL);
-- Age-tier enforcement (under-13 COPPA consent, 13–17 restrictions, 18+ Exchange gate);
+- Server-side age-tier enforcement (13+ online accounts in v1; under-13 limited to offline Guest Mode; Exchange disabled in v1);
 - Anti-fraud device fingerprinting and moderation case/replay systems; and
 - Pseudonymized permanent double-entry ledger retention.
 
@@ -38,8 +36,8 @@ Project Poko is a $0 non-profit platform with **zero ad tracking** and **zero da
 
 ---
 
-## 4. Pre-Launch Action Items
+## 4. Ongoing Operational Controls
 
-1. Review the third-party service inventory in [Vendor-DPA-Checklist.md](Vendor-DPA-Checklist.md) (`LEG-02`).
-2. Verify COPPA parental consent workflow before enabling under-13 online accounts.
-3. Run a backup-restore drill (`LEG-06`) and verify the 30-day PII scrub + hashed-ID ledger job.
+1. Keep the third-party service inventory in [Vendor-DPA-Checklist.md](Vendor-DPA-Checklist.md) (`LEG-02`) updated whenever services change.
+2. Keep under-13 online accounts and the Exchange disabled until verifiable parental consent and compliance checks are explicitly enabled.
+3. Run periodic backup-restore drills (`LEG-06`) and verify the 30-day PII scrub + hashed-ID ledger job.

@@ -1,10 +1,8 @@
-> **PRE-LAUNCH (NOT FINAL) (LEG-05).** See [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md) and [`Privacy-Policy.md`](Privacy-Policy.md).
-
 # Incident Response Runbook (LEG-05)
 
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`  
-**Primary Contact:** `pokox.commercial@gmail.com`
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`  
+**Primary Contact:** `security@pokox.dpdns.org`
 
 This runbook defines Project Poko's response procedure for security and personal-data incidents, including the **72-hour** regulatory notification clock required under GDPR / UK GDPR.
 
@@ -38,6 +36,7 @@ This runbook defines Project Poko's response procedure for security and personal
 
 ## 3. Contacts
 
-- **Security & Privacy Incidents:** `pokox.commercial@gmail.com`
+- **Security Incidents:** `security@pokox.dpdns.org`
+- **Privacy Incidents & Data Protection:** `privacy@pokox.dpdns.org`
 - **Public Vulnerability Disclosure:** [SECURITY.md](../../SECURITY.md) and [`/.well-known/security.txt`](../../.well-known/security.txt)
-- **Copyright / DMCA:** `pokox.commercial@gmail.com` ([DMCA-Policy.md](DMCA-Policy.md))
+- **Copyright / Takedown:** `dmca@pokox.dpdns.org` ([DMCA-Policy.md](DMCA-Policy.md))

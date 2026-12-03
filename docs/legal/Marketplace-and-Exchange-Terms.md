@@ -1,10 +1,10 @@
-> **PRE-LAUNCH (NOT FINAL).** Not legal advice. The Exchange is **18+ gated**. See [`docs/plan/09-economy.md`](../plan/09-economy.md) and [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md).
+> **v1 Status:** The **PokoX Exchange** (game support shares, bonding curve, and dividends) is **disabled in v1** and will remain disabled until separately announced and enabled.
 
 # Marketplace and Exchange Terms
 
-**Effective Date:** `2026-12-02 (Pre-Launch)`  
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`
+**Effective Date:** `2026-12-03`  
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`
 
 These Marketplace and Exchange Terms ("**Marketplace Terms**") govern your participation in the **PokoX Marketplace** (virtual asset listings) and the **PokoX Exchange** (virtual game support shares) operated by **Project Poko** ("**PokoX**", "**we**", "**us**", or "**our**"). These Marketplace Terms supplement the [Terms of Service](ToS.md) and [Virtual Currency and Refund Terms](Virtual-Currency-and-Refund-Terms.md).
 

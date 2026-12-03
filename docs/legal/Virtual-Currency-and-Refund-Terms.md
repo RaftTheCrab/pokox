@@ -1,10 +1,8 @@
-> **PRE-LAUNCH (NOT FINAL).** Not legal advice. See [`docs/plan/09-economy.md`](../plan/09-economy.md), [`docs/plan/00-decision-log.md`](../plan/00-decision-log.md), and [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md).
-
 # Virtual Currency and Refund Terms
 
-**Effective Date:** `2026-12-02 (Pre-Launch)`  
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`
+**Effective Date:** `2026-12-03`  
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`
 
 These Virtual Currency and Refund Terms ("**Currency Terms**") govern your acquisition, holding, and use of **Pokoins** and other virtual units within the Platform operated by **Project Poko** ("**PokoX**", "**we**", "**us**", or "**our**"). These Currency Terms are incorporated into the [Terms of Service](ToS.md).
 

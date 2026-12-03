@@ -1,10 +1,8 @@
-> **PRE-LAUNCH (NOT FINAL) (LEG-03).** See [`docs/plan/20-legal-privacy.md`](../plan/20-legal-privacy.md) and [`Privacy-Policy.md`](Privacy-Policy.md).
-
 # Data Map (LEG-03)
 
-**Last Updated:** `2026-12-02`  
-**Version:** `0.1-pre-launch (Not Final)`  
-**Owner:** `Project Poko Engineering`
+**Last Updated:** `2026-12-03`  
+**Version:** `1.0`  
+**Owner:** `Project Poko Engineering` (`privacy@pokox.dpdns.org`)
 
 This document is the canonical inventory of personal and operational data processed by **PokoX**, **Poko Studio**, and **Poko Mod**. Architecture principle: **one source of truth per fact**. Ephemeral caches (Valkey/Redis) are reconstructible at any time; authoritative balances live only in PostgreSQL.
 
@@ -14,13 +12,13 @@ This document is the canonical inventory of personal and operational data proces
 
 | Data Category | Store / Vendor | Plane | Retention | Deletion / DSR Behavior |
 |---|---|---|---|---|
-| **Identity, email, phone, age tier** | Firebase Auth & PostgreSQL (Aiven) | Control | Account life + 30 days | Access, correct, delete (scrubbed after 30d) |
-| **Ledger entries** (Pokoins & shares) | PostgreSQL (Aiven) | Control | Permanent | Export; no erasure (pseudonymized via hashed `userId` on deletion) |
-| **Device fingerprints** | PostgreSQL (Aiven) | Control | 90 days after revocation | Delete on request (unless held for active ban-evasion prevention) |
+| **Identity, email, phone OTP, age tier, trust level** | Firebase Auth & PostgreSQL (Aiven / Layerbase) | Control | Account life + 30 days | Access, correct, delete (scrubbed after 30d) |
+| **Ledger entries** (Pokoins & shares) | PostgreSQL (Aiven / Layerbase) | Control | Permanent | Export; no erasure (pseudonymized via hashed `userId` on deletion) |
+| **Device keys, fingerprints & recovery codes** (`deviceId`, `devicePubkey`) | PostgreSQL (Aiven / Layerbase) + OS Keystore | Control | 90 days after revocation | Delete on request (unless held for active ban-evasion prevention) |
 | **Replay rings** | Cloudflare R2 | Moderation / Game | 30 days | Delete on request unless locked as active case evidence |
 | **Moderation cases & audit rows** | PostgreSQL (Aiven) + daily R2 export | Control / Moderation | Permanent | Appeal; redact PII where not required for audit integrity |
 | **Chat messages** | PostgreSQL / Firestore | Control | 30 days | Delete on request |
-| **Error telemetry** | Sentry | Control | 90 days | Opt-in only (disabled for minors/guests); delete on request |
+| **Error telemetry & operational traces** | Sentry & Axiom | Control | 90 days | Opt-in only for client telemetry (disabled for minors/guests); delete on request |
 | **`.pk` source mirrors** | GitHub | Control | Account life | Delete on request |
 | **Release manifests & word registry** | Cloudflare D1 | Control | Permanent | Public metadata; contains no PII |
 | **`.pkx` content chunks** | Cloudflare R2 | Control / CDN | Life of published release | Takedown moves live pointers and invalidates caches |
@@ -44,6 +42,7 @@ This document is the canonical inventory of personal and operational data proces
 - **Economy-Free Replays:** Replay rings exclude inventory and economy fields.
 - **Hidden Moderator Identity:** Notices expose reason codes and case IDs only.
 - **No Ad Tracking:** Zero ad SDKs, zero cross-app tracking, opt-in telemetry only.
+- **Granular Opt-Ins:** Online presence visibility, chat/voice participation, new-device sign-in alerts, public creator attribution / `.pk` GitHub mirroring, and non-marketing changelog notices are opt-in (defaulting to off/private).
 - **Server-Side Age Gates:** Under-13 and 13–17 restrictions enforced exclusively server-side.
 
 ---
