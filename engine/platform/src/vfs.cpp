@@ -347,8 +347,16 @@ VfsError Vfs::write_bytes(std::string_view vfs_path,
     out.write(reinterpret_cast<const char*>(data.data()),
               static_cast<std::streamsize>(data.size()));
   }
+  out.flush();
   if (!out) {
     return make_error(VfsErrc::io_failed, "failed writing file bytes");
+  }
+  // close() reports deferred failures (disk full, network mount) that the
+  // destructor would drop; a caller told "success" must be able to trust that
+  // the bytes reached the file.
+  out.close();
+  if (!out) {
+    return make_error(VfsErrc::io_failed, "failed closing file after write");
   }
   return {};
 }

@@ -140,8 +140,22 @@ JobSystem::JobSystem(std::uint32_t workers)
     : impl_(new Impl(workers > kMaxWorkers ? kMaxWorkers : workers)) {
   if (impl_->workers == 0) return;
   impl_->threads.reserve(impl_->workers);
-  for (std::uint32_t i = 0; i < impl_->workers; ++i)
-    impl_->threads.emplace_back([this] { impl_->worker_loop(); });
+  try {
+    for (std::uint32_t i = 0; i < impl_->workers; ++i)
+      impl_->threads.emplace_back([this] { impl_->worker_loop(); });
+  } catch (...) {
+    // A thread that failed to start must not leak the ones already running:
+    // a throwing constructor skips ~JobSystem(), which would join them.
+    {
+      std::lock_guard lock(impl_->mutex);
+      impl_->stopping = true;
+    }
+    impl_->work_available.notify_all();
+    for (std::thread& thread : impl_->threads) thread.join();
+    delete impl_;
+    impl_ = nullptr;
+    throw;
+  }
 }
 
 JobSystem::~JobSystem() {
