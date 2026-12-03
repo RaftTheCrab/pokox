@@ -69,6 +69,13 @@ public:
            std::to_string(r.max_players) + "|" + r.nonce;
   }
 
+  // The registry id a verified registration writes. One definition so the
+  // donor staging gate (COM-04) can name the same slot without copying the
+  // convention.
+  [[nodiscard]] static std::string slot_id_for(const Request& r) {
+    return "byo:" + r.game_id + ":" + r.nonce;
+  }
+
   explicit ByoRegistration(SlotRegistry& registry) : registry_(registry) {}
 
   // The challenge: the Worker asks the endpoint to echo a fresh value.
@@ -106,7 +113,7 @@ public:
     if (!challenge_ || !challenge_(r.endpoint, expected).has_value()) return Register::challenge_failed;
 
     SlotRegistry::Slot s;
-    s.slot_id = "byo:" + r.game_id + ":" + r.nonce;
+    s.slot_id = slot_id_for(r);
     s.game_id = r.game_id;
     s.region = r.region;
     s.source = SlotRegistry::Source::byo; // BYO capacity sits on top of the platform CCU cap (BAK-11)
@@ -121,10 +128,21 @@ public:
   // nonce is single-use and was consumed by it).
   [[nodiscard]] std::optional<DonorToken> mint_donor_token(const std::string& game_id, const std::string& nonce) {
     if (!used_nonces_.count(nonce)) return std::nullopt;
+    // 64 hex chars of the game-binding digest. Adding a raw digest byte to a
+    // string literal is pointer arithmetic, not concatenation — that read
+    // past the literal (caught by ASan), so the bytes are hex-encoded first.
+    const auto digest =
+        net::Sha256::digest(reinterpret_cast<const std::uint8_t*>(game_id.data()), game_id.size());
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string hex;
+    hex.reserve(digest.size() * 2);
+    for (std::uint8_t b : digest) {
+      hex.push_back(kHex[b >> 4]);
+      hex.push_back(kHex[b & 0x0F]);
+    }
     DonorToken t;
     t.game_id = game_id;
-    t.token = "donor-" + net::Sha256::digest(reinterpret_cast<const std::uint8_t*>(game_id.data()), game_id.size())
-                          [0]; // opaque, bound to the verified game binding
+    t.token = "donor-" + hex; // opaque, bound to the verified game binding
     return t;
   }
 

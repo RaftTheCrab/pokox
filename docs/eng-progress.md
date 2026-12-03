@@ -3478,7 +3478,6 @@ agree and a lost call cannot leave a stale rung behind.
   reviewed change" until the twenty accepted changes a maintainer nomination
   needs. A revoked profile keeps its rung and badges but reports "access is
   revoked", so the ladder never names a call that would throw.
-
 Verified 2026-12-04: `pokox_identity_step_up_test` passes with the COM-03
 block (each out-of-order rung refused, unsigned change and one-reviewer change
 counted zero, four changes leaving the contributor contributing, the fifth
@@ -3486,5 +3485,47 @@ promoting to Trusted, nomination refused before twenty, offboarding keeping
 the count and badges while refusing submission). The identity set is 6/6 and
 the same binary is clean under MSVC ASan for use-after-free and overflow; that
 runtime has no leak detection on Windows, and the header owns no raw memory, so
+leaks are excluded by construction rather than measured.
+
+## COM-04 — Donor staging 72 h (2026-12-04)
+
+`server/matchmaker/include/poko/matchmaker/donor_staging.hpp` sits on BAK-13's
+verified BYO registration: a donor node that passes the signature, nonce and
+endpoint-challenge gate enters the staging pool, never production.
+
+- `enroll` is fail-closed and ordered: duplicate node, then the 30-day
+  trusted-only rollout, then the registration gate. A refusal writes neither a
+  node record nor a registry slot, so the same request stays usable by a later
+  enrollment.
+- The 72 h window is elapsed ticks over a live slot (`kStagingTicks = 72 h`,
+  1 tick = 1 s, matching the registry's 60 s heartbeat TTL). `advance` promotes
+  a staging node only when the window has elapsed *and* its slot is not dead;
+  a dead slot is not proof of a staging run.
+- `admit` advances first, so a caller that never calls `advance` still cannot
+  reach production early. Production during staging is refused
+  (`staging_before_production`) and consumes no seat; staging traffic is
+  admitted and does consume one; a full/dead slot still refuses.
+- Withdrawal takes a 24 h notice (`kWithdrawNoticeTicks`): production
+  placements stop immediately (`withdrawing`), players already on the node
+  stay, then `advance` hands the slot to `SlotRegistry::begin_drain` and the
+  node is `withdrawn`. A withdrawn donor may enroll again and starts a fresh
+  staging window — no penalty, and reputation/badges are untouched because
+  this module never writes them.
+- Fixed alongside: `mint_donor_token` built its token as
+  `"donor-" + digest(...)[0]`, which is pointer arithmetic on a string literal
+  and read past its end. ASan reported a global-buffer-overflow on the
+  pre-existing BAK-13 path. The token is now the full 64-char hex digest of the
+  game binding, and the test pins `6 + 64` characters with the `donor-` prefix.
+
+Verified 2026-12-04: `pokox_matchmaker_byo_registration_test` passes with the
+COM-04 block (untrusted enrollment refused during the rollout with nothing
+written, trusted enrollment staged, production refused at 72 h − 1 tick and
+admitted at exactly 72 h, dead-slot node never promoted, 24 h notice with no
+production placements and a drained slot, withdrawn donor returning into fresh
+staging, post-rollout untrusted enrollment still staged, unsigned enrollment
+refused, duplicate node refused). The matchmaker set is 7/7, and the same
+binary is clean under MSVC ASan for use-after-free, overflow and the token bug
+above; that runtime has no leak detection on Windows, and the header owns no
+raw memory (a `std::map` of values plus references to the two registries), so
 leaks are excluded by construction rather than measured.
 

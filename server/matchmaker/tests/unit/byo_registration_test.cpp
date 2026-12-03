@@ -5,6 +5,7 @@
 // nonces are single-use; donor tokens read only their own game's .pkB and
 // write session events — cross-game reads are denied.
 #include "poko/matchmaker/byo_registration.hpp"
+#include "poko/matchmaker/donor_staging.hpp"
 
 #include <iostream>
 
@@ -88,6 +89,8 @@ int main() {
   // cross-game reads and everything else denied (IDN-06 gate).
   const auto token = byo.mint_donor_token("g1", "n1");
   check(token.has_value(), "token minted after the verified registration");
+  check(token->token.size() == 6 + 64 && token->token.rfind("donor-", 0) == 0,
+        "token is a full digest hex, not a slice of the literal");
   check(Byo::donor_allowed(*token, Byo::Perm::read_own_pkb, "g1"), "own game .pkB read allowed");
   check(Byo::donor_allowed(*token, Byo::Perm::write_session_events, "g1"), "own session-event write allowed");
   check(!Byo::donor_allowed(*token, Byo::Perm::read_own_pkb, "g2"), "cross-game read denied");
@@ -109,6 +112,122 @@ int main() {
   // flips it Dead.
   check(reg.platform_ccu(70) == 0, "silent BYO slot expired by the registry TTL");
   check(reg.find("byo:g1:n1")->state == SlotRegistry::State::dead, "missing heartbeat flips to Dead");
+
+  // COM-04 acceptance: "Staging before production". A fresh gate over the
+  // same BAK-13 seam: a registered donor enters staging, production is
+  // refused for the full 72 h over a live slot, the first 30 days admit
+  // trusted contributors only, withdrawal is a 24 h notice, and coming
+  // back later restarts staging (no penalty).
+  {
+    SlotRegistry sreg;
+    Byo sbyo(sreg);
+    sbyo.add_developer_key("dev1", key(0xAA));
+    sbyo.set_challenge([](const std::string&, const std::vector<std::uint8_t>& expected) { return expected; });
+    DonorStaging gate(sbyo, sreg); // platform start tick 0: rollout is the first 30 days
+    const auto signed_at = [&](const std::string& nonce) {
+      auto r = req("g1", "10.0.0.1:9000");
+      r.nonce = nonce;
+      r.developer_sig = net::hmac_sha256(key(0xAA),
+                                         reinterpret_cast<const std::uint8_t*>(Byo::canonical(r).data()),
+                                         Byo::canonical(r).size());
+      return r;
+    };
+
+    // Untrusted during the rollout: refused before any write, so the same
+    // request stays usable by the trusted enrollment that follows.
+    check(gate.enroll("donor1", false, signed_at("s1"), "dev1", 1000) ==
+              DonorStaging::Enroll::trusted_only_rollout,
+          "untrusted donor refused during the 30-day rollout");
+    check(gate.node("donor1") == nullptr && sreg.find("byo:g1:s1") == nullptr,
+          "refused rollout enrollment wrote nothing");
+    check(gate.enroll("donor1", true, signed_at("s1"), "dev1", 1000) == DonorStaging::Enroll::staged,
+          "trusted donor staged");
+    check(gate.phase_of("donor1", 1000) == DonorStaging::Phase::staging, "new donor starts in staging");
+
+    // The headline: production refused while staging, consuming nothing.
+    check(gate.admit("donor1", DonorStaging::Pool::production, 1000) ==
+              DonorStaging::Admit::staging_before_production,
+          "production refused during staging");
+    check(sreg.find("byo:g1:s1")->players == 0, "refused production admission consumed no seat");
+
+    // Staging traffic is admitted and takes a real seat.
+    check(gate.admit("donor1", DonorStaging::Pool::staging, 1000) == DonorStaging::Admit::admitted,
+          "staging traffic admitted");
+    check(sreg.find("byo:g1:s1")->players == 1, "staging admission took a real seat");
+    check(sreg.release("byo:g1:s1"), "staging seat released");
+
+    // One tick before 72 h: still refused. At exactly 72 h over a live
+    // slot: promoted, and production admits.
+    const std::uint64_t window = DonorStaging::kStagingTicks;
+    check(window == 72ull * 3600, "the staging window is 72 h");
+    (void)sreg.heartbeat("byo:g1:s1", 0, 1000 + window - 1);
+    check(gate.admit("donor1", DonorStaging::Pool::production, 1000 + window - 1) ==
+              DonorStaging::Admit::staging_before_production,
+          "production still refused one tick early");
+    check(gate.admit("donor1", DonorStaging::Pool::production, 1000 + window) ==
+              DonorStaging::Admit::admitted,
+          "production admitted after the 72 h window");
+    check(gate.phase_of("donor1", 1000 + window) == DonorStaging::Phase::production, "donor promoted to production");
+    check(sreg.find("byo:g1:s1")->players == 1, "production admission took a real seat");
+    check(gate.admit("donor1", DonorStaging::Pool::staging, 1000 + window) ==
+              DonorStaging::Admit::staging_closed,
+          "staging pool closes on promotion");
+    check(sreg.release("byo:g1:s1"), "production seat released");
+
+    // A dead slot is not proof of a 72 h run: the clock elapses, the node
+    // is not promoted.
+    check(gate.enroll("donor2", true, signed_at("s2"), "dev1", 2000) == DonorStaging::Enroll::staged,
+          "second donor staged");
+    check(gate.advance(2000 + window) == 0, "dead-slot donor not promoted");
+    check(gate.phase_of("donor2", 2000 + window) == DonorStaging::Phase::staging,
+          "dead-slot donor stays in staging");
+
+    // Withdrawal: 24 h notice, no new production placements, then the
+    // registry drain; no penalty on the way back.
+    const std::uint64_t t_withdraw = 1000 + window + 100;
+    check(gate.request_withdrawal("donor1", t_withdraw), "withdrawal notice accepted");
+    check(gate.phase_of("donor1", t_withdraw) == DonorStaging::Phase::withdrawing, "donor is withdrawing");
+    check(gate.admit("donor1", DonorStaging::Pool::production, t_withdraw) ==
+              DonorStaging::Admit::withdrawing,
+          "no new production placements during the notice");
+    check(!gate.request_withdrawal("donor1", t_withdraw + 1), "withdrawal cannot be requested twice");
+    check(gate.advance(t_withdraw + DonorStaging::kWithdrawNoticeTicks - 1) == 0, "notice not over one tick early");
+    check(gate.phase_of("donor1", t_withdraw + DonorStaging::kWithdrawNoticeTicks) ==
+              DonorStaging::Phase::withdrawn,
+          "donor withdrawn after 24 h");
+    check(sreg.find("byo:g1:s1")->state == SlotRegistry::State::draining, "slot handed to the graceful drain");
+    check(gate.admit("donor1", DonorStaging::Pool::production, t_withdraw + DonorStaging::kWithdrawNoticeTicks) ==
+              DonorStaging::Admit::withdrawn,
+          "withdrawn donor takes no production traffic");
+
+    const std::uint64_t t_return = t_withdraw + DonorStaging::kWithdrawNoticeTicks + 1000;
+    check(gate.enroll("donor1", true, signed_at("s3"), "dev1", t_return) == DonorStaging::Enroll::staged,
+          "withdrawn donor may return");
+    check(gate.phase_of("donor1", t_return) == DonorStaging::Phase::staging, "returning donor restarts staging");
+    check(gate.admit("donor1", DonorStaging::Pool::production, t_return) ==
+              DonorStaging::Admit::staging_before_production,
+          "returning donor production-refused until restaged");
+
+    // After 30 days trust is no longer required, but staging still is.
+    const std::uint64_t t_open = DonorStaging::kTrustedRolloutTicks + 1;
+    check(gate.enroll("donor3", false, signed_at("s4"), "dev1", t_open) == DonorStaging::Enroll::staged,
+          "untrusted donor staged after the rollout");
+    check(gate.phase_of("donor3", t_open) == DonorStaging::Phase::staging, "post-rollout donor starts in staging");
+    check(gate.enroll("donor3", true, signed_at("s5"), "dev1", t_open + 1) ==
+              DonorStaging::Enroll::duplicate_node,
+          "an active node cannot enroll twice");
+
+    // Fail-closed through the registration gate: unsigned never enrolls.
+    auto unsigned_enroll = signed_at("s6");
+    unsigned_enroll.developer_sig.clear();
+    check(gate.enroll("donor4", false, unsigned_enroll, "dev1", t_open + 2) ==
+              DonorStaging::Enroll::registration_refused,
+          "unsigned enrollment refused");
+    check(gate.node("donor4") == nullptr && sreg.find("byo:g1:s6") == nullptr,
+          "refused registration wrote nothing");
+    check(gate.admit("ghost", DonorStaging::Pool::production, t_open) == DonorStaging::Admit::unknown_node,
+          "unknown donor refused");
+  }
 
   if (errors == 0) std::cout << "OK: all BYO registration checks passed\n";
   else std::cout << errors << " check(s) FAILED\n";
