@@ -1838,6 +1838,7 @@ if(POKO_WITH_SHELL_BRIDGE)
       DEPENDS ${POKO_SHELL_CRATE_DIR}/Cargo.toml
               ${POKO_SHELL_CRATE_DIR}/cbindgen.toml
               ${POKO_SHELL_CRATE_DIR}/src/lib.rs
+              ${POKO_SHELL_CRATE_DIR}/src/credits.rs
       COMMENT "Building poko_shell staticlib (cargo) and C header (cbindgen)")
   else()
     message(STATUS "POKO_WITH_SHELL_BRIDGE: cbindgen not found; using checked-in ${POKO_SHELL_C_ABI_DIR}/poko_shell.h")
@@ -1849,6 +1850,7 @@ if(POKO_WITH_SHELL_BRIDGE)
               ${POKO_SHELL_STATICLIB}
       DEPENDS ${POKO_SHELL_CRATE_DIR}/Cargo.toml
               ${POKO_SHELL_CRATE_DIR}/src/lib.rs
+              ${POKO_SHELL_CRATE_DIR}/src/credits.rs
       COMMENT "Building poko_shell staticlib (cargo)")
   endif()
   add_custom_target(poko_shell_bridge DEPENDS ${POKO_SHELL_STATICLIB})

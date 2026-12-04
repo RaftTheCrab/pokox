@@ -133,14 +133,30 @@ int main() {
       return r;
     };
 
+    // One field-named enrollment; capacity 20 is the per-slot cap, and the
+    // COM-04 checks pass one entity ("alice") unless they say otherwise.
+    const auto enroll = [&](const std::string& node, const std::string& entity, bool trusted,
+                            std::uint32_t capacity, const Byo::Request& r, std::uint64_t now) {
+      DonorStaging::Enrollment e;
+      e.node_id = node;
+      e.entity_id = entity;
+      e.geo = "geo:de:berlin";
+      e.capacity = capacity;
+      e.trusted = trusted;
+      e.registration = r;
+      e.developer_key_id = "dev1";
+      e.now_tick = now;
+      return gate.enroll(e);
+    };
+
     // Untrusted during the rollout: refused before any write, so the same
     // request stays usable by the trusted enrollment that follows.
-    check(gate.enroll("donor1", false, signed_at("s1"), "dev1", 1000) ==
+    check(enroll("donor1", "alice", false, 20, signed_at("s1"), 1000) ==
               DonorStaging::Enroll::trusted_only_rollout,
           "untrusted donor refused during the 30-day rollout");
     check(gate.node("donor1") == nullptr && sreg.find("byo:g1:s1") == nullptr,
           "refused rollout enrollment wrote nothing");
-    check(gate.enroll("donor1", true, signed_at("s1"), "dev1", 1000) == DonorStaging::Enroll::staged,
+    check(enroll("donor1", "alice", true, 20, signed_at("s1"), 1000) == DonorStaging::Enroll::staged,
           "trusted donor staged");
     check(gate.phase_of("donor1", 1000) == DonorStaging::Phase::staging, "new donor starts in staging");
 
@@ -176,7 +192,7 @@ int main() {
 
     // A dead slot is not proof of a 72 h run: the clock elapses, the node
     // is not promoted.
-    check(gate.enroll("donor2", true, signed_at("s2"), "dev1", 2000) == DonorStaging::Enroll::staged,
+    check(enroll("donor2", "alice", true, 20, signed_at("s2"), 2000) == DonorStaging::Enroll::staged,
           "second donor staged");
     check(gate.advance(2000 + window) == 0, "dead-slot donor not promoted");
     check(gate.phase_of("donor2", 2000 + window) == DonorStaging::Phase::staging,
@@ -201,7 +217,7 @@ int main() {
           "withdrawn donor takes no production traffic");
 
     const std::uint64_t t_return = t_withdraw + DonorStaging::kWithdrawNoticeTicks + 1000;
-    check(gate.enroll("donor1", true, signed_at("s3"), "dev1", t_return) == DonorStaging::Enroll::staged,
+    check(enroll("donor1", "alice", true, 20, signed_at("s3"), t_return) == DonorStaging::Enroll::staged,
           "withdrawn donor may return");
     check(gate.phase_of("donor1", t_return) == DonorStaging::Phase::staging, "returning donor restarts staging");
     check(gate.admit("donor1", DonorStaging::Pool::production, t_return) ==
@@ -210,23 +226,174 @@ int main() {
 
     // After 30 days trust is no longer required, but staging still is.
     const std::uint64_t t_open = DonorStaging::kTrustedRolloutTicks + 1;
-    check(gate.enroll("donor3", false, signed_at("s4"), "dev1", t_open) == DonorStaging::Enroll::staged,
+    check(enroll("donor3", "alice", false, 20, signed_at("s4"), t_open) == DonorStaging::Enroll::staged,
           "untrusted donor staged after the rollout");
     check(gate.phase_of("donor3", t_open) == DonorStaging::Phase::staging, "post-rollout donor starts in staging");
-    check(gate.enroll("donor3", true, signed_at("s5"), "dev1", t_open + 1) ==
+    check(enroll("donor3", "alice", true, 20, signed_at("s5"), t_open + 1) ==
               DonorStaging::Enroll::duplicate_node,
           "an active node cannot enroll twice");
 
     // Fail-closed through the registration gate: unsigned never enrolls.
     auto unsigned_enroll = signed_at("s6");
     unsigned_enroll.developer_sig.clear();
-    check(gate.enroll("donor4", false, unsigned_enroll, "dev1", t_open + 2) ==
+    check(enroll("donor4", "alice", false, 20, unsigned_enroll, t_open + 2) ==
               DonorStaging::Enroll::registration_refused,
           "unsigned enrollment refused");
     check(gate.node("donor4") == nullptr && sreg.find("byo:g1:s6") == nullptr,
           "refused registration wrote nothing");
     check(gate.admit("ghost", DonorStaging::Pool::production, t_open) == DonorStaging::Admit::unknown_node,
           "unknown donor refused");
+  }
+
+  // COM-05 acceptance: "Ten nodes max per entity" — anti-capture caps one
+  // verified entity at ten held nodes, every node carries a geo tag, and a
+  // node seats no more players than the capacity it declared.
+  {
+    SlotRegistry creg;
+    Byo cbyo(creg);
+    cbyo.add_developer_key("dev1", key(0xAA));
+    cbyo.set_challenge([](const std::string&, const std::vector<std::uint8_t>& expected) { return expected; });
+    DonorStaging gate(cbyo, creg);
+    const auto signed_at = [&](const std::string& nonce) {
+      auto r = req("g1", "10.0.0.1:9000");
+      r.nonce = nonce;
+      r.developer_sig = net::hmac_sha256(key(0xAA),
+                                         reinterpret_cast<const std::uint8_t*>(Byo::canonical(r).data()),
+                                         Byo::canonical(r).size());
+      return r;
+    };
+    const auto enroll = [&](const std::string& node, const std::string& entity, const std::string& geo,
+                            std::uint32_t capacity, const std::string& nonce, std::uint64_t now) {
+      DonorStaging::Enrollment e;
+      e.node_id = node;
+      e.entity_id = entity;
+      e.geo = geo;
+      e.capacity = capacity;
+      e.trusted = true;
+      e.registration = signed_at(nonce);
+      e.developer_key_id = "dev1";
+      e.now_tick = now;
+      return gate.enroll(e);
+    };
+
+    // Ten nodes fill the entity's holding; each keeps its geo tag and
+    // declared capacity.
+    std::uint32_t staged_count = 0;
+    for (int i = 0; i < 10; ++i) {
+      if (enroll("n" + std::to_string(i), "alice", "geo:de:berlin", 20, "a" + std::to_string(i), 1000) ==
+          DonorStaging::Enroll::staged)
+        ++staged_count;
+    }
+    check(staged_count == 10u, "ten nodes from one entity staged");
+    const auto* n0 = gate.node("n0");
+    check(n0 != nullptr && n0->entity_id == "alice" && n0->geo == "geo:de:berlin" && n0->capacity == 20u,
+          "node records its entity, geo tag and declared capacity");
+    check(gate.entity_usage("alice").nodes == 10u && gate.entity_usage("alice").capacity == 200u,
+          "entity holds ten nodes and the 200 seats they claim");
+
+    // The eleventh is refused before the registration gate: no node, no
+    // slot, and the signed request stays unspent.
+    check(enroll("n10", "alice", "geo:de:berlin", 20, "a10", 1001) == DonorStaging::Enroll::entity_node_cap,
+          "eleventh node for the same entity refused");
+    check(gate.node("n10") == nullptr && creg.find("byo:g1:a10") == nullptr, "capped enrollment wrote nothing");
+
+    // The cap is per entity, not global.
+    check(enroll("b0", "bob", "geo:fr:paris", 8, "b0", 1002) == DonorStaging::Enroll::staged,
+          "a second entity still stages its own node");
+    check(gate.entity_usage("bob").nodes == 1u && gate.entity_usage("bob").capacity == 8u, "usage is per entity");
+    check(gate.entity_usage("alice").nodes == 10u, "alice's count is unaffected by bob");
+    check(gate.entity_usage("carol").nodes == 0u && gate.entity_usage("carol").capacity == 0u,
+          "an entity with no nodes holds nothing");
+
+    // Geo-tagged: an empty tag, or one too long to bound, is refused.
+    check(enroll("g0", "carol", "", 20, "g0", 1003) == DonorStaging::Enroll::geo_required, "geo tag required");
+    check(enroll("g1", "carol", std::string(DonorStaging::kMaxGeoTagLength + 1, 'g'), 20, "g1", 1004) ==
+              DonorStaging::Enroll::geo_required,
+          "oversized geo tag refused");
+    check(gate.node("g0") == nullptr && gate.node("g1") == nullptr, "untagged nodes wrote nothing");
+
+    // Capacity-capped: a node cannot declare more seats than the per-slot
+    // player cap, and it seats no more than it declared.
+    check(enroll("c0", "carol", "geo:us:nyc", DonorStaging::kMaxNodeCapacity + 1, "c0", 1005) ==
+              DonorStaging::Enroll::capacity_out_of_range,
+          "capacity above the per-slot cap refused");
+    check(enroll("c1", "carol", "geo:us:nyc", 0, "c1", 1006) == DonorStaging::Enroll::capacity_out_of_range,
+          "zero capacity refused");
+
+    // Both ids are mandatory — an empty entity id would pool unattributed
+    // nodes under "" for the ten-node cap — and the declared seats must fit
+    // the signed request's max_players, not just the per-slot cap.
+    check(enroll("", "carol", "geo:us:nyc", 2, "id0", 1008) == DonorStaging::Enroll::invalid_identity,
+          "an empty node id is refused");
+    check(enroll("id1", "", "geo:us:nyc", 2, "id1", 1009) == DonorStaging::Enroll::invalid_identity,
+          "an empty entity id is refused");
+    check(gate.node("") == nullptr && gate.node("id1") == nullptr && gate.entity_usage("").nodes == 0u,
+          "identity refusals wrote no node and pooled nothing");
+    check(enroll("id0", "dave", "geo:us:nyc", 2, "id0", 1010) == DonorStaging::Enroll::staged,
+          "the identity refusals burned no nonce");
+    Byo::Request two_seats = req("g1", "10.0.0.1:9000");
+    two_seats.nonce = "cap0";
+    two_seats.max_players = 2;
+    two_seats.developer_sig =
+        net::hmac_sha256(key(0xAA), reinterpret_cast<const std::uint8_t*>(Byo::canonical(two_seats).data()),
+                         Byo::canonical(two_seats).size());
+    DonorStaging::Enrollment over_cap;
+    over_cap.node_id = "cap0";
+    over_cap.entity_id = "dave";
+    over_cap.geo = "geo:us:nyc";
+    over_cap.capacity = 3;
+    over_cap.trusted = true;
+    over_cap.registration = two_seats;
+    over_cap.developer_key_id = "dev1";
+    over_cap.now_tick = 1011;
+    check(gate.enroll(over_cap) == DonorStaging::Enroll::capacity_exceeds_registration,
+          "seats above the signed max_players are refused");
+    check(gate.node("cap0") == nullptr && creg.find("byo:g1:cap0") == nullptr,
+          "the over-cap enrollment consumed no slot");
+    over_cap.capacity = 2; // the same signed request, still unspent
+    check(gate.enroll(over_cap) == DonorStaging::Enroll::staged,
+          "the two-seat request stages at its own ceiling");
+
+    check(enroll("c2", "carol", "geo:us:nyc", 2, "c2", 1007) == DonorStaging::Enroll::staged, "two-seat node staged");
+    check(gate.admit("c2", DonorStaging::Pool::staging, 1007) == DonorStaging::Admit::admitted,
+          "first declared seat admitted");
+    check(gate.admit("c2", DonorStaging::Pool::staging, 1007) == DonorStaging::Admit::admitted,
+          "second declared seat admitted");
+    check(gate.admit("c2", DonorStaging::Pool::staging, 1007) == DonorStaging::Admit::node_capacity_full,
+          "a third player is refused at the declared capacity");
+    check(creg.find("byo:g1:c2")->players == 2u, "the node is seated exactly at its declared capacity");
+    check(creg.release("byo:g1:c2"), "declared seat released");
+    check(gate.admit("c2", DonorStaging::Pool::staging, 1007) == DonorStaging::Admit::admitted,
+          "the freed seat admits again");
+
+    // Withdrawal frees the entity's seat once the notice has run and the
+    // slot is drained: the cap limits held supply, not lifetime joins.
+    const std::uint64_t t_notice_over = 2000 + DonorStaging::kWithdrawNoticeTicks;
+    check(gate.request_withdrawal("n0", 2000), "alice gives one node its notice");
+    check(gate.entity_usage("alice").nodes == 10u, "a withdrawing node still counts until its slot drains");
+    check(gate.phase_of("n0", t_notice_over) == DonorStaging::Phase::withdrawn, "node withdrawn after the notice");
+    check(gate.entity_usage("alice").nodes == 9u, "withdrawal frees the entity's seat");
+
+    // A node id stays with the entity that first enrolled it, even after
+    // withdrawal, so supply cannot move accounts to reset attribution.
+    check(enroll("n0", "bob", "geo:fr:paris", 20, "bx", t_notice_over) ==
+              DonorStaging::Enroll::node_owned_by_other,
+          "another entity cannot take over a withdrawn node id");
+    check(gate.entity_usage("bob").nodes == 1u, "the refused takeover added nothing to bob");
+    check(enroll("n0", "alice", "geo:de:berlin", 20, "a0b", t_notice_over) == DonorStaging::Enroll::staged,
+          "the owning entity may re-enroll its withdrawn node");
+    check(gate.entity_usage("alice").nodes == 10u, "alice is back at ten held nodes");
+    check(enroll("n10", "alice", "geo:de:berlin", 20, "a10", t_notice_over + 1) ==
+              DonorStaging::Enroll::entity_node_cap,
+          "eleventh refused again at ten; the first refusal burned no nonce");
+
+    const std::uint64_t t_free = t_notice_over + 2 + DonorStaging::kWithdrawNoticeTicks;
+    check(gate.request_withdrawal("n1", t_notice_over + 2), "second node gets its notice");
+    check(gate.phase_of("n1", t_free) == DonorStaging::Phase::withdrawn, "second node withdrawn after its notice");
+    check(enroll("n10", "alice", "geo:de:berlin", 20, "a10", t_free) == DonorStaging::Enroll::staged,
+          "a freed seat lets the same signed request stage");
+    check(gate.entity_usage("alice").nodes == 10u && gate.entity_usage("alice").capacity == 200u,
+          "alice again holds ten nodes and 200 seats");
   }
 
   if (errors == 0) std::cout << "OK: all BYO registration checks passed\n";

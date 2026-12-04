@@ -136,8 +136,9 @@ public:
     profile.agreement_version = version;
   }
 
-  // A change is accepted only with the current agreement, a DCO sign-off and
-  // two distinct reviewers who are not the author. Refusals change nothing.
+  // A change is accepted only with the current agreement, a DCO sign-off, the
+  // contributor named as its author, and two distinct reviewers who are not
+  // the author. Refusals change nothing.
   // The fifth accepted change promotes to Trusted and awards the role badge.
   int submit_change(const std::string& user_id, const ChangeSubmission& submission) {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -146,8 +147,12 @@ public:
     if (!profile.role_declared()) throw std::runtime_error("declare a role first");
     if (!profile.agreement_current()) throw std::runtime_error("agreement is not current");
     if (!submission.dco_signed) throw std::runtime_error("dco sign-off missing");
+    if (submission.author.empty() || submission.author != profile.user_id) {
+      throw std::runtime_error("submission author does not match the contributor");
+    }
     std::vector<std::string> distinct;
     for (const std::string& reviewer : submission.reviewers) {
+      if (reviewer.empty()) throw std::runtime_error("reviewer id is empty");
       if (reviewer == profile.user_id) throw std::runtime_error("self-review is not allowed");
       bool seen = false;
       for (const std::string& kept : distinct) seen = seen || kept == reviewer;

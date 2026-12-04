@@ -111,6 +111,7 @@ inline SignOffResult parse_sign_off(std::string_view value, std::string_view aut
   if (open == std::string_view::npos || close == std::string_view::npos || close < open) {
     return {false, "dco sign-off malformed"};
   }
+  if (!trim(value.substr(close + 1)).empty()) return {false, "dco sign-off malformed"};
   const auto name = trim(value.substr(0, open));
   const auto email = trim(value.substr(open + 1, close - open - 1));
   if (name.empty() || email.empty() || email.find('@') == std::string_view::npos) {
@@ -193,14 +194,28 @@ class ContributionGate {
  public:
   explicit ContributionGate(ClaRegistry& cla) : cla_(cla) {}
 
-  SubmissionResult submit(const std::string& contributor, const std::vector<Commit>& commits) {
+  // The rules without the tally: a caller that must clear another check (the
+  // onboarding ladder's portal review) verifies first, records only after it.
+  SubmissionResult verify(const std::string& contributor, const std::vector<Commit>& commits) const {
     if (contributor.empty()) return {false, "contributor is required"};
     if (!cla_.current(contributor)) return {false, "cla is not accepted at the current version"};
     auto review = verify_commits(commits);
     if (!review.accepted) return {false, review.reason};
+    return {true, {}};
+  }
+
+  SubmissionResult submit(const std::string& contributor, const std::vector<Commit>& commits) {
+    auto verified = verify(contributor, commits);
+    if (!verified.accepted) return verified;
+    record(commits);
+    return verified;
+  }
+
+  // Counts a verified submission. record() never refuses, so callers must only
+  // reach it once every check that can throw has passed.
+  void record(const std::vector<Commit>& commits) {
     std::lock_guard<std::mutex> lock(mutex_);
     accepted_commits_ += commits.size();
-    return {true, {}};
   }
 
   std::size_t accepted_commits() const {

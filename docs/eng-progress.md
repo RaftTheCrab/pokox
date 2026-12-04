@@ -3529,3 +3529,168 @@ above; that runtime has no leak detection on Windows, and the header owns no
 raw memory (a `std::map` of values plus references to the two registries), so
 leaks are excluded by construction rather than measured.
 
+
+## COM-05 — Donor anti-capture limits (2026-12-04)
+
+`server/matchmaker/include/poko/matchmaker/donor_staging.hpp` now enforces
+spec 18's anti-capture row ("Max 10 nodes per entity, geo-tagged and
+capacity-capped") on top of COM-04's staging gate.
+
+- `enroll` takes a field-named `Enrollment` (node, entity, geo, capacity,
+  trust, registration, developer key, tick) instead of positional strings, so
+  an entity and a geo tag cannot be swapped silently at a call site. The
+  entity is the verified portal account passed by the caller; sybil resistance
+  stays identity's job, not this module's.
+- Fail-closed order: node identity (active duplicate, or a node id claimed by
+  another entity) → request validity (non-empty geo tag of at most 64 bytes;
+  capacity in 1..20) → rollout trust → per-entity cap of ten → BAK-13
+  registration gate. Every refusal happens before a write, so a capped
+  enrollment leaves no node, takes no slot and burns no nonce; the COM-05
+  block reuses the same signed request after a refusal to prove it.
+- The cap counts held supply, not lifetime joins: a `withdrawing` node still
+  counts, and the seat frees only once the 24 h notice has run and `advance`
+  has drained the slot. Withdrawn node records are retained on purpose — they
+  are what keeps a node id bound to the entity that first enrolled it, so
+  supply cannot be moved between accounts to reset attribution.
+- Capacity is enforced end to end: a declaration above the per-slot cap is
+  refused rather than clamped (a signed request is never silently rewritten),
+  and `admit` refuses a node at its declared capacity (`node_capacity_full`)
+  after `advance` has expired stale slots, so the read is current. The
+  registry still owns seat TTL and the 20-player ceiling; this is the node's
+  own, smaller, promise.
+- `entity_usage(entity)` reports the nodes and seats an entity holds for the
+  anti-capture audit. It scans the node map rather than maintaining a second
+  counter that could drift from the phases; the scan runs only on enrollment
+  and audit calls, over verified registrations.
+
+Memory and lifetime review: the header owns no raw memory — a `std::map` of
+value-typed `Node` records plus references to the two long-lived registries,
+with `std::string` members — so there is nothing to leak, double-free or free
+early. Growth is bounded by verified sign-ups (a node record needs a valid
+developer signature and challenge answer), and the retention of withdrawn ids
+is the deliberate anti-laundering rule above, not an unbounded cache of
+unverified input. Caller-supplied geo tags are length-bounded before they are
+stored. `entity_usage` sums at most 10 × 20 = 200 seats for one entity, so no
+overflow path exists.
+
+Verified 2026-12-04: `pokox_matchmaker_byo_registration_test` passes the
+COM-04 and COM-05 blocks (ten nodes from one entity staged with their geo tag
+and capacity, eleventh refused with nothing written and its nonce unspent,
+per-entity usage and a second entity unaffected, empty and oversized geo tags
+refused, capacity 0 and 21 refused, a two-seat node admitted twice then
+refused, withdrawal keeping the node counted until the notice ends, a
+cross-entity takeover refused, the owner re-enrolling, and a freed seat
+letting the same signed request stage). The matchmaker set passes, and the
+same binary is clean under MSVC ASan for use-after-free and overflow; that
+runtime has no leak detection on Windows, so leaks are excluded by
+construction rather than measured.
+
+## Review round — COM-01/02/03/05 follow-ups (2026-12-04)
+
+An external review of the COM-01–COM-05 work found four gaps where a refusal
+could leave state behind or where two validators disagreed. All four are
+fixed, each with a regression check that fails on the old code.
+
+- COM-03, `onboarding.hpp`: `submit_change` ran `gate_.submit` before the
+  portal review, so a thin review or a revoked profile threw after
+  `accepted_commits_` had been raised, contradicting the "leaves the gate
+  counts untouched" contract. `ContributionGate` now splits into `verify`
+  (pure) and `record`, and the ladder records only after
+  `portal_.submit_change` returns. The ladder exposes `accepted_commits()` so
+  its tally can be compared with the portal's profile count.
+- COM-05, `donor_staging.hpp`: an empty node id or entity id was accepted and
+  pooled under `""` for the ten-node cap, and the declared capacity was
+  checked only against the per-slot cap (20), not against the signed request's
+  `max_players`. `enroll` now refuses `invalid_identity` first and
+  `capacity_exceeds_registration` when the seats exceed the signed ceiling;
+  both happen before the registration gate, so no nonce is burned.
+- COM-01, `contributor.hpp`: a direct `ContributorPortal::submit_change` call
+  could name any author, and `""` counted as a distinct reviewer. The portal
+  now requires the author to be the contributor and refuses an empty reviewer
+  id.
+- COM-02, `cla_dco.hpp` and `.github/workflows/ci.yml`: `parse_sign_off`
+  ignored text after the closing `>`, and the CI job grepped the whole commit
+  message, so a `Signed-off-by` line in the body satisfied CI while
+  `verify_dco` refused it. The parser now rejects trailing text, and the job
+  reads only the trailer paragraph and refuses prose inside it, matching
+  `verify_dco`.
+
+Left as reviewed, not changed: the donor token is still deterministic from the
+game binding with `used_nonces_` not keyed by game id (pre-existing BAK-13
+behaviour); a staging node whose slot dies before 72 h stays counted until
+withdrawal drains it; and `admit` reports `node_capacity_full` before
+`registry_refused` for a node that is both full and dead — neither admits.
+
+Verified 2026-12-04: the whole suite is 209/209 under MSVC (`ctest`), and
+`pokox_identity_step_up_test` plus `pokox_matchmaker_byo_registration_test`
+run clean under MSVC ASan (that runtime has no leak detection on Windows, so
+leaks are excluded by construction rather than measured). The new checks pin
+each refusal the review asked for: the wrong author, the empty reviewer id,
+trailing text after the DCO email, a sign-off hidden in the body, the gate
+tally after a thin review, an empty node id, an empty entity id, and seats
+above the signed `max_players`.
+
+## COM-06 — Community council election (2026-12-04)
+
+`server/identity/include/poko/identity/council.hpp` adds the community council
+on top of the onboarding ladder (spec 18), with the acceptance "advisory only".
+
+- **Who takes part.** Only contributors whose ladder rung is Trusted can stand
+  or vote, so the council inherits every gate the ladder enforces (verified
+  account, current agreement, signed CLA, five reviewed changes). A verified
+  account that has not climbed is refused for both actions.
+- **The ballot.** One election at a time, and none while a term is running. The
+  window is `kElectionTicks` = 7 days; nominations are unique, votes are one per
+  contributor, self-votes and votes for un-nominated candidates are refused,
+  and closing early is refused.
+- **The tally.** `close` ranks nominees by votes, breaks ties by account id, and
+  seats `kCouncilSeats` = 5 for `kTermTicks` = 180 days. A ballot with no
+  nominees seats nobody and starts no term, so an empty election cannot leave a
+  phantom council behind. `members(now)` is empty once the term ends, and a
+  former member is refused by `advise`.
+- **Advisory only.** The council's single output is `Advice` from `advise`
+  (sitting member only, topic 1..64 bytes, text 1..280 bytes). It has no ban,
+  suspend, balance or release power at all: the test pins this at compile time
+  with four concepts (`CanBan`, `CanSuspend`, `CanSetBalance`,
+  `CanPublishRelease`) that must all be unsatisfied for `CommunityCouncil`.
+
+Acceptance lives in `pokox_identity_step_up_test` (COM-06 block): two
+contributors are promoted to Trusted through the ladder, a non-trusted account
+is refused at nomination and at the ballot, duplicate nominations, self-votes,
+double ballots and premature closes are refused, the tie is broken by id, the
+term expires, and advice from a member records its author while a non-member is
+refused.
+
+Verified 2026-12-04: `cmake --build build-msvc --target
+pokox_identity_step_up_test` then `ctest --test-dir build-msvc -R step_up` —
+1/1 passed; the same binary rebuilt and run in `build-msvc-asan` — `step-up
+tests passed`, exit 0 (that runtime has no leak detection on Windows, so leaks
+are excluded by construction rather than measured).
+
+`tools/graphify/fix_report.py` also inlines `vis-network.min.js` into
+`graphify-out/graph.html` (guarded by a marker comment so re-runs are
+idempotent) instead of loading a sibling file, so the page renders from any
+location. Verified 2026-12-04: the script printed `graph.html: inlined
+vis-network`, then `graph.html: already current` on a re-run, and the page
+rendered at 390x844 and 1280x900 with no page errors.
+
+## COM-07 — Credits panel in the client (2026-12-04)
+
+`client/windows/bridge/poko-shell/src/credits.rs` is the credits profile panel
+for the egui shell: a `CreditsProfile` (handle, role, trust, accepted changes,
+badges) plus the viewer's anonymous choice. The shell strip gains a third tab,
+`Credits`, and the panel draws the profile there; `public_handle()` returns
+"Anonymous contributor" and `public_role()` returns `None` while the
+"Publish anonymously" checkbox is on, so masking follows the click in the same
+frame while the credit itself stays visible. The state sits on `PokoShell`, so
+the choice survives frames. `CMakeLists.txt` now lists `credits.rs` in both
+cargo custom-command DEPENDS lists, so the staticlib rebuilds when it changes.
+
+Verified 2026-12-04: `cargo +stable-x86_64-pc-windows-msvc test --lib` in the
+crate — 7 passed, including `credits_anonymous_toggle_masks_identity` and
+`credits_tab_shows_the_panel_and_toggle_survives_frames` (5 tests passed
+before the change); `cmake --build build-msvc --target poko_shell_bridge` —
+staticlib rebuilt; `ctest --test-dir build-msvc -R shell_` — 13/13 passed.
+The default `stable-x86_64-pc-windows-gnu` toolchain cannot link on this
+machine (missing `dlltool`), so the MSVC toolchain is the one used, which is
+also what the CMake bridge build selects.

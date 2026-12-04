@@ -5,6 +5,7 @@
 #include "poko/identity/contributor.hpp"
 #include "poko/identity/cla_dco.hpp"
 #include "poko/identity/onboarding.hpp"
+#include "poko/identity/council.hpp"
 #include "poko/mod/audit.hpp"
 #include "poko/mod/case_book.hpp"
 #include "poko/mod/dashboard.hpp"
@@ -31,6 +32,16 @@
 #include <stdexcept>
 
 using namespace poko::identity;
+
+// The council is advisory only: none of these powers may exist on it.
+template <typename T>
+concept CanBan = requires(T& c) { c.ban(std::string{}); };
+template <typename T>
+concept CanSuspend = requires(T& c) { c.suspend(std::string{}); };
+template <typename T>
+concept CanSetBalance = requires(T& c) { c.set_balance(std::string{}, 1); };
+template <typename T>
+concept CanPublishRelease = requires(T& c) { c.publish_release(std::string{}); };
 
 int main() {
   int errors = 0;
@@ -1621,6 +1632,18 @@ int main() {
     duplicate.reviewers = {"reviewer-a", "reviewer-a"};
     throws([&] { portal.submit_change("dev-1", duplicate); },
            "two slots from one reviewer are refused");
+    ChangeSubmission wrong_author = submission("someone-else");
+    throws([&] { portal.submit_change("dev-1", wrong_author); },
+           "a submission naming another author is refused");
+    ChangeSubmission blank_author = submission("");
+    throws([&] { portal.submit_change("dev-1", blank_author); },
+           "a submission without an author is refused");
+    ChangeSubmission empty_reviewer = submission("dev-1");
+    empty_reviewer.reviewers = {"reviewer-a", ""};
+    throws([&] { portal.submit_change("dev-1", empty_reviewer); },
+           "an empty reviewer id is refused");
+    check(portal.find("dev-1")->accepted_changes == 0,
+          "author and reviewer refusals change nothing");
     check(portal.submit_change("dev-1", submission("dev-1")) == 1,
           "a signed, twice-reviewed change is accepted");
     auto profile = portal.find("dev-1");
@@ -1710,8 +1733,15 @@ int main() {
     auto malformed = verify_dco(commit("c6", "Fix the tick loop\n\nSigned-off-by: Dev Four\n"));
     check(!malformed.accepted && malformed.reason == "dco sign-off malformed",
           "a sign-off without an email is malformed");
+    auto trailing = verify_dco(commit(
+        "c6b", "Fix the tick loop\n\nSigned-off-by: Dev Four <dev4@example.org> (cherry picked)\n"));
+    check(!trailing.accepted && trailing.reason == "dco sign-off malformed",
+          "trailing text after the sign-off's email is malformed");
 
     ContributionGate gate(cla);
+    check(gate.verify("dev-4", {commit("c6c", "Fix the tick loop\n\n" + signed_off + "\n")}).accepted &&
+              gate.accepted_commits() == 0,
+          "verify() checks the DCO without recording");
     auto mixed = gate.submit("dev-4", {commit("c7", "Fix the tick loop\n\n" + signed_off + "\n"),
                                        commit("c8", "Fix the spawn race\n")});
     check(!mixed.accepted, "one unsigned commit refuses the whole submission");
@@ -1789,6 +1819,8 @@ int main() {
           "one reviewer is refused after the gate passes");
     check(ladder.status("dev-6").accepted_changes == 0,
           "a refused review leaves the count at zero");
+    check(ladder.accepted_commits() == 0,
+          "a review refusal leaves the gate tally untouched (COM-03)");
 
     for (int i = 1; i <= 4; ++i) {
       check(ladder.submit_change("dev-6", {change("u" + std::to_string(i), "step")}, reviewers) ==
@@ -1810,11 +1842,91 @@ int main() {
     ladder.offboard("dev-6");
     check(refused([&] { ladder.submit_change("dev-6", {change("u6", "six")}, reviewers); }),
           "an offboarded contributor cannot submit");
+    check(ladder.accepted_commits() == 5,
+          "a revoked-profile refusal leaves the gate tally at five (COM-03)");
     const auto revoked = ladder.status("dev-6");
     check(revoked.accepted_changes == 5 && revoked.rung == OnboardingRung::trusted,
           "offboarding keeps the accepted count, the badges and the trust");
     check(revoked.next_step == "access is revoked",
           "a revoked contributor is told so instead of the next rung");
+  }
+
+  {  // COM-06 acceptance: community council election — trusted contributors
+     // stand and vote, the top five sit for a term, and the council can only
+     // advise.
+    ClaRegistry cla;
+    ContributorPortal portal;
+    OnboardingLadder ladder(portal, cla);
+    CommunityCouncil council(ladder);
+    const std::vector<std::string> reviewers{"reviewer-a", "reviewer-b"};
+    const auto refused = [](auto&& fn) {
+      try { fn(); } catch (const std::exception&) { return true; }
+      return false;
+    };
+    const auto promote = [&](const std::string& id, const std::string& name,
+                             const std::string& email) {
+      ladder.join(id);
+      ladder.declare_role(id, ContributionRole::code_contributor);
+      ladder.accept_agreement(id, kContributorAgreementVersion);
+      ladder.sign_cla(id, kClaVersion);
+      for (int i = 1; i <= kTrustedAfterAcceptedChanges; ++i) {
+        ladder.submit_change(
+            id,
+            {Commit{id + "-c" + std::to_string(i), name, email,
+                    "Change\n\nSigned-off-by: " + name + " <" + email + ">\n"}},
+            reviewers);
+      }
+    };
+    promote("cand-1", "Dev Seven", "dev7@example.org");
+    promote("cand-2", "Dev Eight", "dev8@example.org");
+    check(ladder.status("cand-1").rung == OnboardingRung::trusted &&
+              ladder.status("cand-2").rung == OnboardingRung::trusted,
+          "both candidates reach Trusted before the election");
+    ladder.join("outsider");
+
+    council.open(1000);
+    check(refused([&] { council.nominate("outsider", 1000); }),
+          "only a trusted contributor can stand");
+    council.nominate("cand-1", 1000);
+    council.nominate("cand-2", 1000);
+    check(refused([&] { council.nominate("cand-1", 1000); }),
+          "a duplicate nomination is refused");
+    check(refused([&] { council.vote("cand-1", "cand-1", 1000); }), "a self-vote is refused");
+    check(refused([&] { council.vote("outsider", "cand-1", 1000); }),
+          "only a trusted contributor can vote");
+    council.vote("cand-1", "cand-2", 1000);
+    check(refused([&] { council.vote("cand-1", "cand-2", 1000); }),
+          "a contributor gets one ballot");
+    check(refused([&] { council.vote("cand-2", "outsider", 1000); }),
+          "a vote for an un-nominated candidate is refused");
+    council.vote("cand-2", "cand-1", 1000);
+    check(refused([&] { council.close(1000 + kElectionTicks - 1); }),
+          "the ballot cannot close before its window ends");
+    const std::uint64_t closed_at = 1000 + kElectionTicks;
+    const auto elected = council.close(closed_at);
+    check(elected == std::vector<std::string>{"cand-1", "cand-2"},
+          "the tally seats both candidates, ties broken by account id");
+    check(council.is_member("cand-1", closed_at) && !council.is_member("outsider", closed_at),
+          "only elected contributors sit on the council");
+    check(refused([&] { council.advise("outsider", "budget", "spend less", closed_at); }),
+          "a non-member cannot advise");
+    const auto memo = council.advise("cand-1", "budget", "hold the line", closed_at);
+    check(memo.author == "cand-1" && memo.topic == "budget" && memo.text == "hold the line",
+          "a member's advice records its author");
+    check(refused([&] { council.open(closed_at + 1); }),
+          "a new election waits for the running term to end");
+    check(council.members(closed_at + kTermTicks).empty(), "the term ends after 180 days");
+    check(refused([&] { council.advise("cand-1", "budget", "after the term",
+                                       closed_at + kTermTicks); }),
+          "a former member can no longer advise");
+
+    council.open(closed_at + kTermTicks);
+    check(council.close(closed_at + kTermTicks + kElectionTicks).empty(),
+          "a ballot with no nominees seats nobody");
+
+    static_assert(!CanBan<CommunityCouncil> && !CanSuspend<CommunityCouncil> &&
+                      !CanSetBalance<CommunityCouncil> && !CanPublishRelease<CommunityCouncil>,
+                  "the council is advisory only");
   }
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }

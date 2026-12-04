@@ -73,16 +73,20 @@ class OnboardingLadder {
   // The rung that matters. A refused submission (unsigned commit, missing CLA,
   // thin review) throws and leaves the profile, the CLA and the gate counts
   // untouched; an accepted one hands the portal a DCO flag the gate derived.
+  // The gate's tally is recorded only after the portal has accepted the change,
+  // so a review or revocation refusal cannot leave a commit counted.
   int submit_change(const std::string& user_id, const std::vector<Commit>& commits,
                     const std::vector<std::string>& reviewers) {
     require_at_least(user_id, OnboardingRung::licensed, "sign the CLA before submitting a change");
-    const SubmissionResult verified = gate_.submit(user_id, commits);
+    const SubmissionResult verified = gate_.verify(user_id, commits);
     if (!verified.accepted) throw std::runtime_error(verified.reason);
     ChangeSubmission submission;
     submission.author = user_id;
     submission.dco_signed = verified.accepted;
     submission.reviewers = reviewers;
-    return portal_.submit_change(user_id, submission);
+    const int accepted = portal_.submit_change(user_id, submission);
+    gate_.record(commits);
+    return accepted;
   }
 
   OnboardingStatus nominate_maintainer(const std::string& user_id) {
@@ -124,6 +128,10 @@ class OnboardingLadder {
     if (profile->access_revoked) out.next_step = "access is revoked";
     return out;
   }
+
+  // The gate's own tally of accepted commits, kept apart from the portal's
+  // contributor-facing count so the two can be compared.
+  std::size_t accepted_commits() const { return gate_.accepted_commits(); }
 
  private:
   // Trusted stays on "submit a reviewed change" until the twenty accepted

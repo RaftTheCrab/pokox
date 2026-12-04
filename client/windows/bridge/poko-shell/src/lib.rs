@@ -16,9 +16,12 @@
 //! PokoMesh (SHL-05) and texture deltas (SHL-06) export from this same
 //! output later.
 
+pub mod credits;
 pub mod scene;
 pub mod theme;
 pub mod widgets;
+
+use credits::{CreditsPanel, CreditsProfile, CREDITS_TABS};
 
 use egui::{Context, MouseWheelUnit, PointerButton, Pos2, RawInput, TouchPhase, Vec2};
 use theme::{ThemeKind, ThemeTokens};
@@ -144,6 +147,8 @@ pub struct PokoShell {
     /// SHL-12: active theme tokens (`Classic` or `Flat`) and selected tab.
     theme: ThemeKind,
     active_tab: usize,
+    /// COM-07: the signed-in contributor's credits and anonymous choice.
+    credits: CreditsPanel,
     /// SHL-14: active DPI scale (`pixels_per_point`), driving atlas regen.
     dpi_scale: f32,
     /// SHL-13: active-call flag preventing nested reentrant calls (-5).
@@ -265,6 +270,7 @@ pub extern "C" fn poko_shell_create(
             input_text: String::new(),
             theme: ThemeKind::Classic,
             active_tab: 0,
+            credits: CreditsPanel::new(CreditsProfile::default()),
             dpi_scale: 1.0,
             in_call: std::sync::atomic::AtomicBool::new(false),
         }));
@@ -582,7 +588,7 @@ pub extern "C" fn poko_shell_frame(
         let output = shell.egui.run_ui(raw, |ui| {
             egui::Frame::NONE.inner_margin(8.0).show(ui, |ui| {
                 PokoGlossPanel::new(&tokens).show(ui, |ui| {
-                    PokoTabStrip::new(&["Library", "Store"], &mut shell.active_tab, &tokens)
+                    PokoTabStrip::new(&CREDITS_TABS, &mut shell.active_tab, &tokens)
                         .show(ui);
                     let label = ui.label("PokoX");
                     if label.rect.area() > 0.0 {
@@ -593,6 +599,9 @@ pub extern "C" fn poko_shell_frame(
                             .desired_width(160.0),
                     );
                     let _ = PokoBevelButton::new("Play", &tokens).show(ui);
+                    if shell.active_tab == credits::CREDITS_TAB {
+                        shell.credits.show(ui);
+                    }
                 });
             });
         });
@@ -1013,6 +1022,82 @@ mod tests {
             POKO_SHELL_OK
         );
         assert!(u2 >= 1 && p2 > 0, "expected regenerated atlas delta at 2x DPI (u2={u2}, p2={p2}, p1={p1})");
+        poko_shell_destroy(shell);
+    }
+
+    fn frame_info() -> PokoFrameInfo {
+        PokoFrameInfo {
+            events_consumed: 0,
+            shape_count: 0,
+            pixels_per_point: 0.0,
+            repaint_delay_ms: 0,
+            label_rendered: 0,
+        }
+    }
+
+    fn credits_profile() -> CreditsProfile {
+        CreditsProfile {
+            handle: "ada".to_string(),
+            role: "code_contributor".to_string(),
+            trust: "trusted".to_string(),
+            accepted_changes: 12,
+            badges: vec!["first-patch".to_string()],
+        }
+    }
+
+    #[test]
+    fn credits_anonymous_toggle_masks_identity() {
+        let mut panel = CreditsPanel::new(credits_profile());
+        assert!(!panel.anonymous());
+        assert_eq!(panel.public_handle(), "ada");
+        assert_eq!(panel.public_role(), Some("code_contributor"));
+        assert_eq!(panel.badges().len(), 1);
+
+        panel.toggle_anonymous();
+        assert!(panel.anonymous());
+        assert_eq!(panel.public_handle(), credits::ANONYMOUS_HANDLE);
+        assert_eq!(panel.public_role(), None);
+        // The credit survives anonymity; only the identity is masked.
+        assert_eq!(panel.profile().accepted_changes, 12);
+        assert_eq!(panel.badges().len(), 1);
+
+        panel.toggle_anonymous();
+        assert!(!panel.anonymous());
+        assert_eq!(panel.public_handle(), "ada");
+        assert_eq!(panel.public_role(), Some("code_contributor"));
+    }
+
+    #[test]
+    fn credits_tab_shows_the_panel_and_toggle_survives_frames() {
+        assert_eq!(CREDITS_TABS[credits::CREDITS_TAB], "Credits");
+        let mut shell: *mut PokoShell = std::ptr::null_mut();
+        assert_eq!(poko_shell_create(POKO_SHELL_ABI_VERSION, &mut shell), POKO_SHELL_OK);
+        unsafe {
+            (*shell).credits.set_profile(credits_profile());
+        }
+        let mut info = frame_info();
+        assert_eq!(poko_shell_frame(shell, 0.016, 640, 480, &mut info), POKO_SHELL_OK);
+        let library_shapes = info.shape_count;
+        unsafe {
+            (*shell).active_tab = credits::CREDITS_TAB;
+        }
+        assert_eq!(poko_shell_frame(shell, 0.016, 640, 480, &mut info), POKO_SHELL_OK);
+        assert_eq!(info.label_rendered, 1);
+        assert!(
+            info.shape_count > library_shapes,
+            "the credits panel should add shapes (library={library_shapes}, credits={})",
+            info.shape_count
+        );
+        unsafe {
+            assert_eq!((*shell).credits.public_handle(), "ada");
+            (*shell).credits.toggle_anonymous();
+        }
+        assert_eq!(poko_shell_frame(shell, 0.016, 640, 480, &mut info), POKO_SHELL_OK);
+        unsafe {
+            assert!((*shell).credits.anonymous());
+            assert_eq!((*shell).credits.public_handle(), credits::ANONYMOUS_HANDLE);
+            assert_eq!((*shell).credits.public_role(), None);
+        }
         poko_shell_destroy(shell);
     }
 }

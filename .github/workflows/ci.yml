@@ -30,8 +30,18 @@ jobs:
             author="$(git log -1 --format=%an "$sha")"
             email="$(git log -1 --format=%ae "$sha")"
             expected="Signed-off-by: $author <$email>"
-            if ! git log -1 --format=%B "$sha" | grep -qxF -- "$expected"; then
-              echo "::error::commit $sha is missing '$expected'"
+            # Only the trailer paragraph counts, as in verify_dco
+            # (server/identity/include/poko/identity/cla_dco.hpp): a line that
+            # greps in the commit body is not a sign-off.
+            trailers="$(git log -1 --format=%B "$sha" | awk 'BEGIN { RS = "" } { block = $0 } END { print block }')"
+            if ! printf '%s\n' "$trailers" | grep -qxF -- "$expected"; then
+              echo "::error::commit $sha is missing '$expected' in its trailer paragraph"
+              status=1
+            fi
+            # verify_dco also refuses a trailer paragraph that holds anything
+            # but `Key: value` lines.
+            if [ -n "$trailers" ] && printf '%s\n' "$trailers" | grep -qvE '^[A-Za-z0-9-]+: '; then
+              echo "::error::commit $sha has a non-trailer line in its trailer paragraph"
               status=1
             fi
           done
