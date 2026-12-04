@@ -3767,3 +3767,7 @@ backend/workers/publishing/tests` — 13 passed (unchanged; this row touched
 documentation only); `ctest --test-dir build-msvc -j 12` — 209 of 209
 passed; a character scan over `docs/legal/` plus the queue and this log
 found no mojibake, invisible characters, stray "conc" or doubled spacing.
+One caveat for the next run: `pokox_net_udp_echo_test` failed once under
+`-j 12` during these checks and passed standalone — the same loopback
+timing flake recorded for ENG-42, not a regression; the rerun finished
+with no failures.
