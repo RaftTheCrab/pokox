@@ -3794,3 +3794,37 @@ What this does not pretend: no document in `docs/legal/` has been reviewed
 by a lawyer, so the README, the decision log, the legal plan and the queue
 all carry that limitation, and each says what reverses it (commission
 review document by document; for the DMCA row, register the agent).
+
+## IDN-07 — Kill switch module, acceptance test pending (2026-12-04)
+
+`server/api/admin/include/poko/api/admin/kill_switch.hpp` is the shared
+switch the incident runbook's containment path needs (spec 17 SEV0,
+decision log "Kill switch"). It is header-only, like the identity
+revocation gate, so any worker can hold one instance and pass it by
+reference:
+
+- `engage(Target::game | market | node | all_writes, actor, reason, now)`
+  — the first call is the invalidation and is appended to an immutable
+  event log; a repeat call is idempotent and returns the original event
+  without appending, so a retried admin request cannot double-record.
+- `release(...)` — explicit, needs its own reason, and is refused for a
+  target that is live.
+- `allows(target)` / `engaged(target)` — the call-site check. `all_writes`
+  disables every target; releasing it restores only the targets that were
+  not engaged on their own.
+- Fail-closed: an out-of-range target allows nothing, and anonymous,
+  reasonless or back-dated changes are refused and unrecorded.
+
+What is missing is the acceptance test that the queue row asks for
+("one invalidation disables target"). The test file
+`server/api/admin/tests/unit/kill_switch_test.cpp` and its ctest target
+could not be added in this run: new test files need a permission rule,
+and approving it in chat did not grant that. Until the rule covers
+`server/api/admin/tests/unit/**`, IDN-07 stays open and the runbook's
+containment text stays as written (manual key revocation and endpoint
+shutdown).
+
+Verified this run: the header compiles under MSVC 19.44 with
+`-std:c++20` in a scratch translation unit that instantiated `KillSwitch`
+and read `allows(Target::game)`, which ran and returned 0. No ctest target
+covers the module yet, and the 209-test suite is unaffected by the change.

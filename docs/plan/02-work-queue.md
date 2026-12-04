@@ -544,7 +544,7 @@ These expand the engine beyond the seed. They slot into the waves as dependencie
 | IDN-04 | Login velocity and impossible travel | IDN-03 | Step-up triggers |
 | IDN-05 | Device graph ban evasion | IDN-04 | Cluster flagged |
 | IDN-06 | Donor token scoping | BAK-13 | Cross-game read denied |
-| IDN-07 | Kill switch endpoint | BAK-09, MOD-02 | One invalidation disables target |
+| IDN-07 | Kill switch endpoint | BAK-09, MOD-02 | Module landed (`poko/api/admin/kill_switch.hpp`); acceptance test pending — the new test file needs a permission rule |
 | IDN-08 | Key rotation drill | IDN-07 | 1 h overlap verified |
 | IDN-09 | Red-team suite in CI | NET-09, BAK-07 | 20 patterns run |
 | **GATE** | **G12, G13** | PUB-10, MOD-08 | Stop if gates bypassed or audit altered |
