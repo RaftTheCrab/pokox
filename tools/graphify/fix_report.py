@@ -20,6 +20,7 @@ INSTALLED_LIB = ROOT / "graphify-out" / "vis-network.min.js"
 
 CDN_TAG = re.compile(r'<script src="https://unpkg\.com/vis-network[^>]*></script>')
 LOCAL_TAG = '<script src="vis-network.min.js"></script>'
+INLINE_MARKER = "<!-- vis-network inlined by tools/graphify/fix_report.py -->"
 MEDIA_QUERY = """  @media (max-width: 700px) {
     body { flex-direction: column; }
     #graph { min-height: 0; }
@@ -37,9 +38,18 @@ def main() -> int:
     original = html
     changes: list[str] = []
 
-    html, cdn = CDN_TAG.subn(LOCAL_TAG, html, count=1)
-    if cdn:
-        changes.append("local vis-network")
+    lib_js = LIB.read_text(encoding="utf-8")
+    inline_tag = f"{INLINE_MARKER}\n<script>\n{lib_js}\n</script>"
+    if INLINE_MARKER not in html:
+        html, cdn = CDN_TAG.subn(lambda _m: inline_tag, html, count=1)
+        if cdn:
+            changes.append("inlined vis-network")
+        else:
+            html, local = re.subn(
+                re.escape(LOCAL_TAG), lambda _m: inline_tag, html, count=1
+            )
+            if local:
+                changes.append("inlined vis-network")
 
     html, iterations = re.subn(
         r"iterations: 200(?=[,\s}])", "iterations: 30", html, count=1
