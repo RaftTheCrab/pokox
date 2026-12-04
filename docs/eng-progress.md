@@ -3731,3 +3731,39 @@ record clearing and passing `require_safe_harbor`, the record blocking
 exactly at `renewal_due_at` with the renewal reason, a withdrawn
 registration, a designation missing from the website, and malformed,
 non-JSON, or missing records failing closed.
+
+## LEG-05 — Incident runbook templates and escalation chain (2026-12-04)
+
+`docs/legal/Incident-Response-Runbook.md` is now v1.1. Two things the row
+asked for and the document did not have are in it:
+
+- **§ 5.1 escalation order** — incident lead (`security@`), privacy owner
+  (`privacy@`), copyright owner (`dmca@`), maintainer of record; per-severity
+  acknowledgement targets (SEV-1 under an hour, SEV-2 under four hours,
+  SEV-3 within 24), the CSAM carve-out that skips severity debate, the
+  fallback when a role cannot be reached, and the rule that the mailbox
+  thread is the record rather than a call or a chat.
+- **§ 6 notification templates** — user notice, regulator notice in the
+  NPC Circular 16-03 field order (with a note that the equivalent fields
+  apply to a DPA or the ICO), and the internal incident record that feeds
+  both the Transparency Report metrics and the post-mortem. Every template
+  names its fill-in fields and says a notice never goes out with a bracket
+  still in it.
+
+The runbook also states the containment truth: the automated kill switch
+(`IDN-07`) is not built, so containment today is manual key revocation,
+signing-key rotation and taking the endpoint down. LEG-05 therefore stays
+open on that dependency even though its own acceptance line — "templates
+and chain exist" — is met.
+
+While in the file: the work queue's LEG-04 note cited `37 C.F.R. §
+201.42(d)` for the three-year renewal. That subsection does not cover
+designated agents; the rule is `37 C.F.R. § 201.38(c)(4)`, which the
+eCFR text confirms ("will expire and become invalid three years after it
+is registered with the Office"). Corrected in the queue.
+
+Verified 2026-12-04: `python -m unittest discover -s
+backend/workers/publishing/tests` — 13 passed (unchanged; this row touched
+documentation only); `ctest --test-dir build-msvc -j 12` — 209 of 209
+passed; a character scan over `docs/legal/` plus the queue and this log
+found no mojibake, invisible characters, stray "conc" or doubled spacing.

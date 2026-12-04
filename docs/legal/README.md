@@ -41,6 +41,6 @@
 | **LEG-02** | Every sub-processor vendor has a tracked DPA & transfer status | `Drafted in Vendor-DPA-Checklist.md — Verify Pending Vendors` |
 | **LEG-03** | Data map published | `Drafted in Data-Map.md` |
 | **LEG-04** | Copyright / DMCA takedown contact & pipeline | `Gate in dmca_agent.py (fail-closed) — Not Registered by Decision` |
-| **LEG-05** | Incident response runbook & contacts | `Drafted in Incident-Response-Runbook.md` |
+| **LEG-05** | Incident response runbook & contacts | `Templates & escalation chain in Incident-Response-Runbook.md § 5-6 — Kill-Switch Hookup Pending IDN-07` |
 | **LEG-06** | Backup restore drill | `Procedure Documented — Execution Pending` |
 | **LEG-07** | `SECURITY.md` and `/.well-known/security.txt` | `Present in Repo` |

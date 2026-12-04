@@ -1,7 +1,7 @@
 # Incident Response Runbook (LEG-05 & LEG-06)
 
-**Last Updated:** `2026-12-03`  
-**Version:** `1.0`  
+**Last Updated:** `2026-12-04`  
+**Version:** `1.1`  
 **Primary Contact:** `security@pokox.dpdns.org`
 
 This runbook defines Project Poko's response procedure for security and personal-data incidents, including multi-jurisdiction regulatory notification clocks and backup-restore verification (`LEG-06`).
@@ -64,3 +64,66 @@ To ensure ledger conservation and audit continuity:
 - **Privacy Incidents & Data Protection:** `privacy@pokox.dpdns.org`
 - **Public Vulnerability Disclosure:** [SECURITY.md](../../SECURITY.md) and [`/.well-known/security.txt`](../../.well-known/security.txt)
 - **Copyright / Takedown:** `dmca@pokox.dpdns.org` ([DMCA-Policy.md](DMCA-Policy.md))
+
+### 5.1 Escalation order
+
+| Order | Role | Mailbox | Decides |
+|---|---|---|---|
+| 1 | Incident lead | `security@pokox.dpdns.org` | Severity, containment, who is told |
+| 2 | Privacy owner | `privacy@pokox.dpdns.org` | Whether personal data is involved, regulator and user notices |
+| 3 | Copyright owner | `dmca@pokox.dpdns.org` | Takedown and rights incidents |
+| 4 | Maintainer of record | repository owner account | Public statement, transparency report entry, post-mortem sign-off |
+
+Rules:
+
+- The mailbox is the handoff. A call or a chat message is not a record: whoever learns of an incident opens a thread on the mailbox of the role that owns it, inside the response target in Section 1.
+- **SEV-1:** incident lead acknowledges in under one hour and brings the privacy owner in at once. No public statement before maintainer sign-off.
+- **SEV-2:** acknowledge in under four hours; the privacy owner joins whenever personal data may be involved.
+- **SEV-3:** acknowledge within 24 hours.
+- **CSAM or child exploitation:** no severity debate. Preserve, contain and report under Section 3 immediately, then record.
+- If the incident lead cannot be reached inside the target, the privacy owner acts as lead; if both are unreachable, the maintainer of record acts. One person holding several roles follows the same order and still writes to each mailbox, so the record shows every decision and who made it.
+- Containment of credentials and endpoints is manual rotation today: revoke the key, rotate the signing key, take the endpoint down. The automated kill switch (queue row `IDN-07`) is not built yet; until it is, these manual steps are the only containment path, and an incident that needed the kill switch is itself a severity escalation.
+
+---
+
+## 6. Notification templates
+
+Every template marks fields to fill as `[square brackets]`. A notice is not sent with a bracket still in it. These are outlines, not legal advice: the privacy owner checks the final text against the applicable clock in Section 3 and against any counsel comment recorded in [README.md](README.md).
+
+### 6.1 User notice (email or in-app)
+
+Subject: `Important security notice about your Project Poko account`
+
+- **What happened:** `[one sentence, plain language]`
+- **When:** `[date and time window, UTC]`
+- **What information was involved:** `[categories from Data-Map.md]`
+- **What we have done:** `[containment and fixes]`
+- **What you can do:** `[credential reset, what to watch for]`
+- **Contact:** `privacy@pokox.dpdns.org`
+- `[Do not include affected-user counts, another user's data, or speculation about the attacker.]`
+
+### 6.2 Regulator notice (NPC, and the equivalent fields for a DPA or the ICO)
+
+Personal data breach notification under R.A. 10173 and NPC Circular 16-03.
+
+- **Notifying entity and contact:** `[entity, address, privacy@pokox.dpdns.org]`
+- **Discovery:** `[date and time of awareness, UTC]`; breach itself `[date and time, if different]`
+- **Nature of the breach:** `[unauthorized access, loss or alteration; how it happened]`
+- **Personal data and data subjects:** `[categories, approximate number]`
+- **Likely consequences:** `[realistic description]`
+- **Measures taken:** `[containment, remediation, measures against recurrence]`
+- **Data subjects already notified:** `[yes or no, when, by which template]`
+- `[Attach the incident record from 6.3.]`
+
+### 6.3 Incident record (internal, one per incident)
+
+- **ID and opened at:** `[INC-YYYYMMDD-nn, UTC]`
+- **Severity and reporter:** `[SEV-n, role and mailbox]`
+- **Stores affected:** `[tables and tools from Data-Map.md]`
+- **Data categories and counts:** `[what was exposed, approximate scale]`
+- **Timeline of decisions:** `[time, decision, who made it]`
+- **Notifications sent:** `[recipient class, time, channel, template version]`
+- **Containment actions:** `[keys revoked, endpoints down, patches shipped]`
+- **Root cause and preventive actions:** `[cause, owner, due date]`
+
+Records are kept with the engineering log named in Section 4 and feed the metrics in [Transparency-Report-Template.md](Transparency-Report-Template.md).
