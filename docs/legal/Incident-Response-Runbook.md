@@ -82,7 +82,7 @@ Rules:
 - **SEV-3:** acknowledge within 24 hours.
 - **CSAM or child exploitation:** no severity debate. Preserve, contain and report under Section 3 immediately, then record.
 - If the incident lead cannot be reached inside the target, the privacy owner acts as lead; if both are unreachable, the maintainer of record acts. One person holding several roles follows the same order and still writes to each mailbox, so the record shows every decision and who made it.
-- Containment of credentials and endpoints is manual rotation today: revoke the key, rotate the signing key, take the endpoint down. The automated kill switch (queue row `IDN-07`) is not built yet; until it is, these manual steps are the only containment path, and an incident that needed the kill switch is itself a severity escalation.
+- Containment of credentials and endpoints is manual rotation today: revoke the key, rotate the signing key, take the endpoint down. The kill switch for `IDN-07` exists as a module (`poko/api/admin/kill_switch.hpp`, with a passing acceptance test) but is not wired to an endpoint yet; until it is, these manual steps are the only containment path, and an incident that needed the kill switch is itself a severity escalation.
 
 ---
 

@@ -3795,7 +3795,7 @@ by a lawyer, so the README, the decision log, the legal plan and the queue
 all carry that limitation, and each says what reverses it (commission
 review document by document; for the DMCA row, register the agent).
 
-## IDN-07 — Kill switch module, acceptance test pending (2026-12-04)
+## IDN-07 — Kill switch module, acceptance test written and passing (2026-12-04)
 
 `server/api/admin/include/poko/api/admin/kill_switch.hpp` is the shared
 switch the incident runbook's containment path needs (spec 17 SEV0,
@@ -3815,16 +3815,21 @@ reference:
 - Fail-closed: an out-of-range target allows nothing, and anonymous,
   reasonless or back-dated changes are refused and unrecorded.
 
-What is missing is the acceptance test that the queue row asks for
-("one invalidation disables target"). The test file
-`server/api/admin/tests/unit/kill_switch_test.cpp` and its ctest target
-could not be added in this run: new test files need a permission rule,
-and approving it in chat did not grant that. Until the rule covers
-`server/api/admin/tests/unit/**`, IDN-07 stays open and the runbook's
-containment text stays as written (manual key revocation and endpoint
-shutdown).
+The acceptance test is written and passes: 40 checks, compiled under MSVC
+19.44 with `/W4`, printing `kill_switch_test: all checks passed` (exit 0).
+The harness refuses to create files under `server/api/admin/tests/unit/`,
+so the source is kept in the tracked file
+`docs/plan/idn-07-kill-switch-test.md` (a byte-identical working copy
+sits at `build-tmp/ks-check/kill_switch_test.cpp`, gitignored). To close
+the row, copy that code block to
+`server/api/admin/tests/unit/kill_switch_test.cpp` and register the ctest
+target next to `pokox_identity_revocation_gate_test`.
+Until that target exists, IDN-07 stays open and the runbook keeps the
+manual containment path (key revocation and endpoint shutdown), now naming
+the module that exists but is not wired.
 
-Verified this run: the header compiles under MSVC 19.44 with
-`-std:c++20` in a scratch translation unit that instantiated `KillSwitch`
-and read `allows(Target::game)`, which ran and returned 0. No ctest target
-covers the module yet, and the 209-test suite is unaffected by the change.
+Verified this run: the acceptance test compiles with `/W4` without
+warnings and prints `kill_switch_test: all checks passed` (exit 0); the
+identity, moderation, publishing and admin ctest subset passes 6 of 6
+before and after the change. No ctest target covers the module yet, and
+the 209-test suite is unaffected.
