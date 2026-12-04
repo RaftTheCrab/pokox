@@ -94,15 +94,23 @@ class TakedownGateTests(unittest.TestCase):
 
 
 class DmcaAgentTests(unittest.TestCase):
-    def test_shipped_record_fails_closed_until_registered(self) -> None:
+    def test_shipped_record_fails_closed_by_decision(self) -> None:
         blockers = blockers_from_file(RECORD_PATH, date(2026, 12, 4))
         self.assertEqual(len(blockers), 1)
-        self.assertIn("has not been confirmed", blockers[0])
+        self.assertIn("not registered", blockers[0])
+        self.assertIn("decided not to designate", blockers[0])
 
     def test_shipped_record_is_well_formed(self) -> None:
         registration = load_agent_registration(RECORD_PATH.read_text(encoding="utf-8"))
         self.assertEqual(registration.email, "dmca@pokox.dpdns.org")
-        self.assertEqual(registration.status, "pending_registration")
+        self.assertEqual(registration.status, "not_registered")
+
+    def test_pending_registration_blocks(self) -> None:
+        blockers = safe_harbor_blockers(
+            registered_record(status="pending_registration"), date(2027, 1, 1)
+        )
+        self.assertEqual(len(blockers), 1)
+        self.assertIn("has not been confirmed", blockers[0])
 
     def test_registered_and_current_clears_launch(self) -> None:
         registration = registered_record()

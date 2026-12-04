@@ -1,11 +1,11 @@
 """DMCA designated-agent registration gate (DMCA-Policy.md § 1, LEG-04).
 
-A designation in the Copyright Office online system is valid for three years
-from registration, amendment or resubmission, and an expired or missing one
-loses the section 512 safe harbor (37 C.F.R. § 201.42(d)). The record of that
-designation lives in docs/legal/dmca-agent-registration.json; every launch
-path treats any blocker as fatal, so an unregistered or lapsed agent can
-never ship.
+Project Poko decided not to register a designated agent: a designation costs
+$6 per filing and must be renewed every three years, and without an active
+one the section 512(c) safe harbor cannot be claimed. The record of that
+decision lives in docs/legal/dmca-agent-registration.json; every launch path
+treats any blocker as fatal, so an unregistered or lapsed agent can never be
+mistaken for cover.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from datetime import date
 from pathlib import Path
 
 RENEWAL_INTERVAL_YEARS = 3
-VALID_STATUSES = ("pending_registration", "registered", "withdrawn")
+VALID_STATUSES = ("not_registered", "pending_registration", "registered", "withdrawn")
 
 
 @dataclass(frozen=True)
@@ -87,6 +87,11 @@ def load_agent_registration(text: str) -> AgentRegistration:
 
 def safe_harbor_blockers(registration: AgentRegistration, on_date: date) -> list[str]:
     """Reasons section 512 cover cannot be claimed on `on_date`; empty means clear."""
+    if registration.status == "not_registered":
+        return [
+            "dmca agent is not registered: the project decided not to designate one, so "
+            "the section 512(c) safe harbor cannot be claimed (DMCA-Policy.md § 1)"
+        ]
     if registration.status == "pending_registration":
         return ["dmca agent registration has not been confirmed with the U.S. Copyright Office"]
     if registration.status == "withdrawn":
@@ -100,7 +105,7 @@ def safe_harbor_blockers(registration: AgentRegistration, on_date: date) -> list
     if _iso_date(registration.renewal_due_at, "renewal_due_at") <= on_date:
         blockers.append(
             "dmca agent registration lapsed; renew it in the Copyright Office online "
-            f"system (37 C.F.R. § 201.42(d), every {RENEWAL_INTERVAL_YEARS} years)"
+            f"system (every {RENEWAL_INTERVAL_YEARS} years)"
         )
     return blockers
 

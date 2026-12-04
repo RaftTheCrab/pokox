@@ -1,4 +1,4 @@
-ConC# Copyright & Takedown Policy
+# Copyright & Takedown Policy
 
 **Effective Date:** `2026-12-03`  
 **Last Updated:** `2026-12-03`  
@@ -18,22 +18,28 @@ ConC# Copyright & Takedown Policy
 
 ## 1. Copyright Takedown Contact
 
-Project Poko is a non-profit community project operated from the Philippines and does **not** currently maintain a U.S. Copyright Office registered DMCA agent. Good-faith copyright takedown notices and counter-notices are handled directly by our project maintainers ("**Takedown Contact**") at:
+Project Poko is a non-profit community project operated from the Philippines and does **not** maintain a U.S. Copyright Office registered DMCA agent, as a recorded decision. Good-faith copyright takedown notices and counter-notices are handled directly by our project maintainers ("**Takedown Contact**") at:
 
 - **Takedown Contact:** `Project Poko Maintainers`
 - **Project:** Project Poko
 - **Email:** `dmca@pokox.dpdns.org`
 
-Registration status is tracked in `docs/legal/dmca-agent-registration.json`
-and enforced by `backend/workers/publishing/src/dmca_agent.py`: while the
-designation with the U.S. Copyright Office online system is pending,
-withdrawn, not published on this website, or past its renewal date, the gate
-returns a blocker and launch must not proceed. A designation lasts three
-years from registration, amendment, or resubmission (37 C.F.R.
-§ 201.42(d)); renewing it in the online system before `renewal_due_at`
-starts a fresh term. Without an active designation the § 512(c) safe harbor
-cannot be claimed, so this section stays fail-closed until the project owner
-completes the designation and records the directory number and dates.
+Project Poko has **decided not to register a designated agent** with the U.S.
+Copyright Office. A designation costs $6 per filing and has to be renewed
+every three years, and the project does not collect the money to pay for it.
+That decision is recorded in `docs/legal/dmca-agent-registration.json` and
+enforced by `backend/workers/publishing/src/dmca_agent.py`: without an active
+designation the § 512(c) safe harbor cannot be claimed, so the gate reports
+that as a blocker and launch steps do not assume U.S. safe-harbor cover.
+Takedowns are still executed in full under this policy — by the Takedown
+Contact above, the indemnity in the [Developer Agreement](Developer-Agreement.md),
+and the Philippine (R.A. 8293, R.A. 8792 § 30) and EU DSA (Articles 6, 16,
+17) intermediary rules listed above.
+
+If the project ever registers, set `status` to `registered` in the same JSON
+with the directory number, `registered_at` and `renewal_due_at` (three years
+later, renewed by amending or resubmitting), and the gate clears — its tests
+already cover that path.
 
 ---
 

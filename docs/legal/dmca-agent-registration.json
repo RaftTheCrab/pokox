@@ -3,12 +3,17 @@
   "agent_name": "Project Poko Maintainers",
   "email": "dmca@pokox.dpdns.org",
   "country": "PH",
-  "status": "pending_registration",
+  "status": "not_registered",
   "registration_number": null,
   "registered_at": null,
   "renewal_due_at": null,
   "published_on_website": true,
+  "decision": {
+    "decided_at": "2026-12-04",
+    "rationale": "The Copyright Office charges $6 per designation, amendment or resubmission and requires renewal every three years; the project does not collect the money for it. Takedowns continue under DMCA-Policy.md section 1, the Developer Agreement indemnity, and the Philippine and EU DSA intermediary rules.",
+    "safe_harbor_claimed": false
+  },
   "registration_office": "U.S. Copyright Office DMCA Designated Agent Directory (https://www.copyright.gov/dmca-directory/)",
   "renewal_interval_years": 3,
-  "notes": "The Takedown Contact in DMCA-Policy.md is public on the service website; the electronic designation itself is the project owner's act. After the Copyright Office confirms payment, set status to registered with the directory registration_number, registered_at and renewal_due_at (three years later). Renew by amending or resubmitting in the online system before renewal_due_at or the designation expires."
+  "notes": "To reverse the decision, register the agent (the public Takedown Contact above is already published on the service website), then set status to registered with the directory registration_number, registered_at and renewal_due_at three years later; renew by amending or resubmitting in the online system before renewal_due_at or the designation expires."
 }

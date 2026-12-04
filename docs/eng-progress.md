@@ -3701,28 +3701,33 @@ The Copyright Office stopped accepting paper designations in 2016: an agent
 is designated only through the online DMCA Designated Agent Directory, the
 designation must also be public on the service website (17 U.S.C.
 § 512(c)(2)), and it lasts three years from registration, amendment or
-resubmission before it expires (37 C.F.R. § 201.42(d)). Without an active
-designation the § 512(c) safe harbor cannot be claimed at all.
+resubmission before it expires. Without an active designation the § 512(c)
+safe harbor cannot be claimed at all.
 
 `backend/workers/publishing/src/dmca_agent.py` turns that into a gate.
 `safe_harbor_blockers(registration, on_date)` returns each reason cover is
-unavailable — pending or withdrawn status, a designation not published on the
-website, a `renewal_due_at` reached, or a malformed registered record — and
-returns empty only for a registered, published, in-window record.
-`blockers_from_file` treats a missing or unparsable record as a blocker
-itself, and `require_safe_harbor` raises the blockers for launch paths.
-`docs/legal/dmca-agent-registration.json` carries today's honest state:
-status `pending_registration`, no directory number, no dates, the public
-Takedown Contact named. Once the owner completes the online designation and
-fills in the number and dates, the same gate clears; renewing in the online
-system before `renewal_due_at` starts a fresh term.
+unavailable — a recorded decision not to register, pending or withdrawn
+status, a designation not published on the website, a `renewal_due_at`
+reached, or a malformed registered record — and returns empty only for a
+registered, published, in-window record. `blockers_from_file` treats a
+missing or unparsable record as a blocker itself, and `require_safe_harbor`
+raises the blockers for launch paths.
+
+The project owner declined the $6 filing and the three-year renewal cost on
+2026-12-04, so `docs/legal/dmca-agent-registration.json` carries status
+`not_registered` with the decision, rationale and `safe_harbor_claimed:
+false`. The gate reports exactly one blocker by decision and no build can
+mistake the project for covered; takedowns still run in full under
+DMCA-Policy.md § 1, the Developer Agreement indemnity, and the Philippine
+and EU DSA intermediary rules. Reversing the decision is a data change, not
+a code change: register, then set `registered` with the number and dates,
+and the same gate clears.
 
 Verified 2026-12-04:
-`python -m unittest discover -s backend/workers/publishing/tests` — 12
-passed (5 before the change), covering the shipped record failing closed, a
-registered in-window record clearing and passing `require_safe_harbor`, the
-record blocking exactly at `renewal_due_at` with the renewal reason, a
-withdrawn registration, a designation missing from the website, and
-malformed, non-JSON, or missing records failing closed. The registration
-itself is the project owner's act, so the LEG-04 row stays open until the
-Copyright Office confirms the designation.
+`python -m unittest discover -s backend/workers/publishing/tests` — 13
+passed (5 before the change), covering the shipped record failing closed by
+decision, a pending registration failing closed, a registered in-window
+record clearing and passing `require_safe_harbor`, the record blocking
+exactly at `renewal_due_at` with the renewal reason, a withdrawn
+registration, a designation missing from the website, and malformed,
+non-JSON, or missing records failing closed.
