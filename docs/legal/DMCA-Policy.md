@@ -24,6 +24,17 @@ Project Poko is a non-profit community project operated from the Philippines and
 - **Project:** Project Poko
 - **Email:** `dmca@pokox.dpdns.org`
 
+Registration status is tracked in `docs/legal/dmca-agent-registration.json`
+and enforced by `backend/workers/publishing/src/dmca_agent.py`: while the
+designation with the U.S. Copyright Office online system is pending,
+withdrawn, not published on this website, or past its renewal date, the gate
+returns a blocker and launch must not proceed. A designation lasts three
+years from registration, amendment, or resubmission (37 C.F.R.
+§ 201.42(d)); renewing it in the online system before `renewal_due_at`
+starts a fresh term. Without an active designation the § 512(c) safe harbor
+cannot be claimed, so this section stays fail-closed until the project owner
+completes the designation and records the directory number and dates.
+
 ---
 
 ## 2. Submitting a Takedown Notice

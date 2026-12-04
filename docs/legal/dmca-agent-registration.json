@@ -1,0 +1,14 @@
+{
+  "entity": "Project Poko (non-profit community project, Philippines)",
+  "agent_name": "Project Poko Maintainers",
+  "email": "dmca@pokox.dpdns.org",
+  "country": "PH",
+  "status": "pending_registration",
+  "registration_number": null,
+  "registered_at": null,
+  "renewal_due_at": null,
+  "published_on_website": true,
+  "registration_office": "U.S. Copyright Office DMCA Designated Agent Directory (https://www.copyright.gov/dmca-directory/)",
+  "renewal_interval_years": 3,
+  "notes": "The Takedown Contact in DMCA-Policy.md is public on the service website; the electronic designation itself is the project owner's act. After the Copyright Office confirms payment, set status to registered with the directory registration_number, registered_at and renewal_due_at (three years later). Renew by amending or resubmitting in the online system before renewal_due_at or the designation expires."
+}
