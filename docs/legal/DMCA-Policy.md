@@ -1,8 +1,8 @@
 # Copyright & Takedown Policy
 
 **Effective Date:** `2026-12-03`  
-**Last Updated:** `2026-12-03`  
-**Version:** `1.0`
+**Last Updated:** `2026-12-04`  
+**Version:** `1.1`
 
 **Project Poko** (operated from the Republic of the Philippines; "**PokoX**", "**we**", "**us**", or "**our**") respects the intellectual property rights of creators worldwide and expects all users and developers to do the same. We act strictly as a neutral technical hosting and distribution platform for user-generated content and respond promptly to valid notices of alleged copyright infringement in accordance with:
 
