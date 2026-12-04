@@ -3771,3 +3771,26 @@ One caveat for the next run: `pokox_net_udp_echo_test` failed once under
 `-j 12` during these checks and passed standalone — the same loopback
 timing flake recorded for ENG-42, not a regression; the rerun finished
 with no failures.
+
+## Legal suite closed — Philippines governing law, no counsel (2026-12-04)
+
+The legal work is finished without paid counsel. The operator lives in the
+Republic of the Philippines, and the suite now says so in the governing-law
+clause (ToS § 11) and in the README decision note: Philippine law is the
+primary governing law, and the mandatory law of a user's own country
+(GDPR/UK GDPR, CCPA/CPRA, COPPA, PIPL, EU DSA, takedown regimes) stays in
+force where it cannot be waived.
+
+Vendor work is closed rather than pending: the twelve sub-processors that
+touch end-user data in `Vendor-DPA-Checklist.md` are accepted on their
+published standard DPA or terms — Aiven, Cloudflare, Firebase, Hugging
+Face, Edgegap, GitHub, Upstash, Qdrant Cloud, Cloudinary, Sentry, Axiom
+and Layerbase — and Notion is recorded as internal-only with no end-user
+PII. The status column reads "accepted ... (no counsel review)" and rule 4
+spells out that this is acceptance by the project, not a legal
+verification of the clauses.
+
+What this does not pretend: no document in `docs/legal/` has been reviewed
+by a lawyer, so the README, the decision log, the legal plan and the queue
+all carry that limitation, and each says what reverses it (commission
+review document by document; for the DMCA row, register the agent).

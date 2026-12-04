@@ -113,7 +113,7 @@ Every decision that was considered and settled. Includes rejected options so the
 
 | Item | Resolution |
 |---|---|
-| Counsel review | Accepted as required before donor, Exchange and privacy ship |
+| Counsel review | Not obtained — it costs money the project does not have (decided 2026-12-04). Documents are relied on as written: the Republic of the Philippines is the declared governing law, and non-waivable regional laws stay in force |
 | Glyph table v1 | Deterministic generator with two pinned overrides |
 | Slice A game | Poko Bakery, 2D clicker, Buns never become Pokoins |
 | Donor launch | Trusted contributors only for first 30 days |

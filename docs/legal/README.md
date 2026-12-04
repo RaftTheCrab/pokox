@@ -1,6 +1,6 @@
 # Project Poko Legal, Privacy & Compliance Suite
 
-> **Notice:** These documents are comprehensive drafts prepared for Project Poko (**PokoX**, **Poko Studio**, **Poko Mod**) and **require review by qualified legal counsel** prior to public launch—especially the Exchange, multi-jurisdiction privacy notices, and donor/contributor agreements.
+> **Decision (2026-12-04):** The suite is complete as drafted and is relied on as written. The operator lives in the **Republic of the Philippines**, which these documents declare as the primary governing law ([ToS.md](ToS.md) § 11); the mandatory laws of a user's own country stay in force where they cannot be waived. Review by qualified legal counsel was **not obtained**, because it costs money the project does not have, so every document carries that limitation and nothing here is legal advice. Reversing the decision means commissioning review document by document and recording it in this file.
 
 ---
 
@@ -37,8 +37,8 @@
 
 | Gate | Requirement | Current Status |
 |---|---|---|
-| **LEG-01** | All legal & policy drafts exist and are marked for counsel review | `Drafted (17 documents in docs/legal/) — Needs Counsel` |
-| **LEG-02** | Every sub-processor vendor has a tracked DPA & transfer status | `Drafted in Vendor-DPA-Checklist.md — Verify Pending Vendors` |
+| **LEG-01** | All legal & policy drafts exist and are marked for counsel review | `Drafted (17 documents in docs/legal/) — Counsel Not Obtained by Decision (PH law declared)` |
+| **LEG-02** | Every sub-processor vendor has a tracked DPA & transfer status | `Accepted in Vendor-DPA-Checklist.md — Standard Terms, Not Counsel-Verified` |
 | **LEG-03** | Data map published | `Drafted in Data-Map.md` |
 | **LEG-04** | Copyright / DMCA takedown contact & pipeline | `Gate in dmca_agent.py (fail-closed) — Not Registered by Decision` |
 | **LEG-05** | Incident response runbook & contacts | `Templates & escalation chain in Incident-Response-Runbook.md § 5-6 — Kill-Switch Hookup Pending IDN-07` |

@@ -73,7 +73,7 @@ Share ledger mirrors the Pokoins ledger: `share_entries(id, tx_id, game_id, acco
 | Position cap | 5% per game, 20 games, 10,000 Pokoins/game |
 | Lock-up | 7 days user, 180 days developer |
 
-v1 is bonding curve only; order book v2 after manipulation data exists. No leverage, shorting, real money or cash-out. The words "support a game" are used, never "invest". The Exchange is 18+ gated pending counsel review.
+v1 is bonding curve only; order book v2 after manipulation data exists. No leverage, shorting, real money or cash-out. The words "support a game" are used, never "invest". The Exchange is 18+ gated; with no counsel review, the age gate and the "support a game" wording are the controls that carry the regulatory risk.
 
 ## Tasks
 

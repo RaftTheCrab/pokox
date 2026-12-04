@@ -1,8 +1,8 @@
 # Terms of Service
 
 **Effective Date:** `2026-12-03`  
-**Last Updated:** `2026-12-03`  
-**Version:** `1.0`
+**Last Updated:** `2026-12-04`  
+**Version:** `1.1`
 
 These Terms of Service ("**Terms**") govern your access to and use of **PokoX**, **Poko Studio**, **Poko Mod**, and related websites, APIs, and services (collectively, the "**Platform**" or "**Service**") operated by **Project Poko** (an independent, non-profit community project maintained in the Republic of the Philippines; "**PokoX**", "**we**", "**us**", or "**our**").
 
@@ -107,7 +107,7 @@ We may update these Terms from time to time. Material changes will be notified a
 
 ## 11. Governing Law, Regional Consumer Rights, and Dispute Resolution
 
-1. **Primary Governing Law:** Subject to mandatory local laws below, these Terms are governed by the laws of the **Republic of the Philippines**, without regard to conflict-of-law principles.
+1. **Primary Governing Law:** Project Poko is operated from the **Republic of the Philippines**, and, subject to the mandatory local laws below, these Terms are governed by the laws of the **Republic of the Philippines**, without regard to conflict-of-law principles.
 2. **Mandatory Regional Consumer & Statutory Protections:** Nothing in these Terms waives non-waivable statutory consumer protection, data protection, or mandatory jurisdiction rights granted to you under the laws of your country or state of residence, including:
    - **European Union / EEA & United Kingdom:** Mandatory consumer protections under EU/UK consumer directives and local statutory rights;
    - **United States:** Non-waivable state consumer protection statutes and applicable federal law;
