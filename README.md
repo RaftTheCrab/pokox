@@ -298,13 +298,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    R["Player Report or\nAutomated Detector"] --> O["Open Case"]
-    O --> C["Claimed\n(Single-Use HMAC Key)"]
-    C --> RV["Replay Viewer\n(.pkB + 64-Tick Ring)"]
-    RV --> V["Dual-Vote Review\n(2 Distinct Moderators)"]
-    V --> RES["Resolved\n(Reason Code Sent)"]
-    RES -- "Within 30 Days" --> AP["Appealed\n(Fresh Moderator Pair)"]
-    AP -- "Overturned" --> REV["Ledger & Status Reversal"]
+    REPORT["Player Report or<br/>Automated Detector"] --> OPEN["Open Case"]
+    OPEN --> CLAIMED["Claimed<br/>(Single-Use HMAC Key)"]
+    CLAIMED --> REPLAY["Replay Viewer<br/>(.pkB + 64-Tick Ring)"]
+    REPLAY --> VOTE["Dual-Vote Review<br/>(2 Distinct Moderators)"]
+    VOTE --> RESOLVED["Resolved<br/>(Reason Code Sent)"]
+    RESOLVED -- "Within 30 Days" --> APPEALED["Appealed<br/>(Fresh Moderator Pair)"]
+    APPEALED -- "Overturned" --> REVERSED["Ledger & Status Reversal"]
 ```
 
 ---
