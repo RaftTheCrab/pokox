@@ -3864,3 +3864,50 @@ now lists `server/api` and `server/tests` in `SOURCE_TREES` — the same
 maintenance edit commit `33804321` made for `studio` and `tools/assetpack` —
 and `version_integration` passes again (57.75s).
 
+
+## GAME-01 — Bakery click loop asset (2026-12-05)
+
+`assets/rules/bakery_click.mute` is the first game rule in the queue that did
+not exist yet (EXC/COM rows in the table are mostly stale — their modules are
+already on disk). It is a Mute module in the same style as
+`assets/rules/demo_arena_score.mute`: `@state` fields `buns`, `level`,
+`clicks`; `click()` pays `1 + level` and counts the click; `tick()` bakes
+`level` buns so the loop keeps running offline; `upgrade()` refuses below
+`cost()` and otherwise deducts exactly `10 * (level + 1)^2` and increments
+`level`. The module names no `host` function, so it cannot reach the network
+or any host capability — "click loop works offline" is structural, not a
+policy.
+
+The host owns the entry point. `run_stateful_program`, `save_state_snapshot`,
+`load_state_snapshot` and `inspect_program_state_schema` all reject a source
+that does not end in a call, so the module ends with `boot()` (returns 0) and
+the host appends the action it wants (`"click()"`, `"tick()"`, `"upgrade()"`)
+for the run, or `boot()` for a stable save identity. Two Mute facts worth
+keeping: declarations are separated by `;`, not newlines (newline-separated
+declarations fail `unexpected_token` at the next declaration), and a
+declaration-only module fails `expected_function` at load.
+
+Verified with a scratch harness (not committed; `build-tmp/game01-check`,
+MSVC 19.44, `/MDd -D_ITERATOR_DEBUG_LEVEL=0`): 18 checks pass —
+five clicks pay five buns, upgrade refused below cost, oven bought at ten,
+cost deducted exactly, level 2 pays two per click, one bun per oven per tick,
+save/load round-trips every field, the loop continues after reload, the
+schema is `buns, level, clicks` in declaration order, the module asks for no
+host capability, and identical action sequences give identical saves and
+identical `hash_state` values. `bakery click loop: all checks passed`.
+
+The permanent `pokox_bakery_click_loop_test` ctest target was not added: the
+run rules require asking before a new test file, and this row's acceptance is
+currently proven only by the scratch harness. The target would mirror
+`pokox_demo_loop_test` (`CMakeLists.txt:2343`): source under
+`mute/tests/unit/bakery_click_loop_test.cpp`, link `poko_mute_program`, and
+compile `POKO_BAKERY_RULE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/assets/rules/bakery_click.mute"`
+(the demo target uses an absolute source-dir path).
+
+There is no formatter in this repository: no `.clang-format`, no
+`clang-format` binary on this machine, no format or lint step in
+`.github/workflows/`, and no `clang-tidy` reference in the docs or CMake.
+"Format check" therefore means the house style by inspection — no tabs, no
+trailing whitespace, LF endings, and the changed files stay under the
+existing line-length norms (`bakery_click.mute` max 105 columns, longest test
+file 97).

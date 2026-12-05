@@ -1,0 +1,29 @@
+// GAME-01: the Poko Bakery click loop, loaded by the client as a Mute module.
+//
+// Buns are the only currency and never become Pokoins (decision log), and the
+// module names no host capability, so a tick replays exactly with no network.
+// The host owns the entry point: it appends the action call to this source
+// ("click()", "tick()" or "upgrade()") and keeps the resulting @state as the
+// save, which MUT-12 snapshots and restores.
+@state var buns: i32 = 0;
+@state var level: i32 = 0;
+@state var clicks: i32 = 0;
+
+// Buns per click: one base bun, one more per oven level.
+fn rate() -> i32 { return 1 + level; }
+
+// The next oven costs 10, 40, 90, 160 ... so early upgrades stay cheap.
+fn cost() -> i32 { return 10 * (level + 1) * (level + 1); }
+
+fn click() -> i32 { clicks = clicks + 1; buns = buns + rate(); return buns; }
+
+// Ovens bake while the player is away: one bun per level per tick.
+fn tick() -> i32 { buns = buns + level; return buns; }
+
+// 1 when the oven was bought, 0 when the player cannot afford it.
+fn upgrade() -> i32 { if buns < cost() { return 0; } buns = buns - cost(); level = level + 1; return 1; }
+
+// The host swaps this call for the action it wants (click(), tick(),
+// upgrade()); it exists so the module parses on its own and so a save has a
+// stable source identity.
+fn boot() -> i32 { return 0; }
