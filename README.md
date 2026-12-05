@@ -227,7 +227,9 @@ flowchart LR
     AUTH --> D1
     AUTH --> R2
     AUTH --> VK
-    PX -- "Direct UDP / WebSocket\n(ChaCha20-Poly1305)" --> Sessions
+    PX -- "Direct UDP / WebSocket\n(ChaCha20-Poly1305)" --> EG
+    PX --> BYO
+    PX --> DN
     AUTH -- "30s HMAC Slot Ticket" --> PX
 ```
 
