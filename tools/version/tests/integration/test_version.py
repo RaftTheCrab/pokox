@@ -14,8 +14,8 @@ PROJECT = Path(__file__).resolve().parents[4]
 SOURCE_FILES = ("CMakeLists.txt",)
 SOURCE_TREES = (
     "engine", "mute", "client/windows",
-    "server/authority", "server/economy", "server/host", "server/identity",
-    "server/matchmaker", "server/mod", "server/net", "server/publishing",
+    "server/api", "server/authority", "server/economy", "server/host", "server/identity",
+    "server/matchmaker", "server/mod", "server/net", "server/publishing", "server/tests",
     "studio", "tools/assetpack", "tools/publisher", "tools/version/cmake",
 )
 LIBRARY_BLOCK = re.compile(r"add_library\(\s*\w+\s+STATIC\s+([^)]*)\)", re.S)

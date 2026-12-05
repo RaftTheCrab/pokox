@@ -1595,6 +1595,40 @@ set_target_properties(pokox_identity_revocation_gate_test PROPERTIES CXX_EXTENSI
 add_test(NAME pokox_identity_revocation_gate_test COMMAND pokox_identity_revocation_gate_test)
 set_tests_properties(pokox_identity_revocation_gate_test PROPERTIES TIMEOUT 15)
 
+# IDN-07: the SEV0 kill switch freezes economy, publishing and identity, and
+# a stale or malformed switch record fails closed (spec 17 operations).
+add_executable(pokox_api_admin_kill_switch_test
+  server/api/admin/tests/unit/kill_switch_test.cpp)
+target_include_directories(pokox_api_admin_kill_switch_test
+  PRIVATE server/api/admin/include)
+target_compile_features(pokox_api_admin_kill_switch_test PRIVATE cxx_std_20)
+set_target_properties(pokox_api_admin_kill_switch_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_api_admin_kill_switch_test COMMAND pokox_api_admin_kill_switch_test)
+set_tests_properties(pokox_api_admin_kill_switch_test PROPERTIES TIMEOUT 15)
+
+# IDN-08: one-hour key rotation overlap — the new session key signs for one
+# hour before the old one is dropped, with no gap and no double accept.
+add_executable(pokox_api_admin_key_rotation_test
+  server/api/admin/tests/unit/key_rotation_test.cpp)
+target_include_directories(pokox_api_admin_key_rotation_test
+  PRIVATE server/api/admin/include server/net/include)
+target_compile_features(pokox_api_admin_key_rotation_test PRIVATE cxx_std_20)
+set_target_properties(pokox_api_admin_key_rotation_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_api_admin_key_rotation_test COMMAND pokox_api_admin_key_rotation_test)
+set_tests_properties(pokox_api_admin_key_rotation_test PROPERTIES TIMEOUT 15)
+
+# IDN-09: the 20-pattern red-team suite the spec-17 operations list requires,
+# run over the datagram plane (NET-03), the game-plane AEAD (NET-09), the kill
+# switch (IDN-07) and key rotation (IDN-08).
+add_executable(pokox_red_team_suite
+  server/tests/security/red_team_suite.cpp)
+target_include_directories(pokox_red_team_suite
+  PRIVATE server/net/include server/api/admin/include)
+target_compile_features(pokox_red_team_suite PRIVATE cxx_std_20)
+set_target_properties(pokox_red_team_suite PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_red_team_suite COMMAND pokox_red_team_suite)
+set_tests_properties(pokox_red_team_suite PROPERTIES TIMEOUT 60)
+
 # BAK-05: .pkB schema arrival for the authority — declared-width field
 # table, protected-domain enforcement, spec-05 projected hash packing
 # (declared bits, no padding, tick+nonce+ack, .pkB seed).

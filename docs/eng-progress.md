@@ -3833,3 +3833,34 @@ warnings and prints `kill_switch_test: all checks passed` (exit 0); the
 identity, moderation, publishing and admin ctest subset passes 6 of 6
 before and after the change. No ctest target covers the module yet, and
 the 209-test suite is unaffected.
+
+## IDN-07/08/09 — the three held test sources landed and wired to ctest (2026-12-05)
+
+The permission block that kept the three acceptance tests out of the tree was
+gone this session, so each source was copied from its byte-identical staging
+copy and registered in the root `CMakeLists.txt` next to
+`pokox_identity_revocation_gate_test`:
+
+- `server/api/admin/tests/unit/kill_switch_test.cpp` → `pokox_api_admin_kill_switch_test` (IDN-07, 40 checks)
+- `server/api/admin/tests/unit/key_rotation_test.cpp` → `pokox_api_admin_key_rotation_test` (IDN-08, 44 checks)
+- `server/tests/security/red_team_suite.cpp` → `pokox_red_team_suite` (IDN-09, 20/20 patterns blocked)
+
+Each copy was checked before it was made: the fenced block in the matching
+`docs/plan/idn-*.md` and the staged working copy hash identically
+(`7e16f2fc…`, `210ecb4e…`, `df5242e6…`), so the files in the tree are the
+sources that were verified, not paraphrases of them.
+
+Verified this run: each executable builds and prints its pass line
+(`kill_switch_test: all checks passed`, `idn-08 drill: all checks passed`,
+`red-team suite: 20/20 patterns blocked the attack`, exit 0 each). At `/W4`
+the two admin tests compile with zero warnings and the red-team suite shows
+only the four pre-existing C4189s from `poko/net/crypto_aead.hpp`.
+
+One real regression had to be fixed on the way: the root `CMakeLists.txt`
+names sources under `server/api` and `server/tests`, which the version
+integration fixture did not copy, so its temp configure failed at
+`CMakeLists.txt:1600 (add_executable)`. `tools/version/tests/integration/test_version.py`
+now lists `server/api` and `server/tests` in `SOURCE_TREES` — the same
+maintenance edit commit `33804321` made for `studio` and `tools/assetpack` —
+and `version_integration` passes again (57.75s).
+

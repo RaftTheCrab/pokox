@@ -1,25 +1,14 @@
-# IDN-07 acceptance test — source held here until the file can be created
+# IDN-07 acceptance test — landed 2026-12-05
 
-The test below belongs at `server/api/admin/tests/unit/kill_switch_test.cpp`.
-The agent harness refuses to create new files under `server/api/admin/tests/`
-without a permission rule, so the verified source is kept here in the
-meantime. It was compiled with MSVC 19.44 (`-std:c++20 -W4`, no warnings)
-against `server/api/admin/include` and printed
-`kill_switch_test: all checks passed` (exit 0) on 2026-12-04.
-
-To close IDN-07, create the file from the code block at the end of this
-document (it is the complete file, byte for byte):
-
-```sh
-mkdir -p server/api/admin/tests/unit
-# copy the ```cpp block below into server/api/admin/tests/unit/kill_switch_test.cpp
-```
-
-then register a `pokox_api_admin_kill_switch_test` target next to
-`pokox_identity_revocation_gate_test` in `CMakeLists.txt`
-(`add_executable`, `target_include_directories` on
-`server/api/admin/include`, `cxx_std_20`, `add_test`). No static library is
-needed because the module is header-only.
+The test lives at `server/api/admin/tests/unit/kill_switch_test.cpp` and is
+registered in the root `CMakeLists.txt` as the `pokox_api_admin_kill_switch_test`
+ctest target, next to `pokox_identity_revocation_gate_test`. It was compiled
+with MSVC 19.44 (`-std:c++20 -W4`, no warnings) against
+`server/api/admin/include`, prints `kill_switch_test: all checks passed`
+(40 checks, exit 0) and runs under `ctest`. No static library is needed
+because the module is header-only. The block at the end of this document stays
+as the byte-for-byte record of the source that was verified before it was
+copied into place.
 
 The same source is already staged, byte for byte, at
 `build-tmp/ks-check/kill_switch_test.cpp` (gitignored), where it was

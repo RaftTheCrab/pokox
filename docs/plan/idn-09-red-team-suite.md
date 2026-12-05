@@ -1,41 +1,17 @@
-# IDN-09 red-team suite — source held here until the file can be created
+# IDN-09 red-team suite — landed 2026-12-05
 
-The 20-pattern suite below belongs at `server/tests/security/red_team_suite.cpp`
-(the path `docs/structure.md` plans for the server security tests). The agent
-harness refuses to create new test files without the user's approval, so the
-verified source is kept here in the meantime. It was compiled with MSVC 19.44
-(`/std:c++20 /W4`) against `server/net/include` and
-`server/api/admin/include`, and printed
-`red-team suite: 20/20 patterns blocked the attack` (exit 0) on 2026-12-05.
-The only compiler warnings are pre-existing C4189 warnings from
-`poko/net/crypto_aead.hpp` at `/W4` (not from the suite).
-
-To close IDN-09:
-
-1. Create the file from the code block at the end of this document (it is the
-   complete file, byte for byte):
-
-   ```sh
-   mkdir -p server/tests/security
-   # copy the ```cpp block below into server/tests/security/red_team_suite.cpp
-   ```
-
-2. Register it next to the other server tests in the root `CMakeLists.txt`:
-
-   ```cmake
-   add_executable(pokox_red_team_suite
-     server/tests/security/red_team_suite.cpp)
-   target_include_directories(pokox_red_team_suite PRIVATE
-     server/net/include
-     server/api/admin/include)
-   target_compile_features(pokox_red_team_suite PRIVATE cxx_std_20)
-   add_test(NAME pokox_red_team_suite COMMAND pokox_red_team_suite)
-   ```
-
-3. CI needs no workflow change: `.github/workflows/ci.yml` runs
-   `ctest ... --no-tests=error` in all three build legs, so the suite runs on
-   every push and pull request ("20-pattern red-team suite every release" from
-   spec 17 operations).
+The 20-pattern suite lives at `server/tests/security/red_team_suite.cpp` (the
+path `docs/structure.md` plans for the server security tests) and is registered
+in the root `CMakeLists.txt` as the `pokox_red_team_suite` ctest target. It was
+compiled with MSVC 19.44 (`-std:c++20 -W4`) against `server/net/include` and
+`server/api/admin/include`, prints
+`red-team suite: 20/20 patterns blocked the attack` (exit 0) and runs on every
+push and pull request: `.github/workflows/ci.yml` runs
+`ctest ... --no-tests=error` in all three build legs, so no workflow change was
+needed. The only compiler warnings are the four pre-existing C4189 warnings
+from `poko/net/crypto_aead.hpp` at `/W4` (not from the suite). The block at the
+end of this document stays as the byte-for-byte record of the source that was
+verified before it was copied into place.
 
 The same source is already staged, byte for byte, at
 `build-tmp/idn09-check/suite.cpp` (gitignored), where it was compiled and run.
