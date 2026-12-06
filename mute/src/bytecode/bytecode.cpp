@@ -68,8 +68,8 @@ std::variant<std::monostate, BytecodeError> validate_bytecode(std::span<const In
     } else if (i.op==Opcode::ret) {
       if (i.b || i.c) return BytecodeError{BytecodeErrorCode::invalid_operands,pc};
     } else if (i.op==Opcode::call) {
-      // a=function index, b=argument window base, c=return register (0 discards).
-      if (i.b>call_arg_base) return BytecodeError{BytecodeErrorCode::invalid_operands,pc};
+      // a=function index, b=canonical r224 argument window, c=return register.
+      if (i.b!=call_arg_base) return BytecodeError{BytecodeErrorCode::invalid_operands,pc};
     } else if (i.op==Opcode::halt) {
       if (i.a || i.b || i.c) return BytecodeError{BytecodeErrorCode::invalid_operands,pc};
     } else if (i.op==Opcode::load_imm) {
@@ -204,10 +204,7 @@ std::variant<std::string,BytecodeError> disassemble_bytecode(std::span<const Ins
     else if (i.op==Opcode::ret) out+=" r"+std::to_string(i.a);
     else if (i.op==Opcode::call) out+=" "+std::to_string(i.a)+", r"+std::to_string(i.b)+", r"+std::to_string(i.c);
     else if (i.op==Opcode::call_host) out+=" "+std::to_string(i.a)+", r"+std::to_string(i.b)+", r"+std::to_string(i.c);
-    else if (i.op!=Opcode::halt) {
-      out+=" r"+std::to_string(i.a)+", r"+std::to_string(i.b);
-      if (i.op!=Opcode::move && i.op!=Opcode::neg) out+=", r"+std::to_string(i.c);
-    }
+    else if (i.op!=Opcode::halt) { out+=" r"+std::to_string(i.a)+", r"+std::to_string(i.b); if (i.op!=Opcode::move && i.op!=Opcode::neg) out+=", r"+std::to_string(i.c); }
     out+='\n';
   }
   return out;
