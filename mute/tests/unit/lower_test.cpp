@@ -124,7 +124,7 @@ void cases() {
         return 0xDEADBEEFu;
       };
       check(mask("only_net")==capability_net,"@requires(Net) -> Net");
-      check(mask("net_time")==capability_net|capability_time,"@requires(Net,Time) -> Net|Time");
+      check(mask("net_time")==(capability_net|capability_time),"@requires(Net,Time) -> Net|Time");
       check(mask("denied")==0,"@requires outside ceiling -> 0");
       check(mask("plain")==capability_all,"no @requires -> full mask");
     }
