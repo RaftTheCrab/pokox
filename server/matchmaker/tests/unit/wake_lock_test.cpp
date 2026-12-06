@@ -54,7 +54,7 @@ int main() {
   SlotRegistry::Slot c2;
   c2.slot_id = "c2";
   c2.state = SlotRegistry::State::cold;
-  reg2.register_slot(c2, 0);
+  (void)reg2.register_slot(c2, 0);
   WakeLock wl2(reg2);
   check(wl2.trigger("c2", 0).has_value(), "first wake started");
   check(!wl2.locked("c2", 30), "lock expired at its 30 s TTL");
@@ -77,7 +77,7 @@ int main() {
   SlotRegistry::Slot c3;
   c3.slot_id = "c3";
   c3.state = SlotRegistry::State::cold;
-  reg3.register_slot(c3, 0);
+  (void)reg3.register_slot(c3, 0);
   WakeLock wl3(reg3);
   check(wl3.trigger("c3", 0).has_value(), "streak wake 1 started");
   wl3.expire_locks(30); // attempt 1 times out

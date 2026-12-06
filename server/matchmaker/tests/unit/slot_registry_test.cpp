@@ -46,7 +46,7 @@ int main() {
   // Donated capacity bypasses the platform-CCU term but not the per-slot
   // cap: a donated slot fills to 20 while the platform stays saturated.
   check(reg.register_slot(mk("d1", Reg::Source::donated), 0) == Reg::Register::registered, "donated slot registered");
-  for (int i = 0; i < 25; ++i) reg.admit("d1", 0);
+  for (int i = 0; i < 25; ++i) (void)reg.admit("d1", 0);
   auto* d1 = reg.find("d1");
   check(d1->players == Reg::kMaxPlayersPerSlot && d1->state == Reg::State::full,
         "donated slot fills to its own cap and goes Full");
@@ -67,7 +67,7 @@ int main() {
   // seats from the global counter.
   Reg reg2;
   check(reg2.register_slot(mk("t1"), 0) == Reg::Register::registered, "ttl slot registered");
-  for (int i = 0; i < 5; ++i) reg2.admit("t1", 0);
+  for (int i = 0; i < 5; ++i) (void)reg2.admit("t1", 0);
   check(reg2.platform_ccu(0) == 5, "counter reflects 5 admissions");
   check(reg2.platform_ccu(59) == 5, "alive at tick 59");
   check(reg2.platform_ccu(60) == 0, "missing heartbeat at 60 s flips to Dead and frees seats");
@@ -80,9 +80,9 @@ int main() {
   // the count (the registry's admission count is the truth).
   Reg reg3;
   check(reg3.register_slot(mk("h1"), 0) == Reg::Register::registered, "hb slot registered");
-  for (int i = 0; i < 20; ++i) reg3.admit("h1", 0);
+  for (int i = 0; i < 20; ++i) (void)reg3.admit("h1", 0);
   check(reg3.find("h1")->state == Reg::State::full, "20 admissions make the slot Full");
-  for (std::uint64_t t = 0; t < 120; t += 30) reg3.heartbeat("h1", 20, t);
+  for (std::uint64_t t = 0; t < 120; t += 30) (void)reg3.heartbeat("h1", 20, t);
   check(reg3.find("h1")->state != Reg::State::dead, "beats every 30 s keep it alive past 60 s");
   check(reg3.heartbeat("h1", 99, 120), "heartbeat accepted");
   check(reg3.find("h1")->players == 20, "a forged higher report left the registry count untouched");
@@ -118,7 +118,7 @@ int main() {
   // decrementing, leaking CCU permanently).
   Reg reg6;
   check(reg6.register_slot(mk("d1"), 0) == Reg::Register::registered, "drain slot registered");
-  for (int i = 0; i < 7; ++i) reg6.admit("d1", 0);
+  for (int i = 0; i < 7; ++i) (void)reg6.admit("d1", 0);
   check(reg6.platform_ccu(0) == 7, "7 platform seats counted");
   check(reg6.begin_drain("d1", 10), "drain started");
   check(reg6.platform_ccu(10 + Reg::kDrainTicks) == 0, "drained-to-Dead slot returned its seats");
@@ -127,7 +127,7 @@ int main() {
   // could), freeing all 20 seats.
   Reg reg7;
   check(reg7.register_slot(mk("f1"), 0) == Reg::Register::registered, "full slot registered");
-  for (int i = 0; i < 20; ++i) reg7.admit("f1", 0);
+  for (int i = 0; i < 20; ++i) (void)reg7.admit("f1", 0);
   check(reg7.find("f1")->state == Reg::State::full && reg7.shut_down("f1"), "Full slot shuts down");
   check(reg7.platform_ccu(1) == 0 && reg7.find("f1")->state == Reg::State::cold, "shutdown freed all seats, Cold");
 

@@ -24,7 +24,7 @@ int main() {
   // Live slot + registered session.
   SlotRegistry::Slot s;
   s.slot_id = "7";
-  reg.register_slot(s, 0);
+  (void)reg.register_slot(s, 0);
   RF::Session sess;
   sess.session_id = 1000;
   sess.slot_id = 7;
@@ -64,8 +64,8 @@ int main() {
   // Dead slot: rejoin the queue (no ticket, no migration).
   SlotRegistry::Slot dead;
   dead.slot_id = "8";
-  reg.register_slot(dead, 0);
-  reg.begin_drain("8", 0);
+  (void)reg.register_slot(dead, 0);
+  (void)reg.begin_drain("8", 0);
   RF::Session dying;
   dying.session_id = 2000;
   dying.slot_id = 8;
