@@ -160,7 +160,7 @@ JNIEXPORT jlong JNICALL Java_com_poko_client_PokoNativeBridge_nativeCreate(
     JNIEnv* env, jclass, jbyteArray config_bytes) {
   try {
     if (!config_bytes) {
-      poko::android::create_native_handle(nullptr, 0, nullptr);
+      (void)poko::android::create_native_handle(nullptr, 0, nullptr);
       return 0;
     }
 #if defined(__ANDROID__) || defined(POKO_USE_REAL_JNI)

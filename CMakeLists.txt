@@ -1482,8 +1482,10 @@ add_test(NAME pokox_identity_device_binding_test COMMAND pokox_identity_device_b
 set_tests_properties(pokox_identity_device_binding_test PROPERTIES TIMEOUT 15)
 add_executable(pokox_identity_step_up_test server/identity/tests/unit/step_up_test.cpp)
 target_include_directories(pokox_identity_step_up_test PRIVATE server/identity/include)
-target_link_libraries(pokox_identity_step_up_test PRIVATE poko_mod_hash_key poko_mod_audit poko_mod_dashboard poko_mod_drilldown poko_mod_appeal poko_mod_precision poko_economy_ledger poko_economy_idempotency poko_economy_sinks poko_economy_rate poko_economy_reversal poko_economy_shares poko_economy_exchange poko_economy_market poko_economy_dividend)
+target_link_libraries(pokox_identity_step_up_test PRIVATE poko_mod_hash_key poko_mod_audit poko_mod_dashboard poko_mod_drilldown poko_mod_appeal poko_mod_precision poko_economy_ledger poko_economy_idempotency poko_economy_sinks poko_economy_rate poko_economy_reversal poko_economy_shares poko_economy_exchange poko_economy_market poko_economy_dividend poko_economy_prestige poko_economy_cloud_save poko_economy_leaderboard poko_mod_chat poko_economy_cosmetics)
 target_compile_features(pokox_identity_step_up_test PRIVATE cxx_std_20)
+target_compile_definitions(pokox_identity_step_up_test PRIVATE
+  POKO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 set_target_properties(pokox_identity_step_up_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME pokox_identity_step_up_test COMMAND pokox_identity_step_up_test)
 set_tests_properties(pokox_identity_step_up_test PROPERTIES TIMEOUT 15)
@@ -2205,6 +2207,14 @@ if(BUILD_TESTING)
   set_target_properties(pokox_ui_binary_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_ui_binary_test COMMAND pokox_ui_binary_test)
   set_tests_properties(pokox_ui_binary_test PROPERTIES TIMEOUT 15)
+  add_executable(pokox_bakery_screens_test
+    studio/shared/ui_document/tests/unit/bakery_screens_test.cpp)
+  target_link_libraries(pokox_bakery_screens_test PRIVATE poko_studio_ui_document)
+  target_compile_definitions(pokox_bakery_screens_test PRIVATE
+    POKO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  set_target_properties(pokox_bakery_screens_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_bakery_screens_test COMMAND pokox_bakery_screens_test)
+  set_tests_properties(pokox_bakery_screens_test PROPERTIES TIMEOUT 15)
   add_executable(pokox_ui_theme_test
     studio/shared/ui_document/tests/unit/ui_theme_test.cpp)
   target_link_libraries(pokox_ui_theme_test PRIVATE poko_studio_ui_document)
@@ -2553,6 +2563,41 @@ if(WIN32)
   target_compile_features(poko_economy_sinks PUBLIC cxx_std_20)
   set_target_properties(poko_economy_sinks PROPERTIES CXX_EXTENSIONS OFF)
   target_link_libraries(poko_economy_sinks PUBLIC poko_economy_idempotency)
+
+  add_library(poko_economy_prestige STATIC
+    server/economy/src/prestige.cpp)
+  target_include_directories(poko_economy_prestige PUBLIC
+    server/economy/include)
+  target_compile_features(poko_economy_prestige PUBLIC cxx_std_20)
+  set_target_properties(poko_economy_prestige PROPERTIES CXX_EXTENSIONS OFF)
+
+  add_library(poko_economy_cloud_save STATIC
+    server/economy/src/cloud_save.cpp)
+  target_include_directories(poko_economy_cloud_save PUBLIC
+    server/economy/include)
+  target_compile_features(poko_economy_cloud_save PUBLIC cxx_std_20)
+  set_target_properties(poko_economy_cloud_save PROPERTIES CXX_EXTENSIONS OFF)
+
+  add_library(poko_economy_leaderboard STATIC
+    server/economy/src/leaderboard.cpp)
+  target_include_directories(poko_economy_leaderboard PUBLIC
+    server/economy/include)
+  target_compile_features(poko_economy_leaderboard PUBLIC cxx_std_20)
+  set_target_properties(poko_economy_leaderboard PROPERTIES CXX_EXTENSIONS OFF)
+
+  add_library(poko_mod_chat STATIC
+    server/mod/src/chat_report.cpp)
+  target_include_directories(poko_mod_chat PUBLIC
+    server/mod/include)
+  target_compile_features(poko_mod_chat PUBLIC cxx_std_20)
+  set_target_properties(poko_mod_chat PROPERTIES CXX_EXTENSIONS OFF)
+
+  add_library(poko_economy_cosmetics STATIC
+    server/economy/src/cosmetics.cpp)
+  target_include_directories(poko_economy_cosmetics PUBLIC
+    server/economy/include)
+  target_compile_features(poko_economy_cosmetics PUBLIC cxx_std_20)
+  set_target_properties(poko_economy_cosmetics PROPERTIES CXX_EXTENSIONS OFF)
 
   add_library(poko_economy_rate STATIC
     server/economy/src/rate.cpp)

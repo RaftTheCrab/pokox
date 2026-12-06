@@ -165,6 +165,31 @@ void lay_out(State& state, const Node& node, const LayoutRect& box) {
   const LayoutRect content{box.x + padding.left, box.y + padding.top,
                            std::max(0.0, box.w - padding.left - padding.right),
                            std::max(0.0, box.h - padding.top - padding.bottom)};
+  const std::size_t count = node.children.size();
+  if (node.type == NodeType::InventoryGrid && node.columns > 0 && count > 0) {
+    const auto cols = static_cast<std::size_t>(node.columns);
+    const std::size_t lanes = std::min(cols, count);
+    const std::size_t rows = (count + lanes - 1) / lanes;
+    const double cell = std::min(content.w / static_cast<double>(lanes),
+                                 content.h / static_cast<double>(rows));
+    for (std::size_t i = 0; i < count; ++i) {
+      const std::size_t row = i / lanes;
+      const std::size_t col = i % lanes;
+      const LayoutRect cell_box{content.x + static_cast<double>(col) * cell,
+                                content.y + static_cast<double>(row) * cell, cell, cell};
+      lay_out(state, node.children[i], cell_box);
+    }
+    return;
+  }
+  if (node.type == NodeType::TabStrip && count > 0) {
+    const double tab_w = content.w / static_cast<double>(count);
+    for (std::size_t i = 0; i < count; ++i) {
+      const LayoutRect tab_box{content.x + static_cast<double>(i) * tab_w, content.y, tab_w,
+                               content.h};
+      lay_out(state, node.children[i], tab_box);
+    }
+    return;
+  }
   for (const Node& child : node.children) lay_out(state, child, place_child(child, content));
 }
 

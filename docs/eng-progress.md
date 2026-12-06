@@ -3911,3 +3911,260 @@ There is no formatter in this repository: no `.clang-format`, no
 trailing whitespace, LF endings, and the changed files stay under the
 existing line-length norms (`bakery_click.mute` max 105 columns, longest test
 file 97).
+
+## GAME-02 — Bakery UI screens (2026-12-06)
+
+`assets/ui/bakery/shop.ui.json` and `oven.ui.json` are the first shipped game
+screens: classic-theme `Panel` roots with a three-tab `TabStrip` (Shop, Oven,
+Upgrades), a four-column `InventoryGrid` of eight bun slots bound with
+`listSource: "buns"`, `BevelButton`s carrying `clicked` handlers (`buy`,
+`upgrade`, `click`), and labels plus a progress bar bound to `buns`, `level`
+and `clicks`. Text is i18n keys (`@game.bakery.*`), so the documents carry no
+literal copy.
+
+Two containers now place their own children in `ui_layout.cpp`; the contract
+is stated in `ui_layout.hpp` next to the box model. `InventoryGrid` fills
+`columns` lanes left to right with square cells sized to fit both its box and
+its row count, and `TabStrip` splits its width evenly across its children.
+Both keep every child inside the container's content box, and both ignore the
+child anchor — a cell is a cell, not a free-floating box.
+
+`pokox_bakery_screens_test` (`CMakeLists.txt`, next to `pokox_ui_binary_test`;
+the target compiles `POKO_SOURCE_DIR`) reads the shipped documents and checks
+six things: no parse warnings; structure (three `BevelButton` tabs, `columns`
+4 with eight cells, handlers `buy`/`upgrade`/`click`, binds `buns`/`level`);
+every `style.theme` resolves through `theme_by_id` and `color.panel` /
+`space.l` resolve; bindings resolve against the `@state` table parsed from
+`assets/rules/bakery_click.mute` (three symbols, `buns`/`level`/`clicks` in
+declaration order, so a rule rename fails here); layout at 1280x720 and
+960x540 (equal tabs flush to both edges, square row-major cells inside the
+shelf, buttons in the padded bottom corners, shelf above the buttons) and the
+same solve twice yields identical boxes; and the binary round-trip returns the
+same hash and the same root node.
+
+Verified: `ctest -R "^pokox_ui_|bakery_screens"` in `build-msvc` passes 21/21
+(the 20 existing UI tests plus the new one); the direct run reports
+`bindings resolved for bakery_shop: 3` and `bakery_oven: 2`.
+
+Honest gaps: nothing renders the documents yet — the shell's Vulkan UI pass
+draws its own quad list, so the screens are verified as documents (parse,
+bind, layout, binary), not pixels. Tabs carry no navigation handler, and the
+grid's `slot_*` cells share one bun sprite until the sprite packer gains a
+per-item sheet.
+
+## GAME-03 — Buns local economy (2026-12-06)
+
+Buns are a local currency and can never be converted to Pokoins. The guard is
+now named rather than implied: `poko::economy::kSoftCurrency` is `"buns"` and
+`is_hard_currency(currency)` is true only for `"pokoins"` and `"shares"`
+(`server/economy/include/poko/economy/ledger.hpp`, implemented in
+`ledger.cpp`). `Ledger::post` rejects any balanced transaction whose currency is
+not hard with `LedgerError::wrong_currency`, so a buns row can never reach the
+server ledger — the previous check was an inline string literal with the same
+behaviour, and the named predicate is the single place a future currency must
+be admitted.
+
+The check block sits in `server/identity/tests/unit/step_up_test.cpp` (the
+EXC-04 file), since economy invariants live there and new test files need
+approval. It asserts `is_hard_currency` is true for pokoins and shares and false
+for `kSoftCurrency` and for `"Buns"` (case-sensitive); that a balanced `buns`
+transaction returns `wrong_currency` and leaves the ledger at zero; that the
+four grant/payout constructors (`make_weekly_grant`, `make_play_payout`,
+`make_asset_buy`, `make_server_rent`) all stamp `"pokoins"`; and that
+`assets/rules/bakery_click.mute` contains neither `"pokoins"` nor `"allow:"`,
+so the offline loop has no route to hard currency and no host capability.
+
+Verified: `ctest -R pokox_identity_step_up_test` passes 1/1 after the change,
+`ctest -R "economy|ledger|exchange|market|dividend|shares|identity"` passes
+6/6. The full `build-msvc` suite passed 213/213 (151 s) as the baseline before
+these edits, and the edited target was rebuilt and re-run after them. The
+source-dir define `POKO_SOURCE_DIR` was added to that target in `CMakeLists.txt`.
+
+Honest gaps: there is no buns ledger of its own yet — the balance lives in the
+Mute state (`buns`), so "never becomes Pokoins" is enforced at the server
+boundary plus the rule-asset scan, not by a second account type. No UI shows a
+buns-vs-Pokoins distinction, and the prestige multiplier (GAME-04) has not
+landed.
+
+## GAME-04 — Prestige and achievements (2026-12-06)
+
+A prestige reset is now a real economy operation in
+`server/economy/include/poko/economy/prestige.hpp` (implemented in
+`server/economy/src/prestige.cpp`, target `poko_economy_prestige`):
+
+- `PrestigeState` holds `prestige`, `buns`, `level`, `lifetime_buns` and
+  `achievements`. Pokoins are deliberately absent, so a reset has no field in
+  which to reach hard currency — GAME-03's boundary stays the only route.
+- `can_prestige` requires `kMinPrestigeBuns` (10,000) in the bank.
+- `prestige_reset` returns a `PrestigeResult`: on success buns and level go to
+  zero, prestige increments, and the multiplier grows by `kPrestigeBonus`
+  (+0.25x) per reset from a 1.0x base. Lifetime buns and the achievement count
+  are carried over. A denied reset returns the state unchanged and
+  `prestiged == false`.
+- Multipliers are permille integers (`kMultiplierScale = 1000`) so buns payouts
+  stay exact: `scale_buns` rounds half-up and saturates instead of overflowing.
+- Achievements are lifetime-buns tiers (1k / 10k / 100k) counted by
+  `achievements_for`; they are never lost by a reset.
+
+Verified in `server/identity/tests/unit/step_up_test.cpp` (the EXC-04 file, as
+in GAME-03): multiplier at 0, 4 and negative prestiges; the threshold boundary;
+a reset zeroing buns and level while banking 1.25x, keeping lifetime buns and
+achievements; a denied reset leaving the bakery intact; the three achievement
+tiers and their cap; half-up scaling, zero base and saturated overflow. The
+target passes 1/1 after the change. The first run failed two checks because the
+test reused a funded state for the denied case — a test bug, fixed by giving the
+denied case its own under-threshold state.
+
+Honest gaps: `assets/rules/bakery_click.mute` is untouched (the Bakery screens
+test binds against its three-symbol `@state` table), so prestige is not yet a
+Mute action and no UI exposes it. Accomplishments are counted, not named, in the
+UI.
+
+## GAME-05 — Cloud saves and the two-hour offline cap (2026-12-06)
+
+`server/economy/include/poko/economy/cloud_save.hpp` (implemented in
+`src/cloud_save.cpp`, target `poko_economy_cloud_save`) makes the server the
+owner of the Bakery save:
+
+- `SaveEnvelope` carries `revision` (the revision the payload produced) and
+  `base_revision` (the server revision it was built on).
+- `resolve_save(server, client)` accepts a push only when it is a direct
+  successor (`base_revision == server.revision && revision == revision + 1`).
+  A stale base, a base ahead of the server, or a skipped revision all return
+  `SaveResolution::kServerWins` with the server envelope — the conflict
+  resolves to the server, as the queue row requires.
+- `kOfflineCapSeconds` is 7,200. `offline_ticks` clamps time away at the cap
+  and treats a negative clock as zero; `offline_buns` multiplies by oven level
+  and saturates rather than overflowing.
+
+Verified in `server/identity/tests/unit/step_up_test.cpp`: zero, one-minute,
+at-cap and past-cap elapsed times; the backwards clock; 1,800 buns for ten
+minutes at level 3; eight hours away paying only the capped two; and the four
+save outcomes (accepted successor, stale base, base ahead, skipped revision).
+The target passes 1/1 after the change.
+
+Honest gaps: nothing wires this to a real store yet — there is no save table or
+transport call, so it is a pure policy module. `bakery_click.mute` still ticks
+one bun per level with no cap of its own; the host must pass capped elapsed time
+into the tick loop. CLI-07 (offline mode and pending sync) remains open, so the
+client half of this row does not exist.
+
+## GAME-06 — Leaderboards (2026-12-06)
+
+`server/economy/include/poko/economy/leaderboard.hpp` (implemented in
+`src/leaderboard.cpp`, target `poko_economy_leaderboard`) keeps scores
+server-owned:
+
+- `submit_score(board, player, score, server_validated)` refuses a submission
+  the server has not validated (`kUnvalidated`), a negative score
+  (`kNegative`) and anything above `kMaxScore` (`kTooLarge`). A refused score
+  never enters the board.
+- A recorded score never decreases: submitting a worse score keeps the better
+  one, so a replay cannot downgrade a run. Ranks are 1-based, best-first, and
+  ties share the rank of the first entry at that score.
+- `top_scores` returns a sorted copy capped at a count, and `rank_of` answers
+  a single player's rank (0 when absent).
+
+Verified in `server/identity/tests/unit/step_up_test.cpp`: rank 1 on the first
+validated score, the forged submission refused without touching the board, the
+negative and oversized refusals, rank movement when a higher score arrives, a
+worse replay ignored, the best-first top view and the absent-player rank. The
+target passes 1/1.
+
+Honest gaps: this is the policy, not a service — there is no table, queue or
+endpoint, and BAK-11 (slot registry) is still open, so scores are not yet
+persisted or served to a client.
+
+## GAME-07 — In-game chat and reports (2026-12-06)
+
+`server/mod/include/poko/mod/chat_report.hpp` (implemented in
+`src/chat_report.cpp`, target `poko_mod_chat`):
+
+- `ChatLog::append` refuses an empty body, anything over `kMaxChatLength`
+  (240), control characters, and a sender who has used `kChatBurst` (5)
+  messages inside `kChatWindowSeconds` (10). Each message gets an id and the
+  session it was sent in.
+- `ChatLog::report` finds the message by id and copies its `session_id` onto
+  the report, so a moderator works a report inside the session where it
+  happened. Unknown messages, an empty reporter, an empty reason and a second
+  report of the same message by the same player are all refused without
+  entering the log.
+- `name(ChatError)` gives every refusal a stable string.
+
+Verified in `server/identity/tests/unit/step_up_test.cpp`: a valid message, the
+three body refusals, the burst boundary (five admitted, sixth refused, window
+expiry frees the sender), a report inheriting `s1`, the duplicate/unknown/
+reporter/reason refusals and the log holding exactly one report. Target passes
+1/1.
+
+Queue hygiene: MOD-01, MOD-02, NET-06 and NET-07 were already implemented and
+covered but still showed their bare done-when; they are now marked landed with
+the code and test names, and the net/identity tests were re-run (11/11) to
+confirm.
+
+Honest gaps: there is no transport for chat and no persistence — `ChatLog` is
+in-memory, and nothing yet feeds reports into the case book (`case_book.hpp`)
+though the ids line up for it.
+
+## GAME-08 — Pokoins buy cosmetics only (2026-12-06)
+
+`server/economy/include/poko/economy/cosmetics.hpp` (implemented in
+`src/cosmetics.cpp`, target `poko_economy_cosmetics`) makes the shop rule
+explicit:
+
+- `ShopItem` declares `kind` (`cosmetic` or `gameplay`), `price_pokoins` and
+  `power_bonus`.
+- `buy_cosmetic` refuses, in order, a gameplay item (`not_cosmetic`), any
+  cosmetic whose `power_bonus` exceeds `kMaxCosmeticPower` (`grants_power`,
+  and that constant is 0), a non-positive price (`bad_price`), an item the
+  player already owns (`already_owned`) and a wallet short of the price
+  (`insufficient_pokoins`). Only a clean purchase debits the wallet, so a
+  refused shop action never moves Pokoins.
+- `name(PurchaseError)` gives every refusal a stable string.
+
+Verified in `server/identity/tests/unit/step_up_test.cpp`: the zero-power
+constant, a bought cosmetic debited exactly once, a gameplay item refused
+without moving Pokoins, a cosmetic with a power bonus refused, the zero price,
+the duplicate purchase, the short wallet keeping its balance, and the error
+name. Target passes 1/1.
+
+Honest gaps: there is no item catalogue or skin asset behind this, and
+ownership is a `bool` parameter rather than a persisted inventory. Buns cannot
+buy cosmetics either — GAME-03 keeps them out of the ledger entirely — but
+nothing in the client exposes a shop yet.
+
+## GAME-09 — Bakery share listing on the exchange (2026-12-06)
+
+`server/economy/include/poko/economy/exchange.hpp` (implemented in
+`src/exchange.cpp`, target `poko_economy_exchange`) now carries the secondary
+market next to the EXC-03 primary buy:
+
+- `Listing` records `id`, `seller`, `game`, `shares`, `price_per_share` and
+  `active`; `SellFill` reports `shares`, `gross`, `tax` and `net`.
+- `list` refuses an empty or repeated listing id (`duplicate`), a non-positive
+  share count or price (`invalid_order`) and a holder short of the shares
+  (`insufficient_balance`), then moves the shares into the ledger's existing
+  escrow account, `escrow:<listing id>`. Because the shares leave the seller
+  at list time, a listing can never be filled twice or sold from a stale
+  balance.
+- `fill` is whole-listing only. It rejects an unknown or closed listing, a
+  seller filling their own listing and a buyer short of the gross; then the
+  buyer's Pokoins pay through `make_share_sell` (85% net to the seller, 15%
+  tax to void) and the escrow delivers the shares. If the share post fails,
+  the payment transaction is mirrored back with a `:rollback` id, the same
+  compensation `buy` uses.
+- `cancel` returns the escrowed shares to the seller and closes the listing.
+- `listings()` is a read-only view for a client ticker or order book.
+
+Verified in `server/identity/tests/unit/step_up_test.cpp`: escrow on list
+(seller balance and `escrow:L1` both checked), the share side conserving
+across list, fill and cancel, refusals for an oversized listing, a duplicate
+id, zero shares, zero price, an unknown listing, a double fill, a self-fill
+and a short wallet — with the refusal paths asserting that neither ledger
+moved — and the 40 gross splitting into 34 net and 6 tax on a fill. Target
+passes 1/1; the economy/identity/mod/UI group 26/26.
+
+Honest gaps: fills are whole-listing only (no partial fills, no order book
+matching across listers — a buyer names the listing id). Listings live in
+memory only, there is no persistence or endpoint, and the client ticker/order
+UI is EXC-07, still open and blocked by CLI-11.

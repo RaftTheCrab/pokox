@@ -23,13 +23,23 @@
 #include "poko/economy/exchange.hpp"
 #include "poko/economy/market.hpp"
 #include "poko/economy/dividend.hpp"
+#include "poko/economy/prestige.hpp"
+#include "poko/economy/cloud_save.hpp"
+#include "poko/economy/leaderboard.hpp"
+#include "poko/economy/cosmetics.hpp"
+#include "poko/mod/chat_report.hpp"
 #include "poko/economy/faucet.hpp"
 #include "poko/economy/fraud.hpp"
 #include "poko/economy/wash_trade.hpp"
 #include "poko/mod/hash_key.hpp"
 
+#include <fstream>
 #include <iostream>
+#include <iterator>
+#include <limits>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 using namespace poko::identity;
 
@@ -1252,6 +1262,387 @@ int main() {
     }
     check(total_net + total_tax + remaining == kStake * kTraders,
           "every spent Pokoin is in developer or void");
+  }
+
+  // GAME-09: a holder lists shares on the secondary exchange. Listing escrows
+  // the shares, a whole-listing fill pays the 85/15 split and delivers them,
+  // and a cancel returns the escrow.
+  {
+    using namespace poko::economy;
+    Ledger pokoins;
+    ShareLedger shares;
+    ShareExchange exchange(pokoins, shares);
+
+    check(shares.post(make_share_mint("g-9", "player:seller", 40, 10, "m-9",
+                                      1)) == ShareError::none,
+          "the seller holds 40 shares");
+    Transaction funding;
+    funding.tx_id = "game09-fund";
+    funding.type = TxType::weekly_grant;
+    funding.rows = {{"player:buyer", AccountType::player, 100},
+                    {"system:mint", AccountType::system, -100}};
+    check(pokoins.post(funding) == LedgerError::none, "the buyer is funded");
+
+    check(exchange.list("seller", "g-9", 10, 4, "L1", 10) == OrderError::none,
+          "a holder lists 10 shares at 4 each");
+    check(shares.balance("g-9", "player:seller") == 30,
+          "listing escrows the shares out of the seller");
+    check(shares.balance("g-9", "escrow:L1") == 10,
+          "escrow holds exactly the listed shares");
+    check(exchange.listings().size() == 1 && exchange.listings()[0].active,
+          "the listing is recorded and active");
+    check(shares.game_total("g-9") == 0, "escrow keeps the share side conserved");
+
+    check(exchange.list("seller", "g-9", 31, 4, "L2", 11) ==
+              OrderError::insufficient_balance,
+          "a listing past the holder's balance is refused");
+    check(exchange.list("seller", "g-9", 1, 4, "L1", 12) ==
+              OrderError::duplicate,
+          "a repeated listing id is refused");
+    check(exchange.list("seller", "g-9", 0, 4, "L3", 13) ==
+              OrderError::invalid_order,
+          "a zero-share listing is invalid");
+    check(exchange.list("seller", "g-9", 1, 0, "L3", 14) ==
+              OrderError::invalid_order,
+          "a zero-price listing is invalid");
+    check(exchange.listings().size() == 1, "refused listings are not recorded");
+
+    SellFill sold;
+    check(exchange.fill("L1", "buyer", 20, sold) == OrderError::none,
+          "the listing fills");
+    check(sold.shares == 10 && sold.gross == 40 && sold.tax == 6 &&
+              sold.net == 34,
+          "a 40 gross splits into 34 net and 6 tax");
+    check(pokoins.balance("player:buyer") == 60, "the buyer pays the gross");
+    check(pokoins.balance("player:seller") == 34, "the seller keeps 85%");
+    check(pokoins.balance("void") == 6, "void takes the 15% tax");
+    check(shares.balance("g-9", "player:buyer") == 10,
+          "escrow delivers the shares to the buyer");
+    check(shares.balance("g-9", "escrow:L1") == 0,
+          "a filled listing leaves the escrow empty");
+    check(!exchange.listings()[0].active, "a filled listing is closed");
+    check(pokoins.total() == 0 && shares.game_total("g-9") == 0,
+          "the fill conserves both ledgers");
+
+    const std::size_t pokoin_count = pokoins.size();
+    const std::size_t share_count = shares.size();
+    SellFill again;
+    check(exchange.fill("L1", "buyer", 21, again) == OrderError::invalid_order,
+          "a filled listing cannot fill twice");
+    check(exchange.fill("ghost", "buyer", 22, again) ==
+              OrderError::invalid_order,
+          "an unknown listing is refused");
+    check(exchange.cancel("L1", 23) == OrderError::invalid_order,
+          "a closed listing cannot cancel");
+    check(again.shares == 0 && again.gross == 0,
+          "a refused fill reports nothing");
+    check(pokoins.size() == pokoin_count && shares.size() == share_count,
+          "refused fills post nothing");
+
+    check(exchange.list("seller", "g-9", 5, 2, "L4", 24) == OrderError::none,
+          "a second listing opens");
+    check(exchange.fill("L4", "seller", 25, again) == OrderError::invalid_order,
+          "a holder cannot buy their own listing");
+
+    check(exchange.list("seller", "g-9", 5, 100, "L5", 26) == OrderError::none,
+          "an expensive listing opens");
+    check(exchange.fill("L5", "buyer", 27, again) ==
+              OrderError::insufficient_balance,
+          "a buyer short of the gross is refused");
+    check(pokoins.balance("player:buyer") == 60 &&
+              shares.balance("g-9", "escrow:L5") == 5,
+          "a refused fill moves neither Pokoins nor shares");
+
+    check(exchange.cancel("L4", 28) == OrderError::none,
+          "the holder cancels a listing");
+    check(shares.balance("g-9", "player:seller") == 25,
+          "cancel returns the escrowed shares");
+    check(shares.balance("g-9", "escrow:L4") == 0,
+          "a cancelled escrow is empty");
+    check(exchange.listings()[1].active == false,
+          "a cancelled listing is closed");
+    check(shares.game_total("g-9") == 0, "cancel keeps the share side conserved");
+  }
+
+  // GAME-08: Pokoins buy cosmetics only. A purchase that would grant gameplay
+  // power, or buy a gameplay item, is refused before any Pokoins move.
+  {
+    using namespace poko::economy;
+    check(kMaxCosmeticPower == 0, "cosmetics carry no power");
+    Wallet wallet;
+    wallet.pokoins = 500;
+
+    ShopItem hat;
+    hat.id = "straw_hat";
+    hat.kind = ItemKind::cosmetic;
+    hat.price_pokoins = 200;
+    const PurchaseResult bought = buy_cosmetic(hat, wallet, false);
+    check(bought.ok() && bought.owned, "a cosmetic is bought");
+    check(wallet.pokoins == 300 && bought.balance == 300,
+          "the price is debited exactly once");
+
+    ShopItem sword;
+    sword.id = "golden_sword";
+    sword.kind = ItemKind::gameplay;
+    sword.price_pokoins = 100;
+    sword.power_bonus = 5;
+    check(buy_cosmetic(sword, wallet, false).error ==
+              PurchaseError::not_cosmetic,
+          "a gameplay item cannot be bought");
+    check(wallet.pokoins == 300, "a refused purchase moves no Pokoins");
+
+    ShopItem sneaky;
+    sneaky.id = "sneaky_hat";
+    sneaky.kind = ItemKind::cosmetic;
+    sneaky.price_pokoins = 100;
+    sneaky.power_bonus = 1;
+    check(buy_cosmetic(sneaky, wallet, false).error ==
+              PurchaseError::grants_power,
+          "a cosmetic may not grant power");
+
+    ShopItem free_hat;
+    free_hat.id = "free_hat";
+    free_hat.kind = ItemKind::cosmetic;
+    free_hat.price_pokoins = 0;
+    check(buy_cosmetic(free_hat, wallet, false).error ==
+              PurchaseError::bad_price,
+          "a cosmetic needs a positive price");
+    check(buy_cosmetic(hat, wallet, true).error ==
+              PurchaseError::already_owned,
+          "an owned cosmetic is not bought twice");
+
+    ShopItem crown;
+    crown.id = "crown";
+    crown.kind = ItemKind::cosmetic;
+    crown.price_pokoins = 1'000;
+    check(buy_cosmetic(crown, wallet, false).error ==
+              PurchaseError::insufficient_pokoins,
+          "a short wallet is refused");
+    check(wallet.pokoins == 300, "a short wallet keeps its balance");
+    check(name(PurchaseError::grants_power) == "grants_power",
+          "purchase errors have names");
+  }
+
+  // GAME-07: a report is raised from a chat message and inherits that
+  // message's session; chat is validated and rate limited per sender.
+  {
+    using namespace poko::moderation;
+    ChatLog chat;
+    const ChatAppendResult greeting = chat.append("s1", "p1", "gg", 100);
+    check(greeting.ok() && greeting.message.session_id == "s1",
+          "a chat message lands in its session");
+    check(chat.append("s1", "p1", "", 100).error == ChatError::empty_body,
+          "an empty message is refused");
+    check(chat.append("s1", "p1", std::string(kMaxChatLength + 1, 'x'), 100)
+                  .error == ChatError::too_long,
+          "an oversized message is refused");
+    check(chat.append("s1", "p1", "a\nb", 100).error == ChatError::control_char,
+          "control characters are refused");
+
+    for (int i = 0; i < 4; ++i) {
+      check(chat.append("s1", "p1", "spam", 100).ok(),
+            "the burst allowance admits five messages");
+    }
+    check(chat.append("s1", "p1", "spam", 100).error == ChatError::rate_limited,
+          "the sixth message in the window is refused");
+    check(chat.append("s1", "p1", "later", 111).ok(),
+          "the window frees the sender");
+    check(name(ChatError::rate_limited) == "rate_limited",
+          "chat errors have names");
+
+    const ReportResult report =
+        chat.report(greeting.message.id, "p2", "abuse", 200);
+    check(report.ok(), "a report on a known message is accepted");
+    check(report.report.session_id == "s1" &&
+              report.report.message_id == greeting.message.id,
+          "the report attaches to the message's session");
+    check(chat.report(greeting.message.id, "p2", "again", 201).error ==
+              ChatError::already_reported,
+          "one reporter cannot report a message twice");
+    check(chat.report("m404", "p2", "abuse", 201).error ==
+              ChatError::unknown_message,
+          "a report needs a real message");
+    check(chat.report(greeting.message.id, "", "abuse", 201).error ==
+              ChatError::empty_reporter,
+          "a report needs a reporter");
+    check(chat.report(greeting.message.id, "p3", "", 201).error ==
+              ChatError::empty_reason,
+          "a report needs a reason");
+    check(chat.reports().size() == 1, "refused reports do not enter the log");
+  }
+
+  // GAME-06: leaderboard scores are server-owned. An unvalidated submission is
+  // refused, and a player's recorded score never decreases.
+  {
+    using namespace poko::economy;
+    std::vector<ScoreRow> board;
+    const SubmitResult first = submit_score(board, "p1", 100, true);
+    check(first.error == ScoreError::kNone && first.rank == 1,
+          "a validated score takes rank 1");
+    const SubmitResult forged = submit_score(board, "p2", 999'999'999, false);
+    check(forged.error == ScoreError::kUnvalidated,
+          "an unvalidated score is refused");
+    check(board.size() == 1, "a refused score does not enter the board");
+    check(submit_score(board, "p2", -1, true).error == ScoreError::kNegative,
+          "a negative score is refused");
+    check(submit_score(board, "p2", kMaxScore + 1, true).error ==
+              ScoreError::kTooLarge,
+          "an oversized score is refused");
+    const SubmitResult second = submit_score(board, "p2", 150, true);
+    check(second.rank == 1, "the higher score takes rank 1");
+    check(rank_of(board, "p1") == 2, "the older score drops to rank 2");
+    const SubmitResult improved = submit_score(board, "p1", 300, true);
+    check(improved.rank == 1, "an improved score retakes rank 1");
+    const SubmitResult worse = submit_score(board, "p1", 50, true);
+    check(worse.rank == 1 && rank_of(board, "p1") == 1,
+          "a worse score never downgrades the record");
+    const std::vector<ScoreRow> top = top_scores(board, 1);
+    check(top.size() == 1 && top[0].player == "p1" && top[0].score == 300,
+          "the top view is best-first");
+    check(rank_of(board, "absent") == 0, "an absent player has no rank");
+  }
+
+  // GAME-05: the server owns the save and offline oven ticks stop after two
+  // hours, so an absence cannot bank an unbounded payout or overwrite a newer
+  // server copy.
+  {
+    using namespace poko::economy;
+    check(offline_ticks(0) == 0, "no time away earns no ticks");
+    check(offline_ticks(60) == 60, "one minute is sixty ticks");
+    check(offline_ticks(kOfflineCapSeconds) == kOfflineCapSeconds,
+          "the cap itself is still paid");
+    check(offline_ticks(kOfflineCapSeconds + 3'600) == kOfflineCapSeconds,
+          "an hour past the cap earns nothing more");
+    check(offline_ticks(-5) == 0, "a backwards clock earns nothing");
+    check(offline_buns(600, 3) == 1'800, "ten minutes at level 3 pays 1800");
+    check(offline_buns(8 * 3'600, 3) == 3 * kOfflineCapSeconds,
+          "eight hours away pays only the capped two");
+
+    SaveEnvelope server;
+    server.revision = 5;
+    server.payload = "server";
+    SaveEnvelope client;
+    client.base_revision = 5;
+    client.revision = 6;
+    client.payload = "client";
+    const SaveSyncResult accepted = resolve_save(server, client);
+    check(accepted.resolution == SaveResolution::kAccepted,
+          "a direct successor is accepted");
+    check(accepted.save.payload == "client" && accepted.save.revision == 6,
+          "the accepted push becomes the save");
+
+    client.base_revision = 4;
+    const SaveSyncResult stale = resolve_save(server, client);
+    check(stale.resolution == SaveResolution::kServerWins,
+          "a stale base loses");
+    check(stale.save.payload == "server" && stale.save.revision == 5,
+          "a stale base keeps the server copy");
+
+    client.base_revision = 6;
+    const SaveSyncResult ahead = resolve_save(server, client);
+    check(ahead.resolution == SaveResolution::kServerWins,
+          "a base ahead of the server loses");
+
+    client.base_revision = 5;
+    client.revision = 7;
+    const SaveSyncResult skipped = resolve_save(server, client);
+    check(skipped.resolution == SaveResolution::kServerWins,
+          "a skipped revision loses");
+  }
+
+  // GAME-04: a prestige reset spends buns and level and banks a permanent
+  // multiplier. Achievements and lifetime buns survive the reset, and Pokoins
+  // are not part of the state, so a reset has no path to hard currency.
+  {
+    using namespace poko::economy;
+    check(prestige_multiplier(0) == kMultiplierScale, "zero prestige is 1.0x");
+    check(prestige_multiplier(4) == kMultiplierScale + 4 * kPrestigeBonus,
+          "each prestige adds a quarter");
+    check(prestige_multiplier(-3) == kMultiplierScale,
+          "negative prestige clamps to 1.0x");
+
+    PrestigeState fresh;
+    check(!can_prestige(fresh), "an empty bakery cannot prestige");
+    fresh.buns = kMinPrestigeBuns - 1;
+    check(!can_prestige(fresh), "one bun short cannot prestige");
+    fresh.buns = kMinPrestigeBuns;
+    check(can_prestige(fresh), "the threshold unlocks prestige");
+
+    PrestigeState banked;
+    banked.buns = 25'000;
+    banked.level = 7;
+    banked.lifetime_buns = 12'000;
+    banked.achievements = 2;
+    const PrestigeResult reset = prestige_reset(banked);
+    check(reset.prestiged, "a funded bakery prestiges");
+    check(reset.state.prestige == 1, "prestige goes up one");
+    check(reset.state.buns == 0 && reset.state.level == 0,
+          "buns and level reset to zero");
+    check(reset.multiplier == kMultiplierScale + kPrestigeBonus,
+          "the reset banks a 1.25x multiplier");
+    check(reset.state.lifetime_buns == 12'000, "lifetime buns survive");
+    check(reset.state.achievements == 2, "achievements survive the reset");
+
+    PrestigeState poor;
+    poor.buns = 5'000;
+    poor.level = 3;
+    const PrestigeResult denied = prestige_reset(poor);
+    check(!denied.prestiged, "below the threshold nothing resets");
+    check(denied.state.buns == 5'000 && denied.state.level == 3 &&
+              denied.state.prestige == 0,
+          "a denied reset leaves the bakery intact");
+    check(denied.multiplier == kMultiplierScale, "a denied reset banks nothing");
+
+    check(achievements_for(999) == 0, "no tier below 1k lifetime buns");
+    check(achievements_for(1'000) == 1, "1k unlocks the first tier");
+    check(achievements_for(100'000) == 3, "100k unlocks every tier");
+    check(achievements_for(1'000'000) == 3, "tiers cap out");
+
+    check(scale_buns(1'000, 1'250) == 1'250, "1.25x on 1000 buns is 1250");
+    check(scale_buns(3, 1'500) == 5, "half-up rounding on 4.5");
+    check(scale_buns(0, 1'250) == 0, "no base pays nothing");
+    check(scale_buns(std::numeric_limits<std::int64_t>::max(),
+                     std::numeric_limits<std::int64_t>::max()) ==
+              std::numeric_limits<std::int64_t>::max(),
+          "extreme scaling saturates instead of wrapping");
+  }
+
+  // GAME-03: buns stay local. The ledger refuses the soft currency, every
+  // constructor mints a hard currency, and the Bakery rule has no channel to
+  // name Pokoins or to ask for a host capability.
+  {
+    using namespace poko::economy;
+    check(is_hard_currency("pokoins"), "pokoins is hard");
+    check(is_hard_currency("shares"), "shares are hard");
+    check(!is_hard_currency(kSoftCurrency), "buns are soft");
+    check(!is_hard_currency("Buns"), "currency names are exact");
+
+    Ledger soft;
+    Transaction buns_tx;
+    buns_tx.tx_id = "soft:1";
+    buns_tx.currency = std::string(kSoftCurrency);
+    buns_tx.rows = {{account_name(player_account("p1")), AccountType::player, 10},
+                    {account_name(void_account()), AccountType::void_account, -10}};
+    check(soft.post(buns_tx) == LedgerError::wrong_currency,
+          "a balanced buns transfer is still refused");
+    check(soft.total() == 0, "the refusal posts nothing");
+
+    check(make_weekly_grant("p1", 1000, "2026-W49", 1).currency == "pokoins",
+          "the weekly grant mints pokoins");
+    check(make_play_payout("d1", 100, "s1", "b1", 1).currency == "pokoins",
+          "a play payout mints pokoins");
+    check(make_asset_buy("p1", "d1", 100, "o1", 1).currency == "pokoins",
+          "an asset buy moves pokoins");
+    check(make_server_rent("p1", 50, "r1", "2026-12", 1).currency == "pokoins",
+          "server rent burns pokoins");
+
+    std::ifstream rule(std::string(POKO_SOURCE_DIR) + "/assets/rules/bakery_click.mute");
+    const std::string text((std::istreambuf_iterator<char>(rule)),
+                           std::istreambuf_iterator<char>());
+    check(!text.empty(), "the Bakery rule ships");
+    check(text.find("pokoins") == std::string::npos, "the Bakery rule never names pokoins");
+    check(text.find("allow:") == std::string::npos,
+          "the Bakery rule asks for no host capability");
   }
 
   // EXC-04: the 24-hour breaker and the 5% position cap.

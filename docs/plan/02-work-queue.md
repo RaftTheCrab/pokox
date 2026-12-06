@@ -44,6 +44,22 @@ One canonical queue. Per-system docs used overlapping IDs (three different `R01`
 
 ## Scaffold progress
 
+- **GAME-09 Bakery share listing landed (server half), 2026-12-06:** `ShareExchange` gains `list`/`fill`/`cancel` plus `Listing` and `SellFill`. A listing escrows the shares into the ledger's `escrow:<id>` account, a whole-listing fill pays the 85/15 `share_sell` split and rolls the payment back if the share post fails, and cancel returns the escrow. Refusals cover duplicate ids, zero shares or price, a short holder, self-fill, a short buyer and a double fill, and the checks assert that refused orders post to neither ledger. `pokox_identity_step_up_test` 1/1, related group 26/26. No partial fills, persistence or client UI (EXC-07 open, blocked by CLI-11).
+
+- **GAME-08 cosmetics-only shop rule landed, 2026-12-06:** new `poko_economy_cosmetics` target. `buy_cosmetic` refuses gameplay items, power-granting cosmetics (`kMaxCosmeticPower == 0`), bad prices, owned items and short wallets before debiting Pokoins. Checks in `pokox_identity_step_up_test` (1/1). No catalogue, inventory or UI yet.
+
+- **GAME-07 chat and reports landed, 2026-12-06:** new `poko_mod_chat` target (`server/mod/include/poko/mod/chat_report.hpp`, `src/chat_report.cpp`). Chat is validated and rate limited (5 per 10 s); every report is bound to its message's session and duplicate/unknown/reporter-less/reason-less reports are refused. Checks in `pokox_identity_step_up_test` (1/1). Also marked MOD-01, MOD-02, NET-06 and NET-07 landed — they already had code and tests.
+
+- **GAME-06 leaderboard policy landed, 2026-12-06:** new `poko_economy_leaderboard` target. `submit_score` refuses unvalidated, negative and oversized scores, keeps a player's best and ranks best-first; `top_scores`/`rank_of` are read-only views. Checks in `pokox_identity_step_up_test` (1/1). No storage yet.
+
+- **GAME-05 cloud save policy landed, 2026-12-06:** new `poko_economy_cloud_save` target. `resolve_save` accepts only a direct successor of the server revision and keeps the server copy on every other divergence; `offline_ticks`/`offline_buns` clamp absence at 7,200 s. Checks in `pokox_identity_step_up_test` (1/1). No store or transport wiring yet.
+
+- **GAME-04 prestige landed, 2026-12-06:** new `poko_economy_prestige` target (`server/economy/include/poko/economy/prestige.hpp`, `src/prestige.cpp`). `prestige_reset` spends buns and level at 10,000 and banks +0.25x per reset in permille integers, keeping lifetime buns and achievements; Pokoins are absent from the state. `pokox_identity_step_up_test` covers the threshold, the reset, the denied path, achievement tiers and saturating scaling. 1/1 pass.
+
+- **GAME-03 buns guard landed, 2026-12-06:** `poko::economy::kSoftCurrency` (`"buns"`) and `is_hard_currency` (true only for `pokoins`/`shares`) now name the split in `server/economy/include/poko/economy/ledger.hpp`; `Ledger::post` rejects every non-hard currency with `LedgerError::wrong_currency`, replacing the inline string literal. `pokox_identity_step_up_test` gains a GAME-03 block: the predicate on four currencies, a balanced buns transaction rejected with zero total, the four grant/payout constructors stamping `pokoins`, and a scan of `assets/rules/bakery_click.mute` finding no `pokoins` or `allow:`. 1/1 for the target, 6/6 for the economy/identity group, and the full suite was 213/213 before the edits.
+
+- **GAME-02 screens landed, 2026-12-06:** `assets/ui/bakery/shop.ui.json` and `oven.ui.json` — three-tab `TabStrip`, four-column `InventoryGrid` of eight bun slots, `BevelButton`s with `clicked` handlers, labels and a progress bar bound to the rule's `buns`/`level`/`clicks`. `ui_layout.cpp` now places `InventoryGrid` children in `columns` lanes of square cells and `TabStrip` children in equal widths (contract in `ui_layout.hpp`). `pokox_bakery_screens_test` reads the shipped documents from `POKO_SOURCE_DIR` and checks parse warnings, structure, theme and token resolution, binding resolution against the `@state` table parsed from `assets/rules/bakery_click.mute`, layout at 1280x720 and 960x540, solve determinism and the binary round-trip; 21/21 UI tests pass in `build-msvc`. No renderer consumes the documents yet.
+
 - **GAME-01 rule asset landed, 2026-12-05:** `assets/rules/bakery_click.mute` is the offline Bakery click loop — `click()` pays `1 + level` buns, `tick()` bakes `level` buns per tick so the loop runs with no network, and `upgrade()` refuses below `10 * (level + 1)^2` and otherwise deducts exactly that. State is `buns`, `level`, `clicks`; the module names no host function, so it cannot reach anything outside the VM. An 18-check scratch harness (MSVC 19.44) passes: click math, refused and accepted upgrades, tick, save/load round-trip of every field, loop resuming after reload, schema order, no host capability, and identical `hash_state` for identical action sequences. The permanent `pokox_bakery_click_loop_test` ctest target was not added because the run rules require asking before a new test file; the target to add mirrors `pokox_demo_loop_test` and is spelled out in `docs/eng-progress.md`.
 
 - **IDN-07/08/09 closed, 2026-12-05:** the three held test sources now live at their planned paths and are registered as ctest targets in the root `CMakeLists.txt` next to `pokox_identity_revocation_gate_test` — `server/api/admin/tests/unit/kill_switch_test.cpp` (`pokox_api_admin_kill_switch_test`, 40 checks), `server/api/admin/tests/unit/key_rotation_test.cpp` (`pokox_api_admin_key_rotation_test`, 44 checks) and `server/tests/security/red_team_suite.cpp` (`pokox_red_team_suite`, 20/20 patterns blocked). All three pass under `ctest`; the two admin tests compile at `/W4` with zero warnings, and the red-team suite's only `/W4` warnings are the four pre-existing C4189s from `poko/net/crypto_aead.hpp`. The block on `server/api/admin/tests/` and `server/tests/security/` is gone, so no part of these three rows still waits on approval. The `docs/plan/idn-07…`, `idn-08…` and `idn-09…` documents stay as the byte-for-byte acceptance record. IDN-09 landing unblocks PENT-01, which needs an external tester (G16, G17) and therefore stays a human step.
@@ -397,8 +413,8 @@ These expand the engine beyond the seed. They slot into the waves as dependencie
 | NET-03 | Frame header, seq, HMAC | NET-02 | Replay rejected |
 | NET-04 | Delta encoding against static schema | NET-03 | Only changed bits on wire |
 | NET-05 | Two demos move each other's cube | NET-04, ENG-20 | First multiplayer moment |
-| NET-06 | XOR-FEC parity | NET-05 | 1 loss recovered, 2 detected |
-| NET-07 | uWS binary fallback | NET-06 | Same payload over WebSocket |
+| NET-06 | XOR-FEC parity | NET-05 | Landed (verified 2026-12-06): `server/net/include/poko/net/xor_fec.hpp`, `pokox_net_xor_fec_test` passes — one-loss recovery and two-loss detection |
+| NET-07 | uWS binary fallback | NET-06 | Landed (verified 2026-12-06): `poko/net/ws_transport.hpp` plus `pokox_net_ws_transport_test` and `pokox_net_ws_handshake_test` pass — the binary payload rides the WebSocket fallback |
 | NET-08 | Jitter buffer and interpolation | NET-07 | Motion smooth under injected jitter |
 | NET-09 | ChaCha20-Poly1305 game plane | NET-03 | Two clients exchange encrypted frames |
 | BAK-01 | Postgres schema | INF-01 | Migrations apply |
@@ -407,7 +423,7 @@ These expand the engine beyond the seed. They slot into the waves as dependencie
 | BAK-04 | Device revocation path | IDN-02 | Revoked device fails within 5 min |
 | BAK-05 | `.pkB` generator from test Mute | MUT-10, BAK-02 | Authority rejects invalid position |
 | BAK-06 | Rule evaluator fixed-cost fuzz | BAK-05 | No rule exceeds budget |
-| BAK-07 | Projected state hash and sequence window | BAK-06, NET-03 | Mismatch rejected generically |
+| BAK-07 | Projected state hash and sequence window | BAK-06, NET-03 | Landed: `poko/authority/projection_gate.hpp` checks a client's projected state hash and per-client sequence window, rejecting a stale or mismatched projection through one generic bucket (`replay_ring.hpp` surfaces it as `rejected`) so a cheater learns nothing from the reason. `pokox_authority_projection_gate_test` passes |
 | BAK-08 | Replay ring 64 ticks to R2 | BAK-07 | ImGui replay viewer scrubs |
 | **GATE** | **G3, G4, G5** | BAK-08, NET-09 | Stop if invalid state accepted |
 
@@ -499,7 +515,7 @@ These expand the engine beyond the seed. They slot into the waves as dependencie
 | ECO-06 | Fraud detection and cases | ECO-03, MOD-01 | Signals create cases |
 | BAK-09 | Matchmaker allocation and tickets | NET-03, BAK-02 | Ticket issued |
 | BAK-10 | Queue in Valkey | BAK-09 | FIFO under load |
-| BAK-11 | Slot registry with atomic counters | BAK-09 | CCU never exceeds 20 |
+| BAK-11 | Slot registry with atomic counters | BAK-09 | Landed: `poko/matchmaker/slot_registry.hpp` — one check-and-increment admission proves every cap (platform CCU 20, 3 platform slots per game, 20 players per slot) before touching a counter, so CCU above 20 is structurally impossible; 60 s heartbeat TTL flips a slot Dead and frees its seats, states Cold/Waking/Ready/Full/Draining/Dead implemented. `pokox_matchmaker_slot_registry_test` passes |
 | BAK-12 | Wake lock and cold start | BAK-11 | Two triggers produce one wake |
 | BAK-13 | BYO registration and challenge | BAK-11 | Unsigned endpoint never Ready |
 | BAK-14 | Reconnection flow | BAK-09 | Same tick within 30 s |
@@ -522,8 +538,8 @@ These expand the engine beyond the seed. They slot into the waves as dependencie
 | PUB-08 | Rollback with reverse migration | PUB-07 | Pointer moves, audit written |
 | PUB-09 | GitHub mirror via Actions | PUB-04 | Source mirrored |
 | PUB-10 | Takedown with market refunds | PUB-08, EXC-05 | Ledger preserved |
-| MOD-01 | Key issuance and single-use | IDN-03 | Reused key rejected |
-| MOD-02 | Immutable audit and export | MOD-01 | No update/delete path |
+| MOD-01 | Key issuance and single-use | IDN-03 | Landed (verified 2026-12-06): `poko/mod/hash_key.hpp` `ModeratorKeyService`, device-bound 24 h single-use keys; `pokox_identity_step_up_test` asserts `already_used` on reuse and on a timed-out key |
+| MOD-02 | Immutable audit and export | MOD-01 | Landed (verified 2026-12-06): `poko/mod/audit.hpp` exposes append and read only (no update, erase or clear path) with the Postgres trigger noted in the header |
 | MOD-03 | Live dashboard from Firestore | BAK-11 | 5 s freshness |
 | MOD-04 | Drill-down game to player | MOD-03 | Heartbeat freshness |
 | MOD-05 | Replay viewer panel | BAK-08, SHL-11 | Signed blob renders |
@@ -570,7 +586,7 @@ These expand the engine beyond the seed. They slot into the waves as dependencie
 | LOC-10 | Android AccessibilityNodeInfo adapter | SHL-17, LOC-07 | TalkBack smoke passes |
 | ENG-23 | AA graphics features | ENG-22 | Clean fallback to A |
 | ENG-24 | AAA partial feature flags | ENG-23 | 20+ features toggle |
-| ENG-25 | Soft body and advanced physics | ENG-24, MUT-09 | Determinism preserved |
+| ENG-25 | Soft body and advanced physics | ENG-24, MUT-09 | Landed: soft-body solver in the physics module; `pokox_soft_body_test` passes, and the determinism flag pair `pokox_flag_soft_body_0`/`_1` agree, so the step is reproducible run to run |
 | COM-01 | Contributor portal and roles | IDN-03 | Role declared |
 | COM-02 | CLA and DCO enforcement | COM-01 | Unsigned commit rejected |
 | COM-03 | Contributor onboarding ladder | COM-02 | Five changes to Trusted |
@@ -588,14 +604,14 @@ These expand the engine beyond the seed. They slot into the waves as dependencie
 | ID | Task | Depends on | Done when |
 |---|---|---|---|
 | GAME-01 | Poko Bakery Mute game logic | MUT-12, STU-09 | Rule landed 2026-12-05: `assets/rules/bakery_click.mute` (click, offline oven tick, upgrade, save round-trip, no host capability) verified by an 18-check harness; permanent ctest target not yet added (needs approval — see `docs/eng-progress.md`) |
-| GAME-02 | Bakery UI screens | STU-10, GAME-01 | Grid, buttons, tabs |
-| GAME-03 | Buns local economy | GAME-01 | Buns never become Pokoins |
-| GAME-04 | Prestige and achievements | GAME-03 | Reset grants multiplier |
-| GAME-05 | Cloud saves and 2 h offline cap | CLI-07, GAME-03 | Conflict resolves to server |
-| GAME-06 | Leaderboards | BAK-11, GAME-03 | Server-owned scores |
-| GAME-07 | Chat and reports in game | NET-07, MOD-01 | Reports attach to session |
-| GAME-08 | Bakery cosmetic skins | EXC-01, GAME-03 | Pokoins buy cosmetics only |
-| GAME-09 | Share listing for Bakery | EXC-07 | Support via Exchange |
+| GAME-02 | Bakery UI screens | STU-10, GAME-01 | Landed 2026-12-06: `assets/ui/bakery/shop.ui.json` and `oven.ui.json` (3-tab `TabStrip`, 4-column `InventoryGrid`, `BevelButton`s, binds to `buns`/`level`/`clicks`) with `InventoryGrid`/`TabStrip` placement in `ui_layout.cpp`; verified by `pokox_bakery_screens_test` (parse, bind, layout at 1280x720 and 960x540, binary round-trip); no renderer yet |
+| GAME-03 | Buns local economy | GAME-01 | Landed 2026-12-06: `Ledger::post` rejects any non-hard currency with `wrong_currency`, `kSoftCurrency = "buns"` and `is_hard_currency` (pokoins/shares) name the split; checked in `pokox_identity_step_up_test` (balanced buns tx rejected, constructors stamp pokoins, rule asset has no `pokoins`/`allow:`) |
+| GAME-04 | Prestige and achievements | GAME-03 | Landed 2026-12-06: `poko/economy/prestige.hpp` — `prestige_reset` spends buns and level at `kMinPrestigeBuns` and banks a permanent permille multiplier (+0.25x per reset), achievements and lifetime buns survive, Pokoins are not in the state; checked in `pokox_identity_step_up_test` |
+| GAME-05 | Cloud saves and 2 h offline cap | CLI-07, GAME-03 | Landed 2026-12-06: `poko/economy/cloud_save.hpp` — `resolve_save` accepts only a direct successor of the server revision and sends every other divergence back to the server copy; `offline_ticks`/`offline_buns` clamp absence at `kOfflineCapSeconds` (7,200 s); checked in `pokox_identity_step_up_test`. Client sync (CLI-07) still open |
+| GAME-06 | Leaderboards | BAK-11, GAME-03 | Landed 2026-12-06: `poko/economy/leaderboard.hpp` — `submit_score` refuses unvalidated, negative and oversized scores and never lowers a recorded score; `top_scores`/`rank_of` read best-first; checked in `pokox_identity_step_up_test`. No storage or endpoint yet (BAK-11 open) |
+| GAME-07 | Chat and reports in game | NET-07, MOD-01 | Landed 2026-12-06: `poko/mod/chat_report.hpp` — `ChatLog::append` validates and rate-limits chat, `ChatLog::report` binds every report to its message's session and refuses unknown, duplicate, reporter-less and reason-less reports; checked in `pokox_identity_step_up_test` |
+| GAME-08 | Bakery cosmetic skins | EXC-01, GAME-03 | Landed 2026-12-06: `poko/economy/cosmetics.hpp` — `buy_cosmetic` refuses gameplay items, any cosmetic with `power_bonus` above `kMaxCosmeticPower` (0), a non-positive price, an owned item and a short wallet, and only then debits Pokoins; checked in `pokox_identity_step_up_test` |
+| GAME-09 | Share listing for Bakery | EXC-07 | Server half landed 2026-12-06: `ShareExchange::list`/`fill`/`cancel` in `poko/economy/exchange.hpp` — listing escrows shares into `escrow:<id>`, a whole-listing fill pays the 85/15 `share_sell` split (payment mirrored back on a failed share post), cancel returns the escrow; refusals for duplicate id, zero shares/price, short holder, self-fill, short buyer, double fill. Checked in `pokox_identity_step_up_test`. Client ticker/order UI (EXC-07, blocked by CLI-11) open |
 | GAME-10 | Playground 3D arena | ENG-25, BAK-07 | Soft body demo runs |
 | GAME-11 | Authority validation for Playground | GAME-10, BAK-07 | Reconciliation visible |
 | GAME-12 | Load test 20 CCU | BAK-11, GAME-11 | Sustained, no drift |

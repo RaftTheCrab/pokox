@@ -224,7 +224,6 @@ class Lowerer {
           const auto lhs_last=cur_;
           cur_=rhs; const auto rv=eval_node(ast,n.right);
           if (!terminated()) jump_to(join);
-          const auto rhs_last=cur_;
           // merge env: result id differs per path -> phi in join
           cur_=join;
           auto preds=preds_of(join);
@@ -431,8 +430,8 @@ class Lowerer {
             for (const auto p:preds) {
               const Env* src=&pre;
               if (p!=preheader) {
-                const auto it=edge_env_.find({p,header});
-                if (it!=edge_env_.end()) src=&it->second;
+                const auto edge_it=edge_env_.find({p,header});
+                if (edge_it!=edge_env_.end()) src=&edge_it->second;
               }
               const auto vit=src->find(name);
               const std::uint32_t vid=vit!=src->end()?vit->second.id:0;
@@ -495,8 +494,8 @@ class Lowerer {
             for (const auto p:preds) {
               const Env* src=&pre2;
               if (p!=preheader) {
-                const auto it=edge_env_.find({p,header});
-                if (it!=edge_env_.end()) src=&it->second;
+                const auto edge_it=edge_env_.find({p,header});
+                if (edge_it!=edge_env_.end()) src=&edge_it->second;
               }
               const auto vit=src->find(name);
               const std::uint32_t vid=vit!=src->end()?vit->second.id:0;
