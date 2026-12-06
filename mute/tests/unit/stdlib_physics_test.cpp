@@ -64,6 +64,7 @@ int test_physics_hostcalls() {
   CHECK(ray->capabilities == capability_physics);
 
   // Raycast from origin straight at the box: hit before max_dist.
+  std::int32_t unit_hit = kRaycastMiss;
   {
     std::array<std::int32_t, 7> args{0, 0, 0,              // origin
                                      65536, 0, 0,          // +x direction
@@ -71,10 +72,18 @@ int test_physics_hostcalls() {
     const HostcallResult r = ray->handler(args);
     CHECK(std::holds_alternative<std::int32_t>(r));
     const std::int32_t hit = std::get<std::int32_t>(r);
+    unit_hit = hit;
     CHECK(hit != kRaycastMiss);
     // Surface at 1.5; march step is 10/16 = 0.625, bisection refines hi.
     CHECK(hit > 0);
     CHECK(hit <= 2 * 65536);
+  }
+  // Direction magnitude must not affect the returned world-space distance.
+  {
+    std::array<std::int32_t, 7> args{0, 0, 0, 2 * 65536, 0, 0, 10 * 65536};
+    const HostcallResult r = ray->handler(args);
+    CHECK(std::holds_alternative<std::int32_t>(r));
+    CHECK(std::get<std::int32_t>(r) == unit_hit);
   }
   // Raycast away from the box: miss.
   {
