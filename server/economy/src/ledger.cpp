@@ -1,22 +1,24 @@
 // ECO-01: balanced append-only ledger and the mint builders.
 #include "poko/economy/ledger.hpp"
 
-#include <array>
 #include <utility>
 
 namespace poko::economy {
 
-namespace {
-
-std::string key_of(const Transaction& tx) { return tx.tx_id; }
-
-}  // namespace
-
 std::string_view name(AccountType type) {
-  static constexpr std::array<std::string_view, 5> kNames{
-      "player", "developer", "system", "void", "escrow"};
-  const auto index = static_cast<std::size_t>(type);
-  return index < kNames.size() ? kNames[index] : std::string_view{"unknown"};
+  switch (type) {
+    case AccountType::player:
+      return "player";
+    case AccountType::developer:
+      return "developer";
+    case AccountType::system:
+      return "system";
+    case AccountType::void_account:
+      return "void";
+    case AccountType::escrow:
+      return "escrow";
+  }
+  return "unknown";
 }
 
 std::string account_name(const Account& account) {
@@ -54,19 +56,47 @@ Account escrow_account(std::string id) {
 }
 
 std::string_view name(TxType type) {
-  static constexpr std::array<std::string_view, 10> kNames{
-      "weekly_grant", "play_payout", "dividend", "asset_buy", "share_buy",
-      "share_sell",  "share_refund", "server_rent", "task_reward", "reversal"};
-  const auto index = static_cast<std::size_t>(type);
-  return index < kNames.size() ? kNames[index] : std::string_view{"unknown"};
+  switch (type) {
+    case TxType::weekly_grant:
+      return "weekly_grant";
+    case TxType::play_payout:
+      return "play_payout";
+    case TxType::dividend:
+      return "dividend";
+    case TxType::asset_buy:
+      return "asset_buy";
+    case TxType::share_buy:
+      return "share_buy";
+    case TxType::share_sell:
+      return "share_sell";
+    case TxType::share_refund:
+      return "share_refund";
+    case TxType::server_rent:
+      return "server_rent";
+    case TxType::task_reward:
+      return "task_reward";
+    case TxType::reversal:
+      return "reversal";
+  }
+  return "unknown";
 }
 
 std::string_view name(LedgerError error) {
-  static constexpr std::array<std::string_view, 6> kNames{
-      "none", "empty_tx", "missing_tx_id", "wrong_currency", "unbalanced",
-      "duplicate_tx"};
-  const auto index = static_cast<std::size_t>(error);
-  return index < kNames.size() ? kNames[index] : std::string_view{"unknown"};
+  switch (error) {
+    case LedgerError::none:
+      return "none";
+    case LedgerError::empty_tx:
+      return "empty_tx";
+    case LedgerError::missing_tx_id:
+      return "missing_tx_id";
+    case LedgerError::wrong_currency:
+      return "wrong_currency";
+    case LedgerError::unbalanced:
+      return "unbalanced";
+    case LedgerError::duplicate_tx:
+      return "duplicate_tx";
+  }
+  return "unknown";
 }
 
 std::string_view studio_explanation(LedgerError error) {

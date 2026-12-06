@@ -1,16 +1,20 @@
 // ECO-02: idempotency keys, materialized balances and reconciliation.
 #include "poko/economy/idempotency.hpp"
 
-#include <array>
 #include <utility>
 
 namespace poko::economy {
 
 std::string_view name(PostResult result) {
-  static constexpr std::array<std::string_view, 3> kNames{"applied", "duplicate",
-                                                          "rejected"};
-  const auto index = static_cast<std::size_t>(result);
-  return index < kNames.size() ? kNames[index] : std::string_view{"unknown"};
+  switch (result) {
+    case PostResult::applied:
+      return "applied";
+    case PostResult::duplicate:
+      return "duplicate";
+    case PostResult::rejected:
+      return "rejected";
+  }
+  return "unknown";
 }
 
 PostResult IdempotentLedger::post_once(const Transaction& tx) {

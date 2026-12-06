@@ -1,17 +1,28 @@
 // EXC-01: append-only share ledger, conserved per game.
 #include "poko/economy/shares.hpp"
 
-#include <array>
 #include <unordered_set>
 
 namespace poko::economy {
 
 std::string_view name(ShareError error) {
-  static constexpr std::array<std::string_view, 7> kNames{
-      "none",       "missing_tx_id",    "missing_game", "too_few_rows",
-      "duplicate_account", "unbalanced", "duplicate_tx"};
-  const auto index = static_cast<std::size_t>(error);
-  return index < kNames.size() ? kNames[index] : "unknown";
+  switch (error) {
+    case ShareError::none:
+      return "none";
+    case ShareError::missing_tx_id:
+      return "missing_tx_id";
+    case ShareError::missing_game:
+      return "missing_game";
+    case ShareError::too_few_rows:
+      return "too_few_rows";
+    case ShareError::duplicate_account:
+      return "duplicate_account";
+    case ShareError::unbalanced:
+      return "unbalanced";
+    case ShareError::duplicate_tx:
+      return "duplicate_tx";
+  }
+  return "unknown";
 }
 
 std::string_view studio_explanation(ShareError error) {

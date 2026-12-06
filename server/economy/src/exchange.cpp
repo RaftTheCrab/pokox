@@ -2,17 +2,26 @@
 #include "poko/economy/exchange.hpp"
 #include "poko/economy/curve.hpp"
 
-#include <array>
 #include <limits>
 
 namespace poko::economy {
 
 std::string_view name(OrderError error) {
-  static constexpr std::array<std::string_view, 6> kNames{
-      "none", "invalid_order", "insufficient_balance", "supply_exhausted",
-      "duplicate", "ledger_rejected"};
-  const auto index = static_cast<std::size_t>(error);
-  return index < kNames.size() ? kNames[index] : "unknown";
+  switch (error) {
+    case OrderError::none:
+      return "none";
+    case OrderError::invalid_order:
+      return "invalid_order";
+    case OrderError::insufficient_balance:
+      return "insufficient_balance";
+    case OrderError::supply_exhausted:
+      return "supply_exhausted";
+    case OrderError::duplicate:
+      return "duplicate";
+    case OrderError::ledger_rejected:
+      return "ledger_rejected";
+  }
+  return "unknown";
 }
 
 OrderError ShareExchange::buy(std::string_view buyer, std::string_view game,
