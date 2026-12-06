@@ -80,6 +80,7 @@ int main() {
 
   const auto good = verifier.verify(make_token(ok_header, ok_payload), kNow);
   check(good.token.has_value(), "valid token verifies");
+  check(good.error == FirebaseTokenError::Code::none, "valid token reports Code::none, not a failure code");
   check(good.token && good.token->uid == "fb-uid-77", "uid from sub");
   check(good.token && good.token->email == "p@x.io", "email claim read");
   check(good.token && good.token->display_name == "Poko", "name claim read");
@@ -147,6 +148,7 @@ int main() {
   const std::string tok = tickets.issue(sample_ticket());
   const auto verified = tickets.verify(tok, kNow + 60);
   check(verified.ticket.has_value(), "ticket verifies inside its life");
+  check(verified.error == TicketError::Code::none, "verified ticket reports Code::none, not a failure code");
   check(verified.ticket && verified.ticket->user_id == "pokox-user-1", "user id round-trips");
   check(verified.ticket && verified.ticket->device_id == "dev-fp-9", "device id round-trips");
   check(verified.ticket && verified.ticket->trust_level == TrustLevel::kDevice, "trust level round-trips");
