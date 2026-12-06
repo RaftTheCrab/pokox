@@ -2,6 +2,7 @@
 #include "poko/mute/determinism.hpp"
 #include "poko/mute/hostcall.hpp"
 #include <array>
+#include <charconv>
 #include <map>
 #include <set>
 namespace poko::mute {
@@ -11,6 +12,26 @@ Type boolt() { return {TypeTag::scalar,"bool",{}}; }
 Type unit_t() { return {TypeTag::unit,"",{}}; }
 IrOperand v(std::uint32_t id) { return {id,0}; }
 IrOperand pv(std::uint32_t id,std::uint64_t imm) { return {id,imm}; }
+
+// Parse an integer literal with optional base prefix (0x, 0b, 0o) and type
+// suffix (i8..i64, u8..u64). std::from_chars never throws and handles every
+// base the lexer emits; std::stoll(spelling) silently returned 0 for all
+// non-decimal literals because it stopped at the prefix character (C5 fix).
+std::int64_t parse_integer_literal(std::string_view spelling) {
+  for (const std::string_view sfx : {"i64","u64","i32","u32","i16","u16","i8","u8"}) {
+    if (spelling.ends_with(sfx)) { spelling.remove_suffix(sfx.size()); break; }
+  }
+  int base = 10;
+  if (spelling.starts_with("0x") || spelling.starts_with("0X"))
+    { spelling.remove_prefix(2); base = 16; }
+  else if (spelling.starts_with("0b") || spelling.starts_with("0B"))
+    { spelling.remove_prefix(2); base = 2; }
+  else if (spelling.starts_with("0o") || spelling.starts_with("0O"))
+    { spelling.remove_prefix(2); base = 8; }
+  std::int64_t x = 0;
+  std::from_chars(spelling.data(), spelling.data() + spelling.size(), x, base);
+  return x;
+}
 
 // TypeNode -> Type, mirroring semantic.cpp's conversion. Aggregate names the
 // VM cannot represent become unknown (verify treats unknown as compatible).
@@ -182,7 +203,7 @@ class Lowerer {
     const auto& n=ast.nodes()[ni]; pos_=n.begin;
     switch (n.kind) {
       case ExprKind::integer: {
-        std::int64_t x=0; try { x=std::stoll(n.spelling); } catch (...) { x=0; }
+        const std::int64_t x=parse_integer_literal(n.spelling);
         IrInstr c; c.op=IrOp::constant; c.result=i32t(); c.args={{0,static_cast<std::uint64_t>(x)}};
         return {emit(std::move(c)),i32t()};
       }
