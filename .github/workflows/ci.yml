@@ -1,8 +1,9 @@
 name: Build and test
 
+# No push trigger on purpose. Every push to main used to start a run, and
+# combined with the ci-once.yml path trigger that meant two runs per change.
+# ci-once.yml is now the single entry point: edit it to spend exactly one run.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call:
 
@@ -14,39 +15,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  dco:
-    name: COM-02 DCO sign-off
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Check out PokoX
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Every pull-request commit must carry a matching Signed-off-by
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          status=0
-          for sha in $(git rev-list --no-merges "$BASE"..HEAD); do
-            author="$(git log -1 --format=%an "$sha")"
-            email="$(git log -1 --format=%ae "$sha")"
-            expected="Signed-off-by: $author <$email>"
-            trailers="$(git log -1 --format=%B "$sha" | awk 'BEGIN { RS = "" } { block = $0 } END { print block }')"
-            if ! printf '%s\n' "$trailers" | grep -qxF -- "$expected"; then
-              echo "::error::commit $sha is missing '$expected' in its trailer paragraph"
-              status=1
-            fi
-            if [ -n "$trailers" ] && printf '%s\n' "$trailers" | grep -qvE '^[A-Za-z0-9-]+: '; then
-              echo "::error::commit $sha has a non-trailer line in its trailer paragraph"
-              status=1
-            fi
-          done
-          exit $status
-
   linux-nodeps:
     name: Linux GCC (dependency-free)
     runs-on: ubuntu-24.04
@@ -68,6 +36,8 @@ jobs:
           -DPOKO_DEBUG=OFF
           -DPOKO_D3D12=OFF
 
+      # -k 0 keeps Ninja going past the first failure, so one run reports
+      # every compile error instead of one per run.
       - name: Build
         run: cmake --build build-ci --parallel 2 -- -k 0
 

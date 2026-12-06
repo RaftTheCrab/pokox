@@ -16,6 +16,13 @@ void checksum(std::vector<std::uint8_t>& b) {
  const auto h=xxhash64(std::span(b).first(b.size()-8));
  for (unsigned i=0;i<8;++i) b[b.size()-8+i]=static_cast<std::uint8_t>(h>>(8*i));
 }
+// A named functor, not decltype(&std::fclose): glibc declares fclose with
+// __nonnull__, and those attributes are dropped when the function-pointer
+// type is used as a template argument (-Wignored-attributes). This also
+// keeps the unique_ptr one word wide instead of two.
+struct FileCloser {
+ void operator()(std::FILE* f) const noexcept { if (f) std::fclose(f); }
+};
 }
 int main() {
  int failures=0;auto check=[&](bool ok,const char* message){if(!ok){std::cerr<<message<<'\n';++failures;}};
@@ -27,7 +34,7 @@ int main() {
  const auto restored=load_state_snapshot(source,bytes);
  check(std::holds_alternative<ProgramState>(restored) && std::get<ProgramState>(restored)==state,"roundtrip");
  // Binary disk round-trip; file ownership/atomic replacement are host responsibilities.
- std::unique_ptr<std::FILE,decltype(&std::fclose)> file(std::tmpfile(),&std::fclose);
+ std::unique_ptr<std::FILE,FileCloser> file(std::tmpfile());
  if(!file) check(false,"temporary file creation");
  else {
   bool disk_ok=std::fwrite(bytes.data(),1,bytes.size(),file.get())==bytes.size() && std::fflush(file.get())==0 && std::fseek(file.get(),0,SEEK_SET)==0;
