@@ -121,6 +121,17 @@ void cases() {
     res=run_register_module(module,0,r);
     check(std::holds_alternative<std::int32_t>(res) && std::get<std::int32_t>(res)==7,"prologue maps window to params");
   }
+  // The call ABI is fixed: the callee prologue always reads r224.., so the
+  // validator refuses a hand-assembled call staged from any other base.
+  {
+    Bytecode canonical{{Opcode::call,0,call_arg_base,2},{Opcode::ret,2,0,0}};
+    check(std::holds_alternative<std::monostate>(validate_bytecode(canonical)),"call staged at r224 validates");
+    Bytecode shifted{{Opcode::call,0,100,2},{Opcode::ret,2,0,0}};
+    const auto bad=validate_bytecode(shifted);
+    const auto* err=std::get_if<BytecodeError>(&bad);
+    check(err && err->code==BytecodeErrorCode::invalid_operands && err->offset==0,
+          "call staged away from r224 is invalid_operands at its pc");
+  }
   // IR -> call_host: args staged in the call window, hostcall id in operand a,
   // result bound to the IR def; dispatch checks the frame's capability mask.
   {
