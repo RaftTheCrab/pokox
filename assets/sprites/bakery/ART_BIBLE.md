@@ -26,6 +26,28 @@ Assets are grouped by rendering role:
 
 File names describe the role and state, such as `oven_lit.svg`, `button_press.svg` and `tab_active.svg`. Runtime export names remain stable because the `.ui.json` screens already reference them.
 
+## Asset pipeline
+
+```mermaid
+flowchart LR
+  subgraph Source[Editable SVG masters]
+    E[environment]
+    H[hero]
+    F[fx]
+    U[ui nine-slice]
+  end
+  E --> B[build_bakery_sprites.py]
+  H --> B
+  F --> B
+  U --> B
+  B --> P[Runtime PNG sprites]
+  B --> M[manifest.json + SHA-256]
+  B --> V[preview.png contact sheet]
+  P --> S[Shop and Oven UI JSON]
+```
+
+The `Bakery asset build` workflow runs when a source SVG or the exporter changes. It validates the masters, generates every runtime PNG, refreshes the manifest hashes and commits only changed outputs. The bot-generated commit does not retrigger the workflow.
+
 ## Asset-specific direction
 
 ### Bun
