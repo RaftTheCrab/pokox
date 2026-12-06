@@ -92,6 +92,7 @@ struct VerifiedFirebaseToken {
 
 struct FirebaseTokenError {
   enum class Code : std::uint8_t {
+    none,           // no error: the token verified (Result.token is set)
     malformed,      // not exactly three dot-separated base64url parts
     bad_header,     // header is not alg RS256 with a kid
     bad_signature,  // RSA verify failed over the signing input
@@ -101,7 +102,7 @@ struct FirebaseTokenError {
     expired,        // exp <= now (caller-supplied)
     not_yet_valid,  // iat > now (caller-supplied)
   };
-  Code code = Code::malformed;
+  Code code = Code::none;
 };
 
 class FirebaseTokenVerifier {
@@ -116,7 +117,7 @@ public:
 
   struct Result {
     std::optional<VerifiedFirebaseToken> token;
-    FirebaseTokenError::Code error = FirebaseTokenError::Code::malformed; // valid only if !token
+    FirebaseTokenError::Code error = FirebaseTokenError::Code::none; // valid only if !token
   };
 
   [[nodiscard]] Result verify(std::string_view token, std::int64_t now) const {
@@ -167,7 +168,7 @@ public:
     out.expires_at = *exp;
     out.email = string_claim(claims, "email");
     out.display_name = string_claim(claims, "name");
-    return {out, FirebaseTokenError::Code::malformed};
+    return {out, FirebaseTokenError::Code::none};
   }
 
 private:
@@ -219,11 +220,12 @@ struct SessionTicket {
 
 struct TicketError {
   enum class Code : std::uint8_t {
+    none,          // no error: the ticket verified (VerifyResult.ticket is set)
     malformed,     // not two dot-separated base64url parts
     bad_signature, // no key still inside the ticket's life signs it
     expired,       // a key verified but exp <= now
   };
-  Code code = Code::malformed;
+  Code code = Code::none;
 };
 
 class SessionTickets {
@@ -258,7 +260,7 @@ public:
 
   struct VerifyResult {
     std::optional<SessionTicket> ticket;
-    TicketError::Code error = TicketError::Code::malformed; // valid only if !ticket
+    TicketError::Code error = TicketError::Code::none; // valid only if !ticket
   };
 
   // Verifies with every key slot that was current within the ticket's
@@ -288,7 +290,7 @@ public:
     }
     if (!sig_ok) return {std::nullopt, TicketError::Code::bad_signature};
     if (t.expires_at <= now) return {std::nullopt, TicketError::Code::expired};
-    return {t, TicketError::Code::malformed};
+    return {t, TicketError::Code::none};
   }
 
 private:
