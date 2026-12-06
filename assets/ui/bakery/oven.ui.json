@@ -1,56 +1,86 @@
 {
   "id": "bakery_oven",
   "type": "Panel",
-  "style": {"theme": "classic", "padding": 16},
+  "style": {
+    "theme": "classic",
+    "padding": 16,
+    "nineSlice": {"image": "assets/sprites/bakery/background_wide.png", "left": 2, "top": 2, "right": 2, "bottom": 2}
+  },
   "children": [
+    {
+      "id": "hud",
+      "type": "Panel",
+      "layout": {"anchor": "Top", "width": "fill", "height": 56},
+      "style": {"theme": "classic", "bevel": true, "padding": {"left": 16, "top": 8, "right": 16, "bottom": 8}},
+      "children": [
+        {
+          "id": "title",
+          "type": "Label",
+          "text": "Poko Bakery",
+          "layout": {"anchor": "Left", "width": 220, "height": 32}
+        },
+        {
+          "id": "level_label",
+          "type": "Label",
+          "text": "Oven Lv",
+          "bind": "level",
+          "layout": {"anchor": "Left", "width": 180, "height": 32, "offset": {"x": 236}}
+        },
+        {
+          "id": "bun_icon",
+          "type": "Image",
+          "layout": {"anchor": "Right", "width": 32, "height": 32, "offset": {"x": 148}},
+          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun_icon.png", "left": 2, "top": 2, "right": 2, "bottom": 2}}
+        },
+        {
+          "id": "bun_count",
+          "type": "Label",
+          "text": "Buns",
+          "bind": "buns",
+          "layout": {"anchor": "Right", "width": 140, "height": 32}
+        }
+      ]
+    },
     {
       "id": "tabs",
       "type": "TabStrip",
-      "layout": {"anchor": "Top", "width": "fill", "height": 48},
+      "layout": {"anchor": "Top", "width": "fill", "height": 52, "offset": {"y": 68}},
       "children": [
-        {
-          "id": "tab_oven",
-          "type": "BevelButton",
-          "text": "@game.bakery.oven",
-          "style": {"theme": "classic", "bevel": true}
-        },
-        {
-          "id": "tab_shop",
-          "type": "BevelButton",
-          "text": "@game.bakery.shop",
-          "style": {"theme": "classic", "bevel": true}
-        },
-        {
-          "id": "tab_upgrades",
-          "type": "BevelButton",
-          "text": "@game.bakery.upgrades",
-          "style": {"theme": "classic", "bevel": true}
-        }
+        {"id": "tab_oven", "type": "BevelButton", "text": "@game.bakery.oven", "style": {"theme": "classic", "bevel": true}},
+        {"id": "tab_shop", "type": "BevelButton", "text": "@game.bakery.shop", "style": {"theme": "classic", "bevel": true}},
+        {"id": "tab_upgrades", "type": "BevelButton", "text": "@game.bakery.upgrades", "style": {"theme": "classic", "bevel": true}}
       ]
     },
     {
       "id": "bake_progress",
       "type": "ProgressBar",
-      "layout": {"anchor": "Top", "width": 560, "height": 28, "offset": {"y": 64}},
-      "bind": "clicks"
+      "layout": {"anchor": "Top", "width": "70%", "height": 28, "offset": {"y": 150}},
+      "bind": "clicks",
+      "style": {"theme": "classic"}
     },
     {
-      "id": "level_label",
-      "type": "Label",
-      "layout": {"anchor": "Top", "width": 360, "height": 30, "offset": {"y": 104}},
-      "bind": "level"
+      "id": "oven_card",
+      "type": "Panel",
+      "layout": {"anchor": "TopRight", "width": 280, "height": 300, "offset": {"y": 210}},
+      "style": {"theme": "classic", "bevel": true, "padding": 16}
     },
     {
       "id": "oven_art",
       "type": "Image",
-      "layout": {"anchor": "TopRight", "width": 200, "height": 200, "offset": {"y": 160}},
+      "layout": {"anchor": "TopRight", "width": 240, "height": 240, "offset": {"y": 230}},
       "style": {"nineSlice": {"image": "assets/sprites/bakery/oven.png", "left": 6, "top": 6, "right": 6, "bottom": 6}}
+    },
+    {
+      "id": "rate_label",
+      "type": "Label",
+      "text": "Every oven level bakes extra buns, even while you are away.",
+      "layout": {"anchor": "Left", "width": 560, "height": 30, "offset": {"y": 250}}
     },
     {
       "id": "bake",
       "type": "BevelButton",
-      "text": "@game.bakery.bake",
-      "layout": {"anchor": "Bottom", "width": 280, "height": 64},
+      "text": "Bake a Bun",
+      "layout": {"anchor": "Bottom", "width": 360, "height": 88},
       "style": {"theme": "classic", "bevel": true},
       "events": {"clicked": "click"}
     }
