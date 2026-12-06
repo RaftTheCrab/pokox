@@ -80,7 +80,9 @@ public:
     }
 
     if (attempt.failed) {
-      failures_[attempt.ip].push_back(attempt.at_seconds);
+      // Both keys must use the same prefix scheme as count_recent_failures_locked
+      // so the check and the recording operate on the same bucket.
+      failures_["ip:" + attempt.ip].push_back(attempt.at_seconds);
       failures_["dev:" + attempt.device_fingerprint].push_back(attempt.at_seconds);
       return verdict;
     }
