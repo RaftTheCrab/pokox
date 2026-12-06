@@ -5,7 +5,7 @@
     "version": "4.0",
     "sourceOfTruth": "assets/sprites/bakery/source",
     "generator": "assets/sprites/scripts/build_bakery_sprites.py",
-    "renderer": "CairoSVG or Inkscape",
+    "renderer": "CairoSVG",
     "rule": "assets/rules/bakery_click.mute",
     "screens": [
       "assets/ui/bakery/shop.ui.json",
@@ -35,22 +35,220 @@
     "sage": "#66745B"
   },
   "sprites": {
-    "background_wide.png": {"source": "source/environment/background_wide.svg", "size": [1600, 900], "role": "background/environment", "use": "16:9 bakery shell and desktop"},
-    "background_tall.png": {"source": "source/environment/background_tall.svg", "size": [900, 1600], "role": "background/environment", "use": "9:16 bakery shell and mobile"},
-    "bun.png": {"source": "source/hero/bun.svg", "size": [512, 512], "role": "hero/interactable", "use": "primary click target"},
-    "bun_icon.png": {"source": "source/hero/bun.svg", "size": [64, 64], "role": "ui/icon", "use": "bun counter glyph"},
-    "oven.png": {"source": "source/hero/oven_lit.svg", "size": [512, 512], "role": "hero/interactable", "use": "owned oven, level 1 or higher"},
-    "oven_unlit.png": {"source": "source/hero/oven_unlit.svg", "size": [512, 512], "role": "hero/interactable", "use": "locked or level-zero oven"},
-    "sparkle.png": {"source": "source/fx/sparkle.svg", "size": [256, 256], "role": "foreground/fx", "use": "one-shot click burst, 220 ms"},
-    "panel.png": {"source": "source/ui/panel.svg", "size": [96, 96], "role": "ui/container", "use": "cream card and oven plinth", "nineSlice": {"left": 28, "top": 28, "right": 28, "bottom": 28}},
-    "panel_hud.png": {"source": "source/ui/panel_hud.svg", "size": [96, 72], "role": "ui/container", "use": "dark timber HUD", "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}},
-    "button.png": {"source": "source/ui/button.svg", "size": [96, 72], "role": "ui/control", "use": "idle primary action", "nineSlice": {"left": 26, "top": 26, "right": 26, "bottom": 26}},
-    "button_press.png": {"source": "source/ui/button_press.svg", "size": [96, 72], "role": "ui/control", "use": "pressed primary action", "nineSlice": {"left": 26, "top": 26, "right": 26, "bottom": 26}},
-    "tab_active.png": {"source": "source/ui/tab_active.svg", "size": [96, 64], "role": "ui/navigation", "use": "selected tab", "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}},
-    "tab_idle.png": {"source": "source/ui/tab_idle.svg", "size": [96, 64], "role": "ui/navigation", "use": "unselected tab", "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}},
-    "tray.png": {"source": "source/ui/tray.svg", "size": [96, 96], "role": "ui/container", "use": "recessed inventory tray", "nineSlice": {"left": 30, "top": 30, "right": 30, "bottom": 30}},
-    "progress_track.png": {"source": "source/ui/progress_track.svg", "size": [64, 32], "role": "ui/feedback", "use": "bake progress track", "nineSlice": {"left": 15, "top": 15, "right": 15, "bottom": 15}},
-    "progress_fill.png": {"source": "source/ui/progress_fill.svg", "size": [64, 32], "role": "ui/feedback", "use": "bake progress fill", "nineSlice": {"left": 15, "top": 15, "right": 15, "bottom": 15}}
+    "background_wide.png": {
+      "source": "environment/background_wide.svg",
+      "size": [
+        1600,
+        900
+      ],
+      "role": "background/environment",
+      "use": "16:9 bakery shell and desktop",
+      "sha256": "7b892a2265d04b6381a4fe9bf5e140e46b7dbfed5a52a941f9665ceadcf7fe4d"
+    },
+    "background_tall.png": {
+      "source": "environment/background_tall.svg",
+      "size": [
+        900,
+        1600
+      ],
+      "role": "background/environment",
+      "use": "9:16 bakery shell and mobile",
+      "sha256": "4c86d1b072a7a7e93d631d52b5f82f1e61b5b2eba84fe5c076d14d8203e09422"
+    },
+    "bun.png": {
+      "source": "hero/bun.svg",
+      "size": [
+        512,
+        512
+      ],
+      "role": "hero/interactable",
+      "use": "primary click target",
+      "sha256": "b56e840cb36b964f4c496d1eac56c69c786417c4a4d2dce7555fc1282178ef67"
+    },
+    "bun_icon.png": {
+      "source": "hero/bun.svg",
+      "size": [
+        64,
+        64
+      ],
+      "role": "ui/icon",
+      "use": "bun counter glyph",
+      "sha256": "db29b52e15aa7525fbb18b1a8c45186e3bd81d5b72a56243d610003df43dd375"
+    },
+    "oven.png": {
+      "source": "hero/oven_lit.svg",
+      "size": [
+        512,
+        512
+      ],
+      "role": "hero/interactable",
+      "use": "owned oven, level 1 or higher",
+      "sha256": "aaa7709f4d0d52c8d46436a046fd9665e3020b1f0d99f44742e5be99a7a5dac7"
+    },
+    "oven_unlit.png": {
+      "source": "hero/oven_unlit.svg",
+      "size": [
+        512,
+        512
+      ],
+      "role": "hero/interactable",
+      "use": "locked or level-zero oven",
+      "sha256": "fd02fc9fe5021d57c61c6d89c8ea3003b504c9491eca4517ec5c8d5dddfb9183"
+    },
+    "sparkle.png": {
+      "source": "fx/sparkle.svg",
+      "size": [
+        256,
+        256
+      ],
+      "role": "foreground/fx",
+      "use": "one-shot click burst, 220 ms",
+      "sha256": "24e10a867a3ef1e4ad118e71055e53dca2dcbfe70bdb0ad994ad8d0c2b4aae3f"
+    },
+    "panel.png": {
+      "source": "ui/panel.svg",
+      "size": [
+        96,
+        96
+      ],
+      "role": "ui/container",
+      "use": "cream card and oven plinth",
+      "nineSlice": {
+        "left": 28,
+        "top": 28,
+        "right": 28,
+        "bottom": 28
+      },
+      "sha256": "039c0430f69d9c6509ce8b6dae1ad6f09f7cccf106e3897672f4d2ed1a50b69b"
+    },
+    "panel_hud.png": {
+      "source": "ui/panel_hud.svg",
+      "size": [
+        96,
+        72
+      ],
+      "role": "ui/container",
+      "use": "dark timber HUD",
+      "nineSlice": {
+        "left": 24,
+        "top": 24,
+        "right": 24,
+        "bottom": 24
+      },
+      "sha256": "23ff643fa06d16cb01546e027a00ca21da0418275f08438f931109547604c12e"
+    },
+    "button.png": {
+      "source": "ui/button.svg",
+      "size": [
+        96,
+        72
+      ],
+      "role": "ui/control",
+      "use": "idle primary action",
+      "nineSlice": {
+        "left": 26,
+        "top": 26,
+        "right": 26,
+        "bottom": 26
+      },
+      "sha256": "1e2cc1a763b982107cb76212ec5945e1455a9e7e0ec21eaf361c956d5fced730"
+    },
+    "button_press.png": {
+      "source": "ui/button_press.svg",
+      "size": [
+        96,
+        72
+      ],
+      "role": "ui/control",
+      "use": "pressed primary action",
+      "nineSlice": {
+        "left": 26,
+        "top": 26,
+        "right": 26,
+        "bottom": 26
+      },
+      "sha256": "176639ccaf3f6f8efce97e6360cd6f8a2f4b259cdfa37b4ff1b33a8b3da15ceb"
+    },
+    "tab_active.png": {
+      "source": "ui/tab_active.svg",
+      "size": [
+        96,
+        64
+      ],
+      "role": "ui/navigation",
+      "use": "selected tab",
+      "nineSlice": {
+        "left": 24,
+        "top": 24,
+        "right": 24,
+        "bottom": 24
+      },
+      "sha256": "d7ba09cf898725239f6b69a376ae094a929ef8ee73830e3420936d295a013ae5"
+    },
+    "tab_idle.png": {
+      "source": "ui/tab_idle.svg",
+      "size": [
+        96,
+        64
+      ],
+      "role": "ui/navigation",
+      "use": "unselected tab",
+      "nineSlice": {
+        "left": 24,
+        "top": 24,
+        "right": 24,
+        "bottom": 24
+      },
+      "sha256": "1567b9691f02ef7787c22a813255a76dae1caef6b09cb05d0c78454562f4ec2a"
+    },
+    "tray.png": {
+      "source": "ui/tray.svg",
+      "size": [
+        96,
+        96
+      ],
+      "role": "ui/container",
+      "use": "recessed inventory tray",
+      "nineSlice": {
+        "left": 30,
+        "top": 30,
+        "right": 30,
+        "bottom": 30
+      },
+      "sha256": "1fae4797c2d892cd132786822c4dd3b4432b16079920e5da02f5b1437fadcd9e"
+    },
+    "progress_track.png": {
+      "source": "ui/progress_track.svg",
+      "size": [
+        64,
+        32
+      ],
+      "role": "ui/feedback",
+      "use": "bake progress track",
+      "nineSlice": {
+        "left": 15,
+        "top": 15,
+        "right": 15,
+        "bottom": 15
+      },
+      "sha256": "3654098a3d2a3f4b2601de149c8f793610f2854f212c7f4dcd659babbba08d95"
+    },
+    "progress_fill.png": {
+      "source": "ui/progress_fill.svg",
+      "size": [
+        64,
+        32
+      ],
+      "role": "ui/feedback",
+      "use": "bake progress fill",
+      "nineSlice": {
+        "left": 15,
+        "top": 15,
+        "right": 15,
+        "bottom": 15
+      },
+      "sha256": "01c9c49866b9252375aef0741f990047cbf4e005f70097de17238bd599e8d81a"
+    }
   },
   "anchors": {
     "bun": "visual centre; shadow and loose flour stay inside the 512 square",
@@ -62,6 +260,10 @@
     "valueRead": "hero props remain readable in greyscale against the pale bakery",
     "lighting": "warm key from upper left, hearth bounce from lower centre, cocoa shadows",
     "edges": "4-8 px dark painted contour on hero props; no contour on environments",
-    "minimumDisplay": {"bun": 72, "oven": 160, "icon": 24}
+    "minimumDisplay": {
+      "bun": 72,
+      "oven": 160,
+      "icon": 24
+    }
   }
 }
