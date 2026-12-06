@@ -138,7 +138,11 @@ EmitResult emit_bytecode(const IrModule& module) {
         if (key.second==bi && !edge_tramp.count(key)) n+=mv.size();
       return n;
     };
-    for (int iter=0;iter<8;++iter) {
+    bool layout_converged=false;
+    // Widening is monotonic: each pass can only turn another short branch
+    // into a long one. NB+1 passes therefore suffice for every block to
+    // widen once and for one final unchanged layout pass.
+    for (std::size_t iter=0;iter<=NB;++iter) {
       std::size_t pc=prologue; bool changed=false;
       for (std::size_t i=0;i<NB;++i) { start[i]=pc; const auto s=instrs_size(i); if (sz[i]!=s){sz[i]=s;changed=true;} pc+=s; }
       // Simple ext decision: if block distance in words could exceed i16.
@@ -152,19 +156,23 @@ EmitResult emit_bytecode(const IrModule& module) {
           return d>30000 || d< -30000;
         };
         const bool ej=t.target&&far(t.target), ej2=t.target2&&far(t.target2);
-        if (tk==1 && ej!=static_cast<bool>(ext_jump[i])) { ext_jump[i]=ej; changed=true; }
+        if (tk==1 && ej && !ext_jump[i]) { ext_jump[i]=1; changed=true; }
         if (tk==3) {
-          if (ej!=static_cast<bool>(ext_br[i])) { ext_br[i]=ej; changed=true; }
-          if (ej2!=static_cast<bool>(ext_jump[i])) { ext_jump[i]=ej2; changed=true; }
+          if (ej && !ext_br[i]) { ext_br[i]=1; changed=true; }
+          if (ej2 && !ext_jump[i]) { ext_jump[i]=1; changed=true; }
         }
       }
       // Trampolines are unconditional jumps to their join block.
       for (std::size_t i=B;i<NB;++i) {
         const auto d=static_cast<std::int64_t>(start[tramps[i-B].join])-static_cast<std::int64_t>(start[i]);
         const bool ej=d>30000 || d< -30000;
-        if (ej!=static_cast<bool>(ext_jump[i])) { ext_jump[i]=ej; changed=true; }
+        if (ej && !ext_jump[i]) { ext_jump[i]=1; changed=true; }
       }
-      if (!changed) break;
+      if (!changed) { layout_converged=true; break; }
+    }
+    if (!layout_converged) {
+      out.errors.push_back({EmitErrorCode::branch_range,fi});
+      return out;
     }
     // Emit. smap records the source position of every emitted word (MUT-33).
     Bytecode code;
