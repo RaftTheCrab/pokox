@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs><linearGradient id="well" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#A27D57"/><stop offset=".28" stop-color="#C09A6D"/><stop offset="1" stop-color="#E1BF8B"/></linearGradient><pattern id="wood" width="32" height="24" patternUnits="userSpaceOnUse"><path d="M0 7c8-4 15 4 23 0s6-2 9 0M0 19c7 3 14-3 22 0s7 2 10 0" fill="none" stroke="#5A3A26" stroke-width="1.5" opacity=".22"/></pattern></defs>
+  <rect x="3" y="3" width="90" height="90" rx="14" fill="#3A2317"/>
+  <rect x="7" y="7" width="82" height="82" rx="11" fill="#D6B17B" stroke="#F3D59D" stroke-width="2"/>
+  <rect x="13" y="13" width="70" height="70" rx="7" fill="url(#well)" stroke="#6D4A30" stroke-width="3"/>
+  <rect x="17" y="17" width="62" height="62" rx="5" fill="url(#wood)" opacity=".75"/>
+  <path d="M15 15h66M15 15v66" stroke="#6D4A30" stroke-width="4" stroke-linecap="round" opacity=".75"/>
+  <path d="M18 79h60M79 18v60" stroke="#F0D2A1" stroke-width="3" stroke-linecap="round" opacity=".62"/>
+  <g fill="#4A2B1A"><circle cx="17" cy="17" r="2"/><circle cx="79" cy="17" r="2"/><circle cx="17" cy="79" r="2"/><circle cx="79" cy="79" r="2"/></g>
+</svg>
