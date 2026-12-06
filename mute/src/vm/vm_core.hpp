@@ -1,6 +1,8 @@
 #pragma once
 
 #include "poko/mute/register_vm.hpp"
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace poko::mute {

@@ -1,6 +1,8 @@
 #pragma once
 #include "poko/rhi/device/vulkan_clear_renderer.hpp"
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 namespace poko::rhi {
