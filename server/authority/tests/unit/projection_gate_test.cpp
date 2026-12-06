@@ -70,7 +70,7 @@ int main() {
   // Thresholds: at 10 total suspicion a rejection becomes a forced resync
   // (rule-weighted suspicion also counts: 2 rule rejections = 2*2 = 4 via
   // the BAK-06 counter; here sequence 3*2 + hash 1*2 = 8, plus 4 = 12).
-  pa.propose(client, pa.field_id("player.position.x"), 4096); // out of 12-bit width: refused
+  (void)pa.propose(client, pa.field_id("player.position.x"), 4096); // out of 12-bit width: refused
   check(pa.suspicion() == 1, "invalid proposal raises the authority's counter");
   auto o5 = gate.receive(client, 2, bad); // another hash mismatch
   check(o5.verdict == ProjectionGate::Verdict::forced_resync, "at 10 suspicion a rejection forces resync");
@@ -79,7 +79,7 @@ int main() {
         "after resync the window restarts");
 
   // Suspension latches at 25.
-  for (int i = 0; i < 12; ++i) gate.receive(client, 2 + static_cast<std::uint32_t>(i), bad);
+  for (int i = 0; i < 12; ++i) (void)gate.receive(client, 2 + static_cast<std::uint32_t>(i), bad);
   check(gate.suspended(client), "client suspended at 25 suspicion");
   check(gate.receive(client, 500, good).verdict == ProjectionGate::Verdict::suspended,
         "suspended client stays suspended");
@@ -104,7 +104,7 @@ int main() {
     // each push its OWN suspicion to 27 (>= kSuspendAt).
     check(g2.receive(rogue, 5, h_rogue).verdict == ProjectionGate::Verdict::accepted,
           "rogue's first packet is accepted");
-    for (int i = 0; i < 9; ++i) g2.receive(rogue, 5, h_rogue); // replay: seq <= last, +3 each
+    for (int i = 0; i < 9; ++i) (void)g2.receive(rogue, 5, h_rogue); // replay: seq <= last, +3 each
     check(g2.suspended(rogue), "rogue client suspends itself at 27");
 
     // The honest client, sending a perfectly valid packet, is unaffected.

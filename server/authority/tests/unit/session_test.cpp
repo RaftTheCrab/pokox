@@ -57,7 +57,7 @@ int main() {
   // Trusted must not enter the projected hash: same ServerOwned/Validated/
   // Derived values with a different Trusted value must hash identically.
   const std::uint64_t hash_before = auth.projected_hash(1);
-  auth.propose(b, 3, 12345);
+  (void)auth.propose(b, 3, 12345);
   const std::uint64_t hash_after = auth.projected_hash(1);
   check(hash_before == hash_after, "Trusted change does not move the projected hash");
   check(auth.propose(a, 2, 11).code == ProposalResult::Code::accepted, "next-tick Validated proposal accepted");
@@ -72,8 +72,8 @@ int main() {
   auth2.define_field({3, "player_name", Policy::trusted, 0});
   auth2.define_field({4, "distance_to_goal", Policy::derived, 0});
   auth2.set_authoritative(1, 42);
-  auth2.propose(auth2.add_client(), 2, 10);
-  auth2.propose(auth2.add_client(), 3, 77);
+  (void)auth2.propose(auth2.add_client(), 2, 10);
+  (void)auth2.propose(auth2.add_client(), 3, 77);
   auth2.tick();
   check(auth2.projected_hash(1) == hash_before, "same state, nonce and seed reproduce the hash");
 
