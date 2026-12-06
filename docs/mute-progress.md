@@ -1847,3 +1847,41 @@ from the desktop and from the app's own `--capture`) showed the player box
 centred under the track marker with tick and score advancing (final line
 `frames 420 ticks 452 score 20 tracking on`); `pokox_demo_loop_test` passes with
 the new host-aim case (`demo loop tests passed`).
+
+## Arena assets in the window (2026-12-06)
+
+`pokox_demo_window` now draws the scene's PMES meshes — floor, pillar and goal
+pad — instead of grey boxes. `DemoLoop::assets()` exposes the interned mesh
+keys, the tool loads each key through `poko::resource::load_pokomesh`, applies
+the entity's `WorldTransform`, culls back faces against the orbit eye and
+rasterizes shaded triangles with `SDL_RenderGeometry` (camera-relative key
+light, painter sort). The player has no mesh asset and stays a wireframe box.
+`--capture` accepts `.png` (`SDL_SavePNG`) as well as `.bmp`, and `--yaw`,
+`--pitch` and `--dist` set the initial orbit for evidence frames.
+
+*Verified 2026-12-06:* `pokox_demo_window --frames 90 --yaw 3.14 --pitch 0.50
+--dist 12 --capture build-tmp/arena_wide4.png` reported `3 scene mesh(es)
+loaded` and the capture shows the tiled deck, colonnade, fluted pylon and teal
+goal pad. `pokox_demo_loop_test`, `pokox_client_scene_startup_test` and
+`pokox_pokomesh_test` all pass.
+
+## Arena colour bake (2026-12-06)
+
+PMES v1 now carries an optional colour: when the vertex stride is 36 the reader
+fills `PokoMesh::colors` with three display-referred floats per vertex after
+the normal (offset 24); strides of 24..35 stay geometry-only. The quantised v2
+files still have no colour. `tools/assetpack/paint_pmes.py` welds the exported
+GLBs on (position, normal), paints every vertex from its position (stone deck,
+brass straps and emblem, marble shaft with gold bands, teal scoring pad) and
+rewrites `assets/arena_floor.pmes`, `assets/pillar.pmes` and
+`assets/goal_pad.pmes` at stride 36. `pokox_demo_window` uses the baked colour
+when present and falls back to the per-key tint otherwise, and sorts triangles
+by their farthest corner so a large deck triangle can no longer paint over the
+raised inlays it passes under.
+
+*Verified 2026-12-06:* `pokox_demo_window --frames 90 --yaw 3.14 --pitch 0.50
+--dist 12 --capture build-tmp/arena_color_wide2.png` reported `3 scene
+mesh(es) loaded` and the capture shows the brass emblem rings, the gold strap
+ring, the marble pylon with its gold collar and the teal pad at the rim;
+`pokox_pokomesh_test`, `pokox_demo_loop_test` and
+`pokox_client_scene_startup_test` pass.

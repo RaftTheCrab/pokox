@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "tools/version/tests/integration/test_version.py": {
-    "mtime": 1796274189.9817162,
-    "seen": 1796292646.1503232,
-    "ast_hash": "70066ed3cade880fd53a3a3e645a53ec",
+    "mtime": 1796441452.506974,
+    "seen": 1796473994.1783192,
+    "ast_hash": "db414141508aab22e3ef2a915ac7d1e5",
     "semantic_hash": ""
   },
   "vcpkg.json": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "CMakeLists.txt": {
-    "mtime": 1796366261.593959,
-    "seen": 1796366725.2066095,
-    "ast_hash": "e985d471054fcca5b50284ca0dc0d539",
+    "mtime": 1796504847.7605207,
+    "seen": 1796505645.1866586,
+    "ast_hash": "4fafd9c041c1ef9773af0e84f5cd1814",
     "semantic_hash": ""
   },
   "CODE_OF_CONDUCT.md": {
@@ -504,9 +504,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796294042.9098644,
-    "seen": 1796294451.4935918,
-    "ast_hash": "6ac210be3bcbd9d3c58e9f7b5795d95e",
+    "mtime": 1796473643.1486077,
+    "seen": 1796473994.5952103,
+    "ast_hash": "b459d9db07bf0a7a7d41e92b53b5e1c4",
     "semantic_hash": ""
   },
   "SECURITY.md": {
@@ -630,9 +630,9 @@
     "semantic_hash": ""
   },
   "docs/legal/DMCA-Policy.md": {
-    "mtime": 1796384845.3378117,
-    "seen": 1796385329.6066225,
-    "ast_hash": "7e26af5276c5445fd3dbdfe4065ab2b2",
+    "mtime": 1796385833.4382505,
+    "seen": 1796473994.60299,
+    "ast_hash": "1e96b4d3c7ffbd8eaecd8bd9012a5cf0",
     "semantic_hash": ""
   },
   "docs/legal/Data-Map.md": {
@@ -672,15 +672,15 @@
     "semantic_hash": ""
   },
   "docs/legal/ToS.md": {
-    "mtime": 1796293741.826931,
-    "seen": 1796294451.5055099,
-    "ast_hash": "a463383db366c4d5fc6baea89d9cc2d0",
+    "mtime": 1796387309.8000176,
+    "seen": 1796473994.605154,
+    "ast_hash": "34afb94dd08d731271ef297b00f4f106",
     "semantic_hash": ""
   },
   "docs/legal/Vendor-DPA-Checklist.md": {
-    "mtime": 1796293865.2121108,
-    "seen": 1796294451.5055192,
-    "ast_hash": "a0cb9b36ce3789654ed0cf57f9d9355e",
+    "mtime": 1796387271.191434,
+    "seen": 1796473994.6054838,
+    "ast_hash": "4a2cca5b94efb822834a2ed4bb8fdb06",
     "semantic_hash": ""
   },
   "docs/legal/Virtual-Currency-and-Refund-Terms.md": {
@@ -690,9 +690,9 @@
     "semantic_hash": ""
   },
   "docs/plan/00-decision-log.md": {
-    "mtime": 1796123213.707926,
-    "seen": 1796123298.2207115,
-    "ast_hash": "b738caed97d638fbc74cd55673335e67",
+    "mtime": 1796387338.8296108,
+    "seen": 1796473994.6103811,
+    "ast_hash": "868ba17e06d3dfd723be81f3f9893343",
     "semantic_hash": ""
   },
   "docs/plan/01-roadmap-and-gates.md": {
@@ -702,9 +702,9 @@
     "semantic_hash": ""
   },
   "docs/plan/02-work-queue.md": {
-    "mtime": 1796384921.1047218,
-    "seen": 1796385329.614731,
-    "ast_hash": "257a3665967f7af04d38ac70741fc32f",
+    "mtime": 1796442883.4799519,
+    "seen": 1796473994.6109192,
+    "ast_hash": "c30b1398000a78de181991943429e21c",
     "semantic_hash": ""
   },
   "docs/plan/03-architecture.md": {
@@ -744,9 +744,9 @@
     "semantic_hash": ""
   },
   "docs/plan/09-economy.md": {
-    "mtime": 1795325324.3491082,
-    "seen": 1795326781.8755085,
-    "ast_hash": "6327cf8afedb0eb9069cbea138e4917b",
+    "mtime": 1796387447.1742556,
+    "seen": 1796473994.6130877,
+    "ast_hash": "9ed0c4f47bae6223b1c8cf1c1c2b5490",
     "semantic_hash": ""
   },
   "docs/plan/10-moderation.md": {
@@ -810,9 +810,9 @@
     "semantic_hash": ""
   },
   "docs/plan/20-legal-privacy.md": {
-    "mtime": 1795325324.568019,
-    "seen": 1795326781.8755414,
-    "ast_hash": "6de5b7e73aa5cb50754f38d95f047ed0",
+    "mtime": 1796387366.3009849,
+    "seen": 1796473994.6174326,
+    "ast_hash": "0ff4ef14d4e4209dd2fbe9c56d3e358b",
     "semantic_hash": ""
   },
   "docs/plan/21-engine-core.md": {
@@ -1134,15 +1134,15 @@
     "semantic_hash": ""
   },
   "engine/resource/include/poko/resource/pokomesh.hpp": {
-    "mtime": 1795847293.9746158,
-    "seen": 1795850464.5014973,
-    "ast_hash": "945dc9fecc776b494b5dab98b3a3176d",
+    "mtime": 1796516116.386787,
+    "seen": 1796516871.5733504,
+    "ast_hash": "56dde5211506a54a01e5073b5efee352",
     "semantic_hash": ""
   },
   "engine/resource/src/pokomesh.cpp": {
-    "mtime": 1795847314.015962,
-    "seen": 1795850464.5029445,
-    "ast_hash": "d394ba522a7edade091878e4d2adc34b",
+    "mtime": 1796516116.386787,
+    "seen": 1796516871.5741575,
+    "ast_hash": "5360031ee54f2c126aa76bda93518b35",
     "semantic_hash": ""
   },
   "engine/resource/tests/unit/pokomesh_test.cpp": {
@@ -2466,15 +2466,15 @@
     "semantic_hash": ""
   },
   "docs/eng-progress.md": {
-    "mtime": 1796384962.4103374,
-    "seen": 1796385329.5983136,
-    "ast_hash": "a59db1df5b8998f358fd1a54bd518875",
+    "mtime": 1796442871.355227,
+    "seen": 1796473994.5974479,
+    "ast_hash": "48c16814ba44fcf97ffa1df63fec9eb8",
     "semantic_hash": ""
   },
   "docs/mute-progress.md": {
-    "mtime": 1796013011.228953,
-    "seen": 1796013380.386928,
-    "ast_hash": "35f4ef5d1b5a6f1468581fb0be1aaa85",
+    "mtime": 1796516629.5915215,
+    "seen": 1796516872.0844953,
+    "ast_hash": "b1cb4d9f08770e916a02317ba827901c",
     "semantic_hash": ""
   },
   "mute/include/poko/mute/hostcall.hpp": {
@@ -45546,15 +45546,15 @@
     "semantic_hash": ""
   },
   "client/windows/bridge/include/poko/shell/demo_loop.hpp": {
-    "mtime": 1796012298.3557136,
-    "seen": 1796013379.0970352,
-    "ast_hash": "1e1ab032808bb68a3072bbab1fff4fed",
+    "mtime": 1796504861.0135653,
+    "seen": 1796505644.643759,
+    "ast_hash": "aed006a59c18ae399c278f308f6b7903",
     "semantic_hash": ""
   },
   "client/windows/bridge/src/demo_loop.cpp": {
-    "mtime": 1796013345.1130662,
-    "seen": 1796013379.1047354,
-    "ast_hash": "5cff0593567aef97f5af20a0e414f0d3",
+    "mtime": 1796504847.753529,
+    "seen": 1796505644.6472244,
+    "ast_hash": "e90f22713f6b6e3715da7d65301257c5",
     "semantic_hash": ""
   },
   "client/windows/bridge/tests/unit/demo_loop_test.cpp": {
@@ -45822,9 +45822,9 @@
     "semantic_hash": ""
   },
   "client/windows/bridge/tools/demo_window.cpp": {
-    "mtime": 1796012812.1784146,
-    "seen": 1796013379.1174135,
-    "ast_hash": "55f5a9916dbd749a21754ecb9c24f0de",
+    "mtime": 1796516556.3213603,
+    "seen": 1796516871.5299866,
+    "ast_hash": "fc94dcbdbe532b593680993fd14578f2",
     "semantic_hash": ""
   },
   "engine/foundation/include/poko/foundation/allocator.hpp": {
@@ -46956,9 +46956,9 @@
     "semantic_hash": ""
   },
   "docs/legal/Incident-Response-Runbook.md": {
-    "mtime": 1796293815.7479825,
-    "seen": 1796294451.5054836,
-    "ast_hash": "dd19bd278c68896c5936ba300d8d5493",
+    "mtime": 1796390018.4861314,
+    "seen": 1796473994.6043904,
+    "ast_hash": "a54324b1f34ae668dad7fcd4d5bea013",
     "semantic_hash": ""
   },
   "server/economy/include/poko/economy/idempotency.hpp": {
@@ -47460,9 +47460,9 @@
     "semantic_hash": ""
   },
   "docs/legal/README.md": {
-    "mtime": 1796384921.1016648,
-    "seen": 1796385329.6091352,
-    "ast_hash": "b4b681b5e263037104da9bf98960378f",
+    "mtime": 1796387186.7146258,
+    "seen": 1796473994.6051493,
+    "ast_hash": "aecc4fe91bdc09749caebf797e949ceb",
     "semantic_hash": ""
   },
   "docs/legal/Transparency-Report-Template.md": {
@@ -47516,19 +47516,7 @@
   ".mlai/mcp.json": {
     "mtime": 1796374574.9616027,
     "seen": 1796382784.3849444,
-    "ast_hash": "179ff73fb4a12d815b3e76e312318b8d",
-    "semantic_hash": ""
-  },
-  "design/pokox-client-figma/code.js": {
-    "mtime": 1796383705.275099,
-    "seen": 1796385328.9671175,
-    "ast_hash": "9e06bb418cc4ea6e7bf7e93796e5b543",
-    "semantic_hash": ""
-  },
-  "design/pokox-client-figma/manifest.json": {
-    "mtime": 1796383705.2806323,
-    "seen": 1796385328.9671247,
-    "ast_hash": "d71cd695a43702aa5bbe3038fccbaf29",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/workers/publishing/src/dmca_agent.py": {
@@ -47541,6 +47529,168 @@
     "mtime": 1796384845.3367052,
     "seen": 1796385328.9671319,
     "ast_hash": "6463e871d302dda7bda9ade4448d51c0",
+    "semantic_hash": ""
+  },
+  "assets/scenes/scripts/build_arena.py": {
+    "mtime": 1796473331.886956,
+    "seen": 1796473993.9043298,
+    "ast_hash": "9bfc4d7dcca26c9e2399ba7d995dd3f6",
+    "semantic_hash": ""
+  },
+  "assets/sprites/bakery/manifest.json": {
+    "mtime": 1796476614.9862268,
+    "seen": 1796505644.633764,
+    "ast_hash": "4ca8941e6c3da517871a7b435fbbb1ca",
+    "semantic_hash": ""
+  },
+  "assets/sprites/scripts/build_bakery_sprites.py": {
+    "mtime": 1796445185.6769493,
+    "seen": 1796473993.904343,
+    "ast_hash": "5643a8dc879841484b9e734378676e16",
+    "semantic_hash": ""
+  },
+  "server/api/admin/include/poko/api/admin/key_rotation.hpp": {
+    "mtime": 1796417313.8391385,
+    "seen": 1796473994.0947068,
+    "ast_hash": "33d7e0af6b19b33ca5e0f03b9283756d",
+    "semantic_hash": ""
+  },
+  "server/api/admin/include/poko/api/admin/kill_switch.hpp": {
+    "mtime": 1796388055.2931817,
+    "seen": 1796473994.0947144,
+    "ast_hash": "1fc351d178ea556f301f9de59c6d4020",
+    "semantic_hash": ""
+  },
+  "server/api/admin/tests/unit/key_rotation_test.cpp": {
+    "mtime": 1796440875.2180762,
+    "seen": 1796473994.0947194,
+    "ast_hash": "210ecb4e112a7fef1fe9f36ae4067f98",
+    "semantic_hash": ""
+  },
+  "server/api/admin/tests/unit/kill_switch_test.cpp": {
+    "mtime": 1796440875.1490934,
+    "seen": 1796473994.0947242,
+    "ast_hash": "7e16f2fc8ddc43501607ef3f80f18034",
+    "semantic_hash": ""
+  },
+  "server/tests/security/red_team_suite.cpp": {
+    "mtime": 1796440875.2842703,
+    "seen": 1796473994.140094,
+    "ast_hash": "df5242e67bda7db60ea46701202a022f",
+    "semantic_hash": ""
+  },
+  "docs/plan/idn-07-kill-switch-test.md": {
+    "mtime": 1796441167.4421694,
+    "seen": 1796473994.6224837,
+    "ast_hash": "8ae752fe6215eb138c86243770802b71",
+    "semantic_hash": ""
+  },
+  "docs/plan/idn-08-key-rotation-drill.md": {
+    "mtime": 1796441167.441151,
+    "seen": 1796473994.6224883,
+    "ast_hash": "c808fb713d9452d7e32a7de1d133b47f",
+    "semantic_hash": ""
+  },
+  "docs/plan/idn-09-red-team-suite.md": {
+    "mtime": 1796441176.175585,
+    "seen": 1796473994.622494,
+    "ast_hash": "c147c41cab3d2a13418e6aabdabd52a3",
+    "semantic_hash": ""
+  },
+  "Mute.png": {
+    "mtime": 1796443953.1690512,
+    "seen": 1796473996.4952686,
+    "ast_hash": "389f70c232701b65712cf920d76b7c0f",
+    "semantic_hash": ""
+  },
+  "assets/scenes/export/arena_detail.png": {
+    "mtime": 1796477175.8216794,
+    "seen": 1796505646.6453025,
+    "ast_hash": "2e325675b41865281b0b1c207d44217b",
+    "semantic_hash": ""
+  },
+  "assets/scenes/export/arena_floor_detail.png": {
+    "mtime": 1796477146.2131135,
+    "seen": 1796505646.6453102,
+    "ast_hash": "e4f334320913d29e3910d80a8225a8cf",
+    "semantic_hash": ""
+  },
+  "assets/scenes/export/arena_preview.png": {
+    "mtime": 1796477124.8141696,
+    "seen": 1796505646.6453156,
+    "ast_hash": "f019da1ebe0e06f0f39f8456d8e0727a",
+    "semantic_hash": ""
+  },
+  "assets/scenes/export/goal_pad_detail.png": {
+    "mtime": 1796477210.1193004,
+    "seen": 1796505646.6453233,
+    "ast_hash": "80e6faa6f3d6475f1192b979682381ac",
+    "semantic_hash": ""
+  },
+  "assets/sprites/bakery/background_tall.png": {
+    "mtime": 1796476614.7612247,
+    "seen": 1796505646.6453304,
+    "ast_hash": "13ce680c78d820a1dda8b2d6629a8df1",
+    "semantic_hash": ""
+  },
+  "assets/sprites/bakery/background_wide.png": {
+    "mtime": 1796476614.4966435,
+    "seen": 1796505646.645338,
+    "ast_hash": "2a5ef28fbb696d90e4ff5e452265c37e",
+    "semantic_hash": ""
+  },
+  "assets/sprites/bakery/bun.png": {
+    "mtime": 1796476614.1916566,
+    "seen": 1796505646.6453476,
+    "ast_hash": "bcfdc6fd7eda0fc806c05451517267fb",
+    "semantic_hash": ""
+  },
+  "assets/sprites/bakery/bun_icon.png": {
+    "mtime": 1796476614.1946445,
+    "seen": 1796505646.645354,
+    "ast_hash": "6571543d55bd8646fe145063f26376f5",
+    "semantic_hash": ""
+  },
+  "assets/sprites/bakery/oven.png": {
+    "mtime": 1796476614.2136538,
+    "seen": 1796505646.6453588,
+    "ast_hash": "d6c15a1bd45a8c8ca4f2cabd71e7b1c2",
+    "semantic_hash": ""
+  },
+  "assets/sprites/bakery/oven_unlit.png": {
+    "mtime": 1796476614.2306416,
+    "seen": 1796505646.6453662,
+    "ast_hash": "b998a30c5ee230d744b23200284b28ae",
+    "semantic_hash": ""
+  },
+  "assets/sprites/bakery/preview.png": {
+    "mtime": 1796476614.9832294,
+    "seen": 1796505646.6453722,
+    "ast_hash": "99e44abdf1a631aeca29efbe7475af25",
+    "semantic_hash": ""
+  },
+  "assets/sprites/bakery/sparkle.png": {
+    "mtime": 1796476614.235643,
+    "seen": 1796505646.64538,
+    "ast_hash": "104dd705abfe3b421b88fba4f79dcfff",
+    "semantic_hash": ""
+  },
+  "design/pokox-client-figma/code.js": {
+    "mtime": 1796505699.8219588,
+    "seen": 1796516871.5334232,
+    "ast_hash": "9e06bb418cc4ea6e7bf7e93796e5b543",
+    "semantic_hash": ""
+  },
+  "design/pokox-client-figma/manifest.json": {
+    "mtime": 1796505699.8259625,
+    "seen": 1796516871.5334277,
+    "ast_hash": "d71cd695a43702aa5bbe3038fccbaf29",
+    "semantic_hash": ""
+  },
+  "tools/assetpack/paint_pmes.py": {
+    "mtime": 1796516454.3066487,
+    "seen": 1796516871.72771,
+    "ast_hash": "ce238d3f0544d2c5d4eb4e7669a6a319",
     "semantic_hash": ""
   },
   ".agents/skills/superpowers-main/tests/brainstorm-server/package-lock.json": {

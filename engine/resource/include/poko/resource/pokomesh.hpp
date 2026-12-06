@@ -16,7 +16,9 @@ namespace poko::resource {
 //   12      4     u32 index_count  (>0, multiple of 3)
 //   16      4     u32 vertex_stride (>=24; v1 reads pos+normal at fixed offsets)
 //   20      ..    vertex_count * vertex_stride bytes
-//                 per vertex: float3 position @0, float3 normal @12
+//                 per vertex: float3 position @0, float3 normal @12 and, when
+//                 the stride is at least 36, a float3 RGB colour @24 in 0..1
+//                 (display-referred; a stride of 24..35 carries no colour)
 //   ..       ..    index_count * 4 bytes of u32 indices (< vertex_count)
 //
 // The file size must match the declared layout exactly; every field is
@@ -29,6 +31,10 @@ struct PokoMeshVertex {
 struct PokoMesh {
   std::vector<PokoMeshVertex> vertices;
   std::vector<std::uint32_t> indices;
+  // Optional per-vertex colour: empty, or three RGB floats in 0..1 per vertex,
+  // in the same order as `vertices`. PMES v1 carries it at stride 36; v2 files
+  // never do, so it stays empty for compressed meshes.
+  std::vector<float> colors;
 };
 
 // AST-04 (demo slice): quantized PMES v2 — the storage the shipping demo

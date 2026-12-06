@@ -57,6 +57,9 @@ class DemoLoop {
   // Pitch and distance are clamped like any other aim; a closed loop refuses.
   [[nodiscard]] bool set_camera_aim(const mute::CameraView& view) noexcept;
   [[nodiscard]] const scene::World& scene_world() const noexcept;
+  // Mesh keys interned by the scene world, so a renderer can resolve each
+  // entity's mesh handle to the file that backs it.
+  [[nodiscard]] const scene::AssetTable& assets() const noexcept;
 
  private:
   struct Impl;

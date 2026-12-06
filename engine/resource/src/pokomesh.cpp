@@ -277,6 +277,8 @@ std::unique_ptr<PokoMesh> parse_pokomesh(const std::uint8_t* data, std::size_t s
   auto mesh = std::make_unique<PokoMesh>();
   mesh->vertices.resize(vcount);
   mesh->indices.resize(icount);
+  const bool has_color = stride >= kVertexBytes + 12;
+  if (has_color) mesh->colors.resize(static_cast<std::size_t>(vcount) * 3);
   const std::uint8_t* vp = data + kHeaderSize;
   for (std::uint32_t i = 0; i < vcount; ++i) {
     auto& v = mesh->vertices[i];
@@ -286,6 +288,13 @@ std::unique_ptr<PokoMesh> parse_pokomesh(const std::uint8_t* data, std::size_t s
     }
     if (!finite_vec3(v.position) || !finite_vec3(v.normal))
       return fail(error, "non-finite vertex data");
+    if (has_color) {
+      for (int c = 0; c < 3; ++c) {
+        const float value = read_f32(vp + kVertexBytes + c * 4);
+        if (!std::isfinite(value)) return fail(error, "non-finite vertex colour");
+        mesh->colors[static_cast<std::size_t>(i) * 3 + c] = std::clamp(value, 0.0f, 1.0f);
+      }
+    }
     vp += stride;
   }
   const std::uint8_t* ip = vp;

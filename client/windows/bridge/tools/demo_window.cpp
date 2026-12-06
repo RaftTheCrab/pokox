@@ -2,17 +2,20 @@
 // camera tracks the player through the MUT-45 surface, with mouse orbit and
 // wheel zoom on top of the track.
 //
-// Debug overlay only: a wireframe draw through poko::render::OrbitCamera keeps
-// the tool free of the GPU renderer, so it builds wherever SDL3 does.
+// The same tool draws the scene's PMES meshes (floor, pillar, goal pad) as
+// shaded triangles through SDL's geometry renderer, so the arena the rule
+// plays on is the arena on screen without pulling in the GPU renderer. The
+// player has no mesh asset and stays a wireframe box.
 //
-//   pokox_demo_window [--frames N] [--capture out.bmp] [--size WxH]
+//   pokox_demo_window [--frames N] [--capture out.bmp|out.png] [--size WxH]
 //
 // `--frames N` stops after N presented frames and, with `--capture`, writes the
-// last frame as a BMP for evidence runs.
+// last frame as a BMP or PNG for evidence runs.
 
 #include "poko/mute/stdlib_camera.hpp"
 #include "poko/mute/stdlib_world.hpp"
 #include "poko/render/camera.hpp"
+#include "poko/resource/pokomesh.hpp"
 #include "poko/shell/demo_loop.hpp"
 
 #include <SDL3/SDL.h>
@@ -23,8 +26,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -113,6 +119,160 @@ void draw_box(SDL_Renderer* renderer, const std::array<float, 16>& m, float widt
   }
 }
 
+struct SceneMesh {
+  std::shared_ptr<const poko::resource::PokoMesh> mesh;
+  std::array<float, 9> rotation{};
+  std::array<float, 3> translation{};
+  std::array<float, 3> scale{1.0f, 1.0f, 1.0f};
+  std::array<float, 3> color{0.72f, 0.74f, 0.78f};
+};
+
+std::array<float, 3> mesh_tint(const std::string& key) {
+  if (key.find("goal_pad") != std::string::npos) return {0.34f, 0.80f, 0.74f};
+  if (key.find("pillar") != std::string::npos) return {0.88f, 0.88f, 0.84f};
+  if (key.find("arena_floor") != std::string::npos) return {0.62f, 0.65f, 0.72f};
+  return {0.72f, 0.74f, 0.78f};
+}
+
+// Meshes baked with colour carry one RGB triple per vertex; the per-key tint
+// stays as the fallback for geometry-only files.
+std::array<float, 3> vertex_color(const SceneMesh& scene_mesh, std::uint32_t index) {
+  const poko::resource::PokoMesh& mesh = *scene_mesh.mesh;
+  if (mesh.colors.size() != mesh.vertices.size() * 3) return scene_mesh.color;
+  const std::size_t base = static_cast<std::size_t>(index) * 3;
+  return {mesh.colors[base], mesh.colors[base + 1], mesh.colors[base + 2]};
+}
+
+std::array<float, 3> normalize3(std::array<float, 3> v) {
+  const float len = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+  if (!(len > 0.0f)) return {0.0f, 1.0f, 0.0f};
+  return {v[0] / len, v[1] / len, v[2] / len};
+}
+
+void load_scene_meshes(const poko::shell::DemoLoop& loop, std::vector<SceneMesh>* out) {
+  std::unordered_map<std::string, std::shared_ptr<const poko::resource::PokoMesh>> cache;
+  const poko::scene::World& world = loop.scene_world();
+  for (std::size_t i = 0; i < world.entity_count(); ++i) {
+    const poko::scene::EntityView& view = world.at(i);
+    if (!view.mesh.valid()) continue;
+    const std::string key(loop.assets().key(view.mesh));
+    if (key.empty()) continue;
+    auto found = cache.find(key);
+    if (found == cache.end()) {
+      std::string error;
+      std::shared_ptr<const poko::resource::PokoMesh> mesh =
+          poko::resource::load_pokomesh(key, &error);
+      if (mesh == nullptr) {
+        std::fprintf(stderr, "demo window: mesh %s: %s\n", key.c_str(), error.c_str());
+        continue;
+      }
+      found = cache.emplace(key, std::move(mesh)).first;
+    }
+    const poko::scene::WorldTransform& wt = world.world_transform(i);
+    SceneMesh draw;
+    draw.mesh = found->second;
+    for (int row = 0; row < 3; ++row) {
+      for (int column = 0; column < 3; ++column) {
+        draw.rotation[row * 3 + column] = fx(wt.rotation.m[row][column]);
+      }
+    }
+    draw.translation = {fx(wt.translation.x), fx(wt.translation.y), fx(wt.translation.z)};
+    draw.scale = {fx(wt.scale.x), fx(wt.scale.y), fx(wt.scale.z)};
+    draw.color = mesh_tint(key);
+    out->push_back(std::move(draw));
+  }
+  std::fprintf(stderr, "demo window: %zu scene mesh(es) loaded\n", out->size());
+}
+
+void draw_scene_meshes(SDL_Renderer* renderer, const std::array<float, 16>& m, float width,
+                       float height, const std::array<float, 3>& eye,
+                       const std::array<float, 3>& light, const std::vector<SceneMesh>& meshes) {
+  struct Triangle {
+    SDL_Vertex vertex[3];
+    float depth = 0.0f;
+  };
+  std::size_t triangle_count = 0;
+  for (const SceneMesh& scene_mesh : meshes) {
+    triangle_count += scene_mesh.mesh->indices.size() / 3;
+  }
+  std::vector<Triangle> triangles;
+  triangles.reserve(triangle_count);
+  for (const SceneMesh& scene_mesh : meshes) {
+    const poko::resource::PokoMesh& mesh = *scene_mesh.mesh;
+    const std::array<float, 9>& r = scene_mesh.rotation;
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+      ClipPoint clip[3];
+      std::array<std::array<float, 3>, 3> normals{};
+      std::array<std::array<float, 3>, 3> world{};
+      bool onscreen = true;
+      for (int k = 0; k < 3; ++k) {
+        const poko::resource::PokoMeshVertex& vertex = mesh.vertices[mesh.indices[i + k]];
+        const float x = vertex.position[0] * scene_mesh.scale[0];
+        const float y = vertex.position[1] * scene_mesh.scale[1];
+        const float z = vertex.position[2] * scene_mesh.scale[2];
+        const float world_x = r[0] * x + r[1] * y + r[2] * z + scene_mesh.translation[0];
+        const float world_y = r[3] * x + r[4] * y + r[5] * z + scene_mesh.translation[1];
+        const float world_z = r[6] * x + r[7] * y + r[8] * z + scene_mesh.translation[2];
+        world[k] = {world_x, world_y, world_z};
+        normals[k] = normalize3({r[0] * vertex.normal[0] + r[1] * vertex.normal[1] +
+                                     r[2] * vertex.normal[2],
+                                 r[3] * vertex.normal[0] + r[4] * vertex.normal[1] +
+                                     r[5] * vertex.normal[2],
+                                 r[6] * vertex.normal[0] + r[7] * vertex.normal[1] +
+                                     r[8] * vertex.normal[2]});
+        clip[k] = clip_point(m, world_x, world_y, world_z);
+        onscreen = onscreen && clip[k].w > kNearPlaneW;
+      }
+      if (!onscreen) continue;
+      const std::array<float, 3> facing_normal{
+          normals[0][0] + normals[1][0] + normals[2][0],
+          normals[0][1] + normals[1][1] + normals[2][1],
+          normals[0][2] + normals[1][2] + normals[2][2]};
+      const float facing = facing_normal[0] * (eye[0] - world[0][0]) +
+                           facing_normal[1] * (eye[1] - world[0][1]) +
+                           facing_normal[2] * (eye[2] - world[0][2]);
+      if (!(facing > 0.0f)) continue;
+      const ScreenPoint pa = to_screen(clip[0], width, height);
+      const ScreenPoint pb = to_screen(clip[1], width, height);
+      const ScreenPoint pc = to_screen(clip[2], width, height);
+      if (!pa.valid || !pb.valid || !pc.valid) continue;
+      const float area = (pb.x - pa.x) * (pc.y - pa.y) - (pb.y - pa.y) * (pc.x - pa.x);
+      if (std::abs(area) < 0.01f) continue;
+      Triangle triangle;
+      // Painter's order: key on the farthest corner so a large ground triangle
+      // cannot be drawn over a small raised detail it passes under.
+      triangle.depth = std::max(clip[0].w, std::max(clip[1].w, clip[2].w));
+      const ScreenPoint screen[3] = {pa, pb, pc};
+      for (int k = 0; k < 3; ++k) {
+        const float lambert =
+            0.32f + 0.68f * std::max(0.0f, normals[k][0] * light[0] +
+                                               normals[k][1] * light[1] +
+                                               normals[k][2] * light[2]);
+        triangle.vertex[k].position = SDL_FPoint{screen[k].x, screen[k].y};
+        const std::array<float, 3> base = vertex_color(scene_mesh, mesh.indices[i + k]);
+        triangle.vertex[k].color = SDL_FColor{base[0] * lambert, base[1] * lambert,
+                                              base[2] * lambert, 1.0f};
+        triangle.vertex[k].tex_coord = SDL_FPoint{0.0f, 0.0f};
+      }
+      triangles.push_back(triangle);
+    }
+  }
+  std::sort(triangles.begin(), triangles.end(),
+            [](const Triangle& a, const Triangle& b) { return a.depth > b.depth; });
+  std::vector<SDL_Vertex> vertices;
+  vertices.reserve(triangles.size() * 3);
+  for (const Triangle& triangle : triangles) {
+    vertices.push_back(triangle.vertex[0]);
+    vertices.push_back(triangle.vertex[1]);
+    vertices.push_back(triangle.vertex[2]);
+  }
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+  if (!vertices.empty()) {
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                       nullptr, 0);
+  }
+}
+
 bool write_bmp(const std::string& path, SDL_Surface* frame) {
   SDL_Surface* rgba = SDL_ConvertSurface(frame, SDL_PIXELFORMAT_RGBA32);
   if (rgba == nullptr) return false;
@@ -163,6 +323,13 @@ bool write_bmp(const std::string& path, SDL_Surface* frame) {
   return ok;
 }
 
+bool write_frame(const std::string& path, SDL_Surface* frame) {
+  if (path.size() >= 4 && path.compare(path.size() - 4, 4, ".png") == 0) {
+    return SDL_SavePNG(frame, path.c_str());
+  }
+  return write_bmp(path, frame);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -170,6 +337,9 @@ int main(int argc, char** argv) {
   std::string capture_path;
   int width = 1280;
   int height = 720;
+  float view_yaw = std::numeric_limits<float>::quiet_NaN();
+  float view_pitch = std::numeric_limits<float>::quiet_NaN();
+  float view_distance = std::numeric_limits<float>::quiet_NaN();
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg = argv[i];
     if (arg == "--frames" && i + 1 < argc) {
@@ -183,8 +353,16 @@ int main(int argc, char** argv) {
         width = std::atoi(size.substr(0, x).c_str());
         height = std::atoi(size.substr(x + 1).c_str());
       }
+    } else if (arg == "--yaw" && i + 1 < argc) {
+      view_yaw = static_cast<float>(std::atof(argv[++i]));
+    } else if (arg == "--pitch" && i + 1 < argc) {
+      view_pitch = static_cast<float>(std::atof(argv[++i]));
+    } else if (arg == "--dist" && i + 1 < argc) {
+      view_distance = static_cast<float>(std::atof(argv[++i]));
     } else {
-      std::fprintf(stderr, "usage: %s [--frames N] [--capture out.bmp] [--size WxH]\n",
+      std::fprintf(stderr,
+                   "usage: %s [--frames N] [--capture out.bmp|out.png] [--size WxH]"
+                   " [--yaw R] [--pitch R] [--dist M]\n",
                    argv[0]);
       return 1;
     }
@@ -204,6 +382,9 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "demo window: loop failed to open: %s\n", error.c_str());
     return 1;
   }
+
+  std::vector<SceneMesh> scene_meshes;
+  load_scene_meshes(loop, &scene_meshes);
 
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     std::fprintf(stderr, "demo window: SDL video init failed: %s\n", SDL_GetError());
@@ -235,6 +416,9 @@ int main(int argc, char** argv) {
   float yaw = fx(aim.yaw);
   float pitch = fx(aim.pitch);
   float distance = fx(aim.distance);
+  if (std::isfinite(view_yaw)) yaw = view_yaw;
+  if (std::isfinite(view_pitch)) pitch = view_pitch;
+  if (std::isfinite(view_distance)) distance = view_distance;
   float target_x = 0.0f;
   float target_z = 0.0f;
   bool tracking = true;
@@ -369,31 +553,21 @@ int main(int argc, char** argv) {
     draw_line(renderer, view_proj, screen_w, screen_h, gx, 0.0f, gz - 4.0f, gx, 0.0f,
               gz + 4.0f);
 
-    for (const std::uint32_t handle : poko::mute::world_query(loop.world(), 0)) {
+    const std::array<float, 3> eye{
+        target_x + distance * std::cos(pitch) * std::sin(yaw),
+        distance * std::sin(pitch),
+        target_z + distance * std::cos(pitch) * std::cos(yaw)};
+    const std::array<float, 3> light = normalize3(
+        {std::sin(yaw) * std::cos(pitch) * 0.55f, 0.90f,
+         std::cos(yaw) * std::cos(pitch) * 0.55f});
+    draw_scene_meshes(renderer, view_proj, screen_w, screen_h, eye, light, scene_meshes);
+
+    for (const std::uint32_t handle : poko::mute::world_query(loop.world(), kPlayerTag)) {
       const auto* entity = poko::mute::world_find(loop.world(), handle);
       if (entity == nullptr) continue;
-      const float x = fx(entity->position.x);
-      const float z = fx(entity->position.z);
-      const float half = (entity->tag_mask & kPlayerTag) != 0   ? 0.15f
-                         : (entity->tag_mask & kPillarTag) != 0 ? 0.22f
-                         : (entity->tag_mask & kGoalTag) != 0   ? 0.75f
-                                                                : 0.3f;
-      const float top = (entity->tag_mask & kPlayerTag) != 0   ? 0.62f
-                        : (entity->tag_mask & kPillarTag) != 0 ? 1.4f
-                        : (entity->tag_mask & kGoalTag) != 0   ? 0.06f
-                                                               : 0.45f;
-      if ((entity->tag_mask & kPlayerTag) != 0) {
-        SDL_SetRenderDrawColor(renderer, 240, 206, 92, 255);
-      } else if ((entity->tag_mask & kPillarTag) != 0) {
-        SDL_SetRenderDrawColor(renderer, 226, 118, 96, 255);
-      } else if ((entity->tag_mask & kGoalTag) != 0) {
-        SDL_SetRenderDrawColor(renderer, 96, 214, 200, 255);
-      } else if ((entity->tag_mask & kStaticTag) != 0) {
-        SDL_SetRenderDrawColor(renderer, 150, 156, 172, 255);
-      } else {
-        SDL_SetRenderDrawColor(renderer, 120, 124, 138, 255);
-      }
-      draw_box(renderer, view_proj, screen_w, screen_h, x, 0.0f, z, half, top);
+      SDL_SetRenderDrawColor(renderer, 240, 206, 92, 255);
+      draw_box(renderer, view_proj, screen_w, screen_h, fx(entity->position.x), 0.0f,
+               fx(entity->position.z), 0.15f, 0.62f);
     }
 
     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
@@ -420,7 +594,7 @@ int main(int argc, char** argv) {
       if (!capture_path.empty()) {
         SDL_Surface* frame = SDL_RenderReadPixels(renderer, nullptr);
         if (frame != nullptr) {
-          if (!write_bmp(capture_path, frame)) {
+          if (!write_frame(capture_path, frame)) {
             std::fprintf(stderr, "demo window: could not write %s\n", capture_path.c_str());
           }
           SDL_DestroySurface(frame);
