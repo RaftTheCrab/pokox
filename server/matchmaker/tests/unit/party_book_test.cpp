@@ -39,7 +39,7 @@ int main() {
   // Whole-party admission: a party of 3 fits a fresh slot of 20.
   SlotRegistry::Slot s1;
   s1.slot_id = "s1";
-  reg.register_slot(s1, 0);
+  (void)reg.register_slot(s1, 0);
   check(pb.admit_whole("p1", "s1", 0), "party of 3 admitted whole");
   const auto* slot = reg.find("s1");
   check(slot != nullptr && slot->players == 3, "registry counted 3 admissions");
@@ -50,8 +50,8 @@ int main() {
   SlotRegistry::Slot s2;
   s2.slot_id = "s2";
   s2.source = SlotRegistry::Source::donated; // donated: bypasses the global 20-CCU cap (per-slot 20 still binds)
-  reg.register_slot(s2, 0);
-  for (int i = 0; i < 18; ++i) reg.admit("s2", 0); // 18 of 20 seats taken
+  (void)reg.register_slot(s2, 0);
+  for (int i = 0; i < 18; ++i) (void)reg.admit("s2", 0); // 18 of 20 seats taken
   check(!pb.admit_whole("p1", "s2", 0), "party of 3 refused at 2 remaining seats");
   check(reg.find("s2")->players == 18, "refusal left the slot untouched (whole or nobody)");
 
@@ -60,8 +60,8 @@ int main() {
   SlotRegistry::Slot s3;
   s3.slot_id = "s3";
   s3.source = SlotRegistry::Source::donated;
-  reg.register_slot(s3, 0);
-  for (int i = 0; i < 18; ++i) reg.admit("s3", 0);
+  (void)reg.register_slot(s3, 0);
+  for (int i = 0; i < 18; ++i) (void)reg.admit("s3", 0);
   check(pb.admit_whole("p2", "s3", 0), "party of 2 fills the last 2 seats exactly");
   check(reg.find("s3")->state == SlotRegistry::State::full, "slot is Full at the cap");
 
@@ -70,7 +70,7 @@ int main() {
   SlotRegistry::Slot s4;
   s4.slot_id = "s4";
   s4.source = SlotRegistry::Source::donated;
-  reg.register_slot(s4, 0);
+  (void)reg.register_slot(s4, 0);
   PB::Party huge;
   huge.party_id = "huge";
   for (int i = 0; i < 25; ++i) huge.members.push_back("m" + std::to_string(i));
