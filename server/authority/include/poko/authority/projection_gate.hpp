@@ -20,6 +20,11 @@
 // Penalty model (spec 05): hash mismatch +1, rule violation +2, sequence
 // violation +3. At 10 suspicion the client is forced to resync; at 25 the
 // session is suspended. Suspicion never decreases inside the window.
+//
+// Penalties are tracked PER CLIENT (struct Client::own_suspicion). The
+// public suspicion() aggregates across all clients for session-level
+// monitoring; settle() uses client_suspicion(client_id) for per-client
+// threshold enforcement so one rogue client cannot suspend another.
 #pragma once
 
 #include "poko/authority/pkb_schema.hpp"
@@ -54,10 +59,15 @@ public:
 
   explicit ProjectionGate(PkbAuthority& auth) : auth_(auth) {}
 
-  // Rules violations counted elsewhere (PkbAuthority's counter, BAK-06)
-  // enter the same penalty model at the spec's +2 weight.
+  // Session-wide suspicion: sum of all per-client own penalties plus the
+  // authority-wide rule-violation weight. Useful for session-level
+  // monitoring and test visibility. Per-client threshold checks in
+  // settle() use client_suspicion(client_id) so one client's penalties
+  // cannot suspend another.
   [[nodiscard]] std::uint64_t suspicion() const {
-    return kRuleViolationWeight * auth_.suspicion() + own_suspicion_;
+    std::uint64_t total_own = 0;
+    for (const auto& [id, c] : clients_) total_own += c.own_suspicion;
+    return kRuleViolationWeight * auth_.suspicion() + total_own;
   }
 
   // One client packet: its frame sequence number and the projected hash it
@@ -70,8 +80,8 @@ public:
     // jump too far ahead (spec 05: "Reject seq <= lastAccepted, seq >
     // lastAccepted + 8"), so a probing client cannot tell which it hit.
     if (c.has_last && (seq <= c.last_accepted || seq > c.last_accepted + kSeqAhead)) {
-      own_suspicion_ += kSequenceViolationWeight;
-      return settle(c, Verdict::rejected, Outcome::Why::sequence);
+      c.own_suspicion += kSequenceViolationWeight;
+      return settle(client, c, Verdict::rejected, Outcome::Why::sequence);
     }
 
     // Projected hash: the authority hash for the tick the client is
@@ -80,15 +90,15 @@ public:
     // hook already does).
     const std::uint64_t authority_hash = auth_.authority().snapshot_for(client).projected_hash;
     if (client_hash != authority_hash) {
-      own_suspicion_ += kHashMismatchWeight;
-      return settle(c, Verdict::rejected, Outcome::Why::hash_mismatch);
+      c.own_suspicion += kHashMismatchWeight;
+      return settle(client, c, Verdict::rejected, Outcome::Why::hash_mismatch);
     }
 
     c.last_accepted = seq;
     c.has_last = true;
     if (ring_.size() == kHashRing) ring_.erase(ring_.begin());
     ring_.push_back(authority_hash);
-    return settle(c, Verdict::accepted, Outcome::Why::none);
+    return settle(client, c, Verdict::accepted, Outcome::Why::none);
   }
 
   // The server-side ring of accepted projected hashes, oldest first
@@ -115,17 +125,31 @@ private:
     std::uint32_t last_accepted = 0;
     bool has_last = false;
     bool suspended = false;
+    // Per-client accumulation of sequence and hash-mismatch penalties.
+    // Kept separate from the authority-wide rule counter so one client's
+    // bad behaviour cannot threshold-suspend another.
+    std::uint64_t own_suspicion = 0;
   };
 
-  // Penalty thresholds apply at the total (rule-weighted) suspicion; a
-  // suspension latches for that client.
-  [[nodiscard]] Outcome settle(Client& c, Verdict v, Outcome::Why why) {
+  // Per-client suspicion: this client's own sequence/hash penalties plus
+  // the authority-wide rule-violation weight. Used by settle() for
+  // threshold checks.
+  [[nodiscard]] std::uint64_t client_suspicion(std::uint32_t client_id) const {
+    const auto it = clients_.find(client_id);
+    const std::uint64_t own = it != clients_.end() ? it->second.own_suspicion : 0;
+    return kRuleViolationWeight * auth_.suspicion() + own;
+  }
+
+  // Penalty thresholds apply to THIS CLIENT's suspicion; a suspension
+  // latches only for that client.
+  [[nodiscard]] Outcome settle(std::uint32_t client_id, Client& c, Verdict v, Outcome::Why why) {
     Outcome out{v, why};
-    if (suspicion() >= kSuspendAt) {
+    const std::uint64_t sus = client_suspicion(client_id);
+    if (sus >= kSuspendAt) {
       c.suspended = true;
       out.verdict = Verdict::suspended;
       out.why = Outcome::Why::suspended_client;
-    } else if (suspicion() >= kResyncAt && v == Verdict::rejected) {
+    } else if (sus >= kResyncAt && v == Verdict::rejected) {
       out.verdict = Verdict::forced_resync;
     }
     return out;
@@ -134,7 +158,6 @@ private:
   PkbAuthority& auth_;
   std::unordered_map<std::uint32_t, Client> clients_;
   std::vector<std::uint64_t> ring_;
-  std::uint64_t own_suspicion_ = 0;
 };
 
 } // namespace poko::authority
