@@ -1,9 +1,11 @@
 {
   "asset": {
     "name": "Poko Bakery",
-    "style": "storybook patisserie, gouache shading, golden-hour hearth light",
-    "version": "3.0",
+    "style": "hand-painted storybook patisserie with chunky readable silhouettes",
+    "version": "4.0",
+    "sourceOfTruth": "assets/sprites/bakery/source",
     "generator": "assets/sprites/scripts/build_bakery_sprites.py",
+    "renderer": "CairoSVG or Inkscape",
     "rule": "assets/rules/bakery_click.mute",
     "screens": [
       "assets/ui/bakery/shop.ui.json",
@@ -11,114 +13,55 @@
     ]
   },
   "palette": {
+    "ink": "#24140D",
     "cocoa": "#3A2317",
     "cocoa_soft": "#5A3A26",
-    "dough_dark": "#BE7C3C",
-    "dough": "#EFC07E",
-    "dough_light": "#FBE3B4",
-    "glaze_dark": "#8A3B0C",
-    "glaze": "#D0711E",
-    "glaze_light": "#F5A94F",
-    "cream": "#FDF3DF",
-    "cream_deep": "#F3E2C3",
-    "stone": "#E8DAC0",
-    "stone_light": "#F6EAD2",
-    "stone_dark": "#BCA88A",
+    "wood_deep": "#432311",
     "wood": "#6E3F1E",
-    "wood_light": "#8E5A30",
-    "wood_deep": "#4A2812",
-    "hearth": "#FF9A3C",
-    "ember": "#FFC46B",
-    "ink": "#2A1710"
+    "wood_light": "#A26636",
+    "dough_dark": "#B86A2D",
+    "dough": "#E9A85D",
+    "dough_light": "#FFE0A5",
+    "glaze_dark": "#7D2F0B",
+    "glaze": "#CA5C16",
+    "glaze_light": "#F59A38",
+    "cream": "#FFF5DE",
+    "cream_deep": "#ECD6AF",
+    "stone_dark": "#9D8568",
+    "stone": "#D8C5A4",
+    "stone_light": "#F6E8CA",
+    "hearth": "#F47A24",
+    "ember": "#FFC15A",
+    "sage": "#66745B"
   },
   "sprites": {
-    "bun.png": {
-      "size": [512, 512],
-      "use": "click target; press scale 0.94 over 90 ms"
-    },
-    "bun_icon.png": {
-      "size": [64, 64],
-      "use": "bun counter glyph"
-    },
-    "oven.png": {
-      "size": [512, 512],
-      "use": "owned oven, level >= 1"
-    },
-    "oven_unlit.png": {
-      "size": [512, 512],
-      "use": "first upgrade offer, level == 0"
-    },
-    "sparkle.png": {
-      "size": [256, 256],
-      "use": "one-shot hit burst, 220 ms, additive"
-    },
-    "background_wide.png": {
-      "size": [1600, 900],
-      "use": "16:9 shell and desktop"
-    },
-    "background_tall.png": {
-      "size": [900, 1600],
-      "use": "9:16 phone, counter anchors the bottom"
-    },
-    "panel.png": {
-      "size": [96, 96],
-      "use": "card and plinth frame",
-      "nineSlice": {"left": 28, "top": 28, "right": 28, "bottom": 28}
-    },
-    "panel_hud.png": {
-      "size": [96, 72],
-      "use": "dark wood HUD bar",
-      "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}
-    },
-    "button.png": {
-      "size": [96, 72],
-      "use": "idle action button",
-      "nineSlice": {"left": 26, "top": 26, "right": 26, "bottom": 26}
-    },
-    "button_press.png": {
-      "size": [96, 72],
-      "use": "held action button, recessed bevel",
-      "nineSlice": {"left": 26, "top": 26, "right": 26, "bottom": 26}
-    },
-    "tab_active.png": {
-      "size": [96, 64],
-      "use": "selected tab, square bottom",
-      "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}
-    },
-    "tab_idle.png": {
-      "size": [96, 64],
-      "use": "unselected tab, recessed",
-      "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}
-    },
-    "tray.png": {
-      "size": [96, 96],
-      "use": "recessed shelf tray behind the bun grid",
-      "nineSlice": {"left": 30, "top": 30, "right": 30, "bottom": 30}
-    },
-    "progress_track.png": {
-      "size": [64, 32],
-      "use": "sunken progress capsule",
-      "nineSlice": {"left": 15, "top": 15, "right": 15, "bottom": 15}
-    },
-    "progress_fill.png": {
-      "size": [64, 32],
-      "use": "hearth-lit fill capsule",
-      "nineSlice": {"left": 15, "top": 15, "right": 15, "bottom": 15}
-    }
+    "background_wide.png": {"source": "source/environment/background_wide.svg", "size": [1600, 900], "role": "background/environment", "use": "16:9 bakery shell and desktop"},
+    "background_tall.png": {"source": "source/environment/background_tall.svg", "size": [900, 1600], "role": "background/environment", "use": "9:16 bakery shell and mobile"},
+    "bun.png": {"source": "source/hero/bun.svg", "size": [512, 512], "role": "hero/interactable", "use": "primary click target"},
+    "bun_icon.png": {"source": "source/hero/bun.svg", "size": [64, 64], "role": "ui/icon", "use": "bun counter glyph"},
+    "oven.png": {"source": "source/hero/oven_lit.svg", "size": [512, 512], "role": "hero/interactable", "use": "owned oven, level 1 or higher"},
+    "oven_unlit.png": {"source": "source/hero/oven_unlit.svg", "size": [512, 512], "role": "hero/interactable", "use": "locked or level-zero oven"},
+    "sparkle.png": {"source": "source/fx/sparkle.svg", "size": [256, 256], "role": "foreground/fx", "use": "one-shot click burst, 220 ms"},
+    "panel.png": {"source": "source/ui/panel.svg", "size": [96, 96], "role": "ui/container", "use": "cream card and oven plinth", "nineSlice": {"left": 28, "top": 28, "right": 28, "bottom": 28}},
+    "panel_hud.png": {"source": "source/ui/panel_hud.svg", "size": [96, 72], "role": "ui/container", "use": "dark timber HUD", "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}},
+    "button.png": {"source": "source/ui/button.svg", "size": [96, 72], "role": "ui/control", "use": "idle primary action", "nineSlice": {"left": 26, "top": 26, "right": 26, "bottom": 26}},
+    "button_press.png": {"source": "source/ui/button_press.svg", "size": [96, 72], "role": "ui/control", "use": "pressed primary action", "nineSlice": {"left": 26, "top": 26, "right": 26, "bottom": 26}},
+    "tab_active.png": {"source": "source/ui/tab_active.svg", "size": [96, 64], "role": "ui/navigation", "use": "selected tab", "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}},
+    "tab_idle.png": {"source": "source/ui/tab_idle.svg", "size": [96, 64], "role": "ui/navigation", "use": "unselected tab", "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}},
+    "tray.png": {"source": "source/ui/tray.svg", "size": [96, 96], "role": "ui/container", "use": "recessed inventory tray", "nineSlice": {"left": 30, "top": 30, "right": 30, "bottom": 30}},
+    "progress_track.png": {"source": "source/ui/progress_track.svg", "size": [64, 32], "role": "ui/feedback", "use": "bake progress track", "nineSlice": {"left": 15, "top": 15, "right": 15, "bottom": 15}},
+    "progress_fill.png": {"source": "source/ui/progress_fill.svg", "size": [64, 32], "role": "ui/feedback", "use": "bake progress fill", "nineSlice": {"left": 15, "top": 15, "right": 15, "bottom": 15}}
   },
-  "anchor": {
-    "bun": "centre, contact shadow baked in at y +0.60",
-    "oven": "base at y +0.63 on the canvas",
-    "background": "counter lip at 78% height, niche centre clear for the bun"
+  "anchors": {
+    "bun": "visual centre; shadow and loose flour stay inside the 512 square",
+    "oven": "feet touch y=452; chimney and smoke stay inside the top margin",
+    "background": "clear gameplay field in the middle; counter begins at 76% height"
   },
-  "notes": {
-    "lighting": "warm key from the upper left, cool shadow, hearth bounce in the oven",
-    "outline": "tinted cocoa at 35-45% alpha, never pure black",
-    "bun": "creased crown, sesame, flour dust, glaze pooling in the crease",
-    "oven": "brick courses with recessed mortar and keystone; lit mouth has logs, embers and three flame layers",
-    "oven_unlit": "closed plank door with iron hinges and ring handle",
-    "background": "re-laid-out per aspect ratio, not cropped; window shafts and dust motes carry depth",
-    "chrome": "all detail sits inside the nine-slice inset band; the centre cell is a flat fill and may be stretched freely",
-    "states": "button_press and tab_idle are the recessed variants; swap the nineSlice image on press / inactive"
+  "quality": {
+    "shapeLanguage": "rounded, hand-built, slightly asymmetric; no razor-thin detail",
+    "valueRead": "hero props remain readable in greyscale against the pale bakery",
+    "lighting": "warm key from upper left, hearth bounce from lower centre, cocoa shadows",
+    "edges": "4-8 px dark painted contour on hero props; no contour on environments",
+    "minimumDisplay": {"bun": 72, "oven": 160, "icon": 24}
   }
 }
