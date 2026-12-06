@@ -68,6 +68,10 @@ std::int32_t run_module(std::string_view src,std::string_view what,std::size_t b
 
 void cases() {
   check(run_source("package \"a\" version \"A\" fn f() -> i32 { let x = 20 + 22; return x * 2; }","arith")==84,"arith -> 84");
+  check(run_source("package \"a\" version \"A\" fn f() -> i32 { return 0xFF; }","hex-literal")==255,"hex literal -> 255");
+  check(run_source("package \"a\" version \"A\" fn f() -> i32 { return 0b1010; }","binary-literal")==10,"binary literal -> 10");
+  check(run_source("package \"a\" version \"A\" fn f() -> i32 { return 0o17; }","octal-literal")==15,"octal literal -> 15");
+  check(run_source("package \"a\" version \"A\" fn f() -> i32 { return 0xFFi32; }","suffixed-hex-literal")==255,"suffixed hex literal -> 255");
   check(run_source("package \"a\" version \"A\" fn f() -> i32 { let x = 1; if x < 2 { let y = 5; } else { let y = 9; } return y; }","if-phi")==5,"if true -> 5");
   check(run_source("package \"a\" version \"A\" fn f() -> i32 { let x = 3; if x < 2 { let y = 5; } else { let y = 9; } return y; }","if-phi-f")==9,"if false -> 9");
   check(run_source("package \"a\" version \"A\" fn f() -> i32 { loop { break; } return 7; }","loop-break")==7,"loop break -> 7");
@@ -120,7 +124,7 @@ void cases() {
         return 0xDEADBEEFu;
       };
       check(mask("only_net")==capability_net,"@requires(Net) -> Net");
-      check(mask("net_time")==(capability_net|capability_time),"@requires(Net,Time) -> Net|Time");
+      check(mask("net_time")==capability_net|capability_time,"@requires(Net,Time) -> Net|Time");
       check(mask("denied")==0,"@requires outside ceiling -> 0");
       check(mask("plain")==capability_all,"no @requires -> full mask");
     }
