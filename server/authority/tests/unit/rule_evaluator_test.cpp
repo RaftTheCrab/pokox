@@ -74,6 +74,23 @@ int main() {
             rejected.policy == Policy::validated,
         "rejection reports only the field's policy");
 
+  // C3 regression: rule-rejection suspicion is attributed to the proposing
+  // client, not shared. A second client that never misbehaves keeps a zero
+  // own counter while the aggregate and the offender's own counter rise.
+  {
+    const std::uint32_t other = pa.authority().add_client();
+    const std::uint64_t aggregate_before = pa.suspicion();
+    const std::uint64_t client_before = pa.suspicion(client);
+    const std::uint64_t other_before = pa.suspicion(other);
+    check(other_before == 0, "a client that never proposed has zero own suspicion");
+    // `client` breaks the monotone-score rule again (committed score is 5).
+    check(pa.propose(client, score, 1).code == ProposalResult::Code::discarded,
+          "score regression discarded");
+    check(pa.suspicion() == aggregate_before + 1, "aggregate suspicion rises by one");
+    check(pa.suspicion(client) == client_before + 1, "the offending client carries the penalty");
+    check(pa.suspicion(other) == other_before, "a different client's own suspicion is unchanged");
+  }
+
   // Budget: node count and depth caps reject pathological rules at parse
   // time; the language has no loops so parse-time caps bound run cost.
   {

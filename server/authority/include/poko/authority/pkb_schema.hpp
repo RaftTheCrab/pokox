@@ -297,9 +297,16 @@ public:
   [[nodiscard]] const std::vector<Rule>& rules() const { return rules_; }
 
   // Suspicion counter (spec 05: rule rejections are generic, suspicion rises
-  // without revealing the field). Per-authority for now; per-client split is
-  // a moderation row (MOD-*).
+  // without revealing the field). Rule rejections are attributed to the
+  // proposing client, completing the C3 per-client split that ProjectionGate
+  // relies on so one client's broken proposals cannot threshold-suspend
+  // another. suspicion() with no argument is the session-wide aggregate
+  // (monitoring, test visibility); suspicion(client) is that client's own.
   [[nodiscard]] std::uint64_t suspicion() const { return suspicion_; }
+  [[nodiscard]] std::uint64_t suspicion(std::uint32_t client) const {
+    const auto it = suspicion_by_client_.find(client);
+    return it != suspicion_by_client_.end() ? it->second : 0;
+  }
 
   // The authority rejects an invalid position (spec 05 trap 0x0D): a
   // proposal outside the field's declared width or quantization bounds is
@@ -311,7 +318,7 @@ public:
       const Policy p = field_id <= schema_.fields.size()
                            ? schema_.fields[field_id - 1].policy
                            : Policy::server_owned;
-      ++suspicion_; // probing widths is the same cheat class as breaking a rule
+      raise_suspicion(client); // probing widths is the same cheat class as breaking a rule
       return {ProposalResult::Code::discarded, p};
     }
     if (!rules_.empty()) {
@@ -330,7 +337,7 @@ public:
       env.field_values = &field_value_cache();
       const auto outcome = RuleEvaluator::check(rules_, field_id, env);
       if (!outcome.ok) {
-        ++suspicion_;
+        raise_suspicion(client);
         return {ProposalResult::Code::discarded, schema_.fields[field_id - 1].policy};
       }
     }
@@ -419,10 +426,18 @@ private:
     return f.min + span * double(std::uint64_t(q)) / scale;
   }
 
+  // Raise both the session-wide counter and the proposing client's own
+  // counter so threshold checks can be made per client (C3).
+  void raise_suspicion(std::uint32_t client) {
+    ++suspicion_;
+    ++suspicion_by_client_[client];
+  }
+
   PkbSchema schema_;
   SessionAuthority auth_;
   std::vector<Rule> rules_;
   std::uint64_t suspicion_ = 0;
+  std::unordered_map<std::uint32_t, std::uint64_t> suspicion_by_client_;
   mutable std::unordered_map<std::uint32_t, double> cache_;
   std::uint64_t nonce_ = 0;
 };

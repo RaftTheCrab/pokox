@@ -21,10 +21,12 @@
 // violation +3. At 10 suspicion the client is forced to resync; at 25 the
 // session is suspended. Suspicion never decreases inside the window.
 //
-// Penalties are tracked PER CLIENT (struct Client::own_suspicion). The
-// public suspicion() aggregates across all clients for session-level
-// monitoring; settle() uses client_suspicion(client_id) for per-client
-// threshold enforcement so one rogue client cannot suspend another.
+// Penalties are tracked PER CLIENT: struct Client::own_suspicion for the
+// sequence/hash penalties, PkbAuthority::suspicion(client) for rule
+// violations. The public suspicion() aggregates across all clients for
+// session-level monitoring; settle() uses client_suspicion(client_id) for
+// per-client threshold enforcement so one rogue client cannot suspend
+// another.
 #pragma once
 
 #include "poko/authority/pkb_schema.hpp"
@@ -132,12 +134,14 @@ private:
   };
 
   // Per-client suspicion: this client's own sequence/hash penalties plus
-  // the authority-wide rule-violation weight. Used by settle() for
-  // threshold checks.
+  // its own rule-violation weight (PkbAuthority attributes rule rejections
+  // per client). Used by settle() for threshold checks.
   [[nodiscard]] std::uint64_t client_suspicion(std::uint32_t client_id) const {
     const auto it = clients_.find(client_id);
     const std::uint64_t own = it != clients_.end() ? it->second.own_suspicion : 0;
-    return kRuleViolationWeight * auth_.suspicion() + own;
+    // Rule violations are attributed per client by PkbAuthority, so a
+    // client's threshold total counts only its own rule rejections (C3).
+    return kRuleViolationWeight * auth_.suspicion(client_id) + own;
   }
 
   // Penalty thresholds apply to THIS CLIENT's suspicion; a suspension
