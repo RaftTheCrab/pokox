@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFF7E8"/><stop offset=".62" stop-color="#EED5AB"/><stop offset="1" stop-color="#D4AC76"/></linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#C98343"/><stop offset=".22" stop-color="#9A582A"/><stop offset="1" stop-color="#4B2714"/></linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFFBEF" stop-opacity=".9"/><stop offset="1" stop-color="#FFD787" stop-opacity="0"/></linearGradient>
+    <radialGradient id="roomGlow"><stop stop-color="#FFF6DD" stop-opacity=".82"/><stop offset="1" stop-color="#FFF6DD" stop-opacity="0"/></radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope=".25"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <pattern id="plaster" width="110" height="82" patternUnits="userSpaceOnUse"><path d="M8 20c22-16 47-13 76-4M30 62c24 8 47 5 68-8" fill="none" stroke="#AF845A" stroke-opacity=".12" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="46" r="2" fill="#9F7551" fill-opacity=".12"/><circle cx="88" cy="39" r="1.5" fill="#FFF" fill-opacity=".28"/></pattern>
+    <pattern id="grain" width="150" height="48" patternUnits="userSpaceOnUse"><path d="M0 12c32-11 52 12 82 0s42-8 68 0M0 34c24 8 48-10 75 0s44 8 75-2" fill="none" stroke="#3B1D0E" stroke-opacity=".18" stroke-width="4"/></pattern>
+  </defs>
+  <rect width="1600" height="900" fill="url(#wall)"/>
+  <rect width="1600" height="690" fill="url(#plaster)"/>
+  <ellipse cx="830" cy="370" rx="640" ry="410" fill="url(#roomGlow)"/>
+  <path d="M0 0h610L970 690H430z" fill="url(#sun)" opacity=".34" filter="url(#soft)"/>
+
+  <g filter="url(#shadow)">
+    <rect x="78" y="70" width="314" height="360" rx="25" fill="#4A2815"/>
+    <rect x="98" y="90" width="274" height="320" rx="14" fill="#B7D7D0"/>
+    <path d="M98 90h274v320H98z" fill="#B9DDD8"/>
+    <circle cx="176" cy="170" r="64" fill="#FFF8D9" opacity=".9"/>
+    <path d="M235 90v320M98 247h274" stroke="#5E351D" stroke-width="18"/>
+    <path d="M117 111h236v280H117z" fill="none" stroke="#FFF8E8" stroke-opacity=".72" stroke-width="7"/>
+    <path d="M112 385c70-86 122-76 168 0z" fill="#66805F" opacity=".7"/>
+  </g>
+
+  <g filter="url(#shadow)">
+    <path d="M1235 96h296v28h-296zM1210 315h330v30h-330zM1260 528h255v28h-255z" fill="#542C16"/>
+    <path d="M1240 90h286v22h-286zM1215 308h320v24h-320zM1265 521h245v22h-245z" fill="#A96A35"/>
+    <g fill="#E6A95E" stroke="#6B381B" stroke-width="7">
+      <path d="M1270 86q18-90 48 0z"/><path d="M1320 86q28-112 64 0z"/><path d="M1390 86q22-84 52 0z"/><path d="M1450 86q15-70 44 0z"/>
+      <path d="M1248 304q22-96 58 0z"/><path d="M1312 304q28-120 70 0z"/><path d="M1387 304q18-82 52 0z"/><path d="M1442 304q28-105 65 0z"/>
+    </g>
+    <g fill="#FFE0A5" opacity=".85"><path d="M1293 48l10 27M1348 27l12 39M1416 47l10 25M1276 267l12 24M1348 239l13 44M1476 258l12 31" stroke="#FFF2CC" stroke-width="7" stroke-linecap="round"/></g>
+    <g transform="translate(1300 383)"><path d="M0 0h56v116H0z" fill="#9F6132" stroke="#4A2815" stroke-width="8"/><path d="M13 16h30v84H13z" fill="#F3D7A5"/><path d="M19 38h18M19 56h18M19 74h18" stroke="#7A4424" stroke-width="5"/></g>
+    <g transform="translate(1390 385)"><ellipse cx="38" cy="104" rx="60" ry="18" fill="#3A2317" opacity=".2"/><path d="M8 68h60l-8 44H16z" fill="#8F4F2B" stroke="#4A2815" stroke-width="7"/><path d="M18 65q-8-63 18-76M37 66q6-76 37-93M48 65q31-57 54-55" fill="none" stroke="#66745B" stroke-width="12" stroke-linecap="round"/></g>
+  </g>
+
+  <g filter="url(#shadow)" fill="none" stroke-linecap="round">
+    <path d="M640 0v85M800 0v85M960 0v85" stroke="#472313" stroke-width="13"/>
+    <ellipse cx="640" cy="125" rx="58" ry="43" fill="#B6652F" stroke="#4A2815" stroke-width="9"/><path d="M594 126h92" stroke="#F1AE68" stroke-width="7"/>
+    <ellipse cx="800" cy="122" rx="47" ry="55" fill="#8C4A29" stroke="#4A2815" stroke-width="9"/><path d="M762 122h76" stroke="#D88A51" stroke-width="7"/>
+    <ellipse cx="960" cy="125" rx="58" ry="43" fill="#B6652F" stroke="#4A2815" stroke-width="9"/><path d="M914 126h92" stroke="#F1AE68" stroke-width="7"/>
+  </g>
+
+  <path d="M0 650h1600v250H0z" fill="#6E3F1E"/>
+  <path d="M0 690h1600v210H0z" fill="url(#wood)"/>
+  <path d="M0 690h1600v210H0z" fill="url(#grain)"/>
+  <path d="M0 664h1600v60H0z" fill="#3C1D0F" opacity=".26" filter="url(#soft)"/>
+  <path d="M0 642h1600v76H0z" fill="#A96735" stroke="#4A2815" stroke-width="12"/>
+  <path d="M0 652h1600" stroke="#E0A264" stroke-width="12" opacity=".9"/>
+  <path d="M0 704h1600" stroke="#3A1D0F" stroke-width="10" opacity=".65"/>
+  <path d="M120 740v160M480 740v160M840 740v160M1200 740v160M1480 740v160" stroke="#432311" stroke-width="16" opacity=".62"/>
+  <path d="M36 807c160-28 320 30 486 0s332 25 510-2 330 24 544-5" fill="none" stroke="#E6A25D" stroke-opacity=".25" stroke-width="8"/>
+
+  <g filter="url(#shadow)" transform="translate(30 560)"><ellipse cx="138" cy="110" rx="132" ry="30" fill="#2E170C" opacity=".3"/><path d="M24 58h228l-23 95H49z" fill="#A56C3D" stroke="#4A2815" stroke-width="10"/><path d="M50 57q37-82 77 0M108 57q43-108 91 0M176 57q26-75 60 0" fill="#E8A85D" stroke="#6B371A" stroke-width="9"/><path d="M43 83h192M38 116h201M80 61l-12 92M140 59v99M203 61l12 92" stroke="#E7BE83" stroke-width="7" opacity=".65"/></g>
+  <g opacity=".7" fill="#FFF9E8"><circle cx="470" cy="190" r="4"/><circle cx="540" cy="275" r="3"/><circle cx="620" cy="145" r="5"/><circle cx="760" cy="260" r="3"/><circle cx="910" cy="185" r="4"/><circle cx="1110" cy="245" r="3"/><circle cx="1180" cy="165" r="5"/></g>
+  <rect x="10" y="10" width="1580" height="880" rx="32" fill="none" stroke="#3A2317" stroke-opacity=".18" stroke-width="20"/>
+</svg>
