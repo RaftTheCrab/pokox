@@ -80,7 +80,7 @@ void scheduler_limits() {
   check(spawned<=1024,"max_tasks enforced");
   (void)sch.run();
   Scheduler sch2(Scheduler::Limits{16,100});
-  sch2.spawn([](Scheduler&,TaskId){ return StepResult{StepKind::yield,0}; });
+  (void)sch2.spawn([](Scheduler&,TaskId){ return StepResult{StepKind::yield,0}; });
   auto res=sch2.run();
   check(std::holds_alternative<ScheduleError>(res),"step budget enforced");
 }

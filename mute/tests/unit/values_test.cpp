@@ -25,7 +25,7 @@ void cases() {
   check(unwrap(s.get_index(arr,1),"get after set").scalar==9,"set value");
   // Copies are independent for arrays.
   auto c=unwrap(s.copy(arr),"copy");
-  s.set_index(c,0,make_int(1));
+  (void)s.set_index(c,0,make_int(1));
   check(unwrap(s.get_index(arr,0),"orig after copy write").scalar==7,"copy isolation");
   // Nested arrays and strings.
   auto inner=unwrap(s.make_array(2,str),"inner array");
