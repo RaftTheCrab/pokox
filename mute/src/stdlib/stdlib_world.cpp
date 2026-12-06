@@ -50,7 +50,7 @@ std::uint32_t world_spawn(WorldHostContext& ctx, std::uint32_t tag_mask,
     WorldEntity& entity = ctx.entities[i];
     // A slot whose generation ran out stays retired: its handles can never be
     // reissued, so reuse would make two live handles indistinguishable.
-    if (entity.alive || entity.generation > kWorldMaxGeneration) continue;
+    if (entity.alive || entity.generation >= kWorldMaxGeneration) continue;
     entity.alive = true;
     entity.tag_mask = tag_mask;
     entity.position = position;
@@ -231,11 +231,17 @@ std::vector<HostcallDef> world_hostcall_defs(WorldHostContext& ctx) {
       .handler = [&ctx](HostcallArgs a) -> HostcallResult {
         if (a.size() != 2 || a[1] < 0)
           return HostcallResult{HostcallError{HostcallErrorCode::failed}};
-        const std::vector<std::uint32_t> hits =
-            world_query(ctx, static_cast<std::uint32_t>(a[0]));
-        const std::size_t rank = static_cast<std::size_t>(a[1]);
-        return HostcallResult{rank < hits.size() ? static_cast<std::int32_t>(hits[rank])
-                                                 : static_cast<std::int32_t>(kWorldInvalidHandle)};
+        const std::uint32_t tag_mask = static_cast<std::uint32_t>(a[0]);
+        std::size_t remaining = static_cast<std::size_t>(a[1]);
+        for (std::size_t i = 0; i < ctx.entities.size(); ++i) {
+          const WorldEntity& entity = ctx.entities[i];
+          if (!matches(entity, tag_mask)) continue;
+          if (remaining-- == 0) {
+            return HostcallResult{static_cast<std::int32_t>(make_entity_handle(
+                static_cast<std::uint32_t>(i), entity.generation))};
+          }
+        }
+        return HostcallResult{static_cast<std::int32_t>(kWorldInvalidHandle)};
       }});
 
   defs.push_back(HostcallDef{
