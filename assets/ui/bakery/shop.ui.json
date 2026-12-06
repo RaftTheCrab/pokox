@@ -1,100 +1,90 @@
 {
   "id": "bakery_shop",
   "type": "Panel",
-  "style": {"theme": "classic", "padding": 16},
+  "style": {
+    "theme": "classic",
+    "padding": 16,
+    "nineSlice": {"image": "assets/sprites/bakery/background_wide.png", "left": 2, "top": 2, "right": 2, "bottom": 2}
+  },
   "children": [
     {
-      "id": "tabs",
-      "type": "TabStrip",
-      "layout": {"anchor": "Top", "width": "fill", "height": 48},
+      "id": "hud",
+      "type": "Panel",
+      "layout": {"anchor": "Top", "width": "fill", "height": 56},
+      "style": {"theme": "classic", "bevel": true, "padding": {"left": 16, "top": 8, "right": 16, "bottom": 8}},
       "children": [
         {
-          "id": "tab_shop",
-          "type": "BevelButton",
-          "text": "@game.bakery.shop",
-          "style": {"theme": "classic", "bevel": true}
+          "id": "title",
+          "type": "Label",
+          "text": "Poko Bakery",
+          "layout": {"anchor": "Left", "width": 220, "height": 32}
         },
         {
-          "id": "tab_oven",
-          "type": "BevelButton",
-          "text": "@game.bakery.oven",
-          "style": {"theme": "classic", "bevel": true}
+          "id": "level_label",
+          "type": "Label",
+          "text": "Oven Lv",
+          "bind": "level",
+          "layout": {"anchor": "Left", "width": 180, "height": 32, "offset": {"x": 236}}
         },
         {
-          "id": "tab_upgrades",
-          "type": "BevelButton",
-          "text": "@game.bakery.upgrades",
-          "style": {"theme": "classic", "bevel": true}
+          "id": "bun_icon",
+          "type": "Image",
+          "layout": {"anchor": "Right", "width": 32, "height": 32, "offset": {"x": 148}},
+          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun_icon.png", "left": 2, "top": 2, "right": 2, "bottom": 2}}
+        },
+        {
+          "id": "bun_count",
+          "type": "Label",
+          "text": "Buns",
+          "bind": "buns",
+          "layout": {"anchor": "Right", "width": 140, "height": 32}
         }
       ]
     },
     {
-      "id": "bun_count",
-      "type": "Label",
-      "text": "@game.bakery.buns",
-      "layout": {"anchor": "Top", "width": 360, "height": 30, "offset": {"y": 56}},
-      "bind": "buns"
+      "id": "tabs",
+      "type": "TabStrip",
+      "layout": {"anchor": "Top", "width": "fill", "height": 52, "offset": {"y": 68}},
+      "children": [
+        {"id": "tab_shop", "type": "BevelButton", "text": "@game.bakery.shop", "style": {"theme": "classic", "bevel": true}},
+        {"id": "tab_oven", "type": "BevelButton", "text": "@game.bakery.oven", "style": {"theme": "classic", "bevel": true}},
+        {"id": "tab_upgrades", "type": "BevelButton", "text": "@game.bakery.upgrades", "style": {"theme": "classic", "bevel": true}}
+      ]
     },
     {
-      "id": "level_label",
-      "type": "Label",
-      "layout": {"anchor": "Top", "width": 360, "height": 30, "offset": {"y": 90}},
-      "bind": "level"
+      "id": "shelf_card",
+      "type": "Panel",
+      "layout": {"anchor": "Top", "width": 560, "height": 300, "offset": {"y": 134}},
+      "style": {"theme": "classic", "bevel": true, "padding": 16}
     },
     {
       "id": "shelf",
       "type": "InventoryGrid",
-      "layout": {"anchor": "TopLeft", "width": 592, "height": 288, "offset": {"y": 136}},
+      "layout": {"anchor": "Top", "width": 520, "height": 260, "offset": {"y": 150}},
       "columns": 4,
       "listSource": "buns",
       "children": [
-        {
-          "id": "slot_1",
-          "type": "Image",
-          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}
-        },
-        {
-          "id": "slot_2",
-          "type": "Image",
-          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}
-        },
-        {
-          "id": "slot_3",
-          "type": "Image",
-          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}
-        },
-        {
-          "id": "slot_4",
-          "type": "Image",
-          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}
-        },
-        {
-          "id": "slot_5",
-          "type": "Image",
-          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}
-        },
-        {
-          "id": "slot_6",
-          "type": "Image",
-          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}
-        },
-        {
-          "id": "slot_7",
-          "type": "Image",
-          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}
-        },
-        {
-          "id": "slot_8",
-          "type": "Image",
-          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}
-        }
+        {"id": "slot_1", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
+        {"id": "slot_2", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
+        {"id": "slot_3", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
+        {"id": "slot_4", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
+        {"id": "slot_5", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
+        {"id": "slot_6", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
+        {"id": "slot_7", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
+        {"id": "slot_8", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}}
       ]
+    },
+    {
+      "id": "hint",
+      "type": "Label",
+      "text": "Bake buns, then spend them on upgrades to bake faster.",
+      "layout": {"anchor": "Bottom", "width": 560, "height": 28, "offset": {"y": 84}}
     },
     {
       "id": "buy",
       "type": "BevelButton",
       "text": "@game.bakery.buy",
-      "layout": {"anchor": "BottomLeft", "width": 240, "height": 64},
+      "layout": {"anchor": "BottomLeft", "width": 260, "height": 64},
       "style": {"theme": "classic", "bevel": true},
       "events": {"clicked": "buy"}
     },
@@ -102,7 +92,7 @@
       "id": "upgrade",
       "type": "BevelButton",
       "text": "@game.bakery.upgrade",
-      "layout": {"anchor": "BottomRight", "width": 240, "height": 64},
+      "layout": {"anchor": "BottomRight", "width": 260, "height": 64},
       "style": {"theme": "classic", "bevel": true},
       "events": {"clicked": "upgrade"}
     }
