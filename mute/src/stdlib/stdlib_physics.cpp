@@ -67,9 +67,9 @@ std::int32_t physics_raycast(const PhysicsHostContext& ctx,
     const math::Fixed mid = math::divide(low + hi, math::Fixed::from_raw(131072))
                                 .value_or(low);
     const math::FixedVec3 p{
-        origin.x + dir.x * mid,
-        origin.y + dir.y * mid,
-        origin.z + dir.z * mid};
+        origin.x + scaled->x * mid,
+        origin.y + scaled->y * mid,
+        origin.z + scaled->z * mid};
     if (touching_at(ctx, p)) {
       hi = mid;
     } else {
