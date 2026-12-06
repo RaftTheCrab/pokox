@@ -27,7 +27,14 @@ struct GameEvent {
 using EventHandler = std::function<void(const GameEvent&)>;
 using SubscriptionId = std::uint32_t;
 
-enum class EventError { ok, duplicate_subscription, unknown_subscription, non_monotonic_tick, queue_full };
+enum class EventError {
+  ok,
+  duplicate_subscription,
+  unknown_subscription,
+  non_monotonic_tick,
+  queue_full,
+  invalid_handler,
+};
 
 template <class T>
 using EventResult = std::variant<T, EventError>;
