@@ -36,10 +36,13 @@ SubmitResult submit_score(std::vector<ScoreRow>& board,
 std::vector<ScoreRow> top_scores(const std::vector<ScoreRow>& board,
                                  std::size_t count) {
   std::vector<ScoreRow> rows = board;
-  std::stable_sort(rows.begin(), rows.end(),
-                   [](const ScoreRow& a, const ScoreRow& b) {
-                     return a.score > b.score;
-                   });
+  // Best-first; equal scores break on player id so the view is identical
+  // across servers regardless of submission arrival order.
+  std::sort(rows.begin(), rows.end(),
+            [](const ScoreRow& a, const ScoreRow& b) {
+              if (a.score != b.score) return a.score > b.score;
+              return a.player < b.player;
+            });
   if (rows.size() > count) rows.resize(count);
   return rows;
 }
