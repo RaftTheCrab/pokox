@@ -4,14 +4,18 @@
   "style": {
     "theme": "classic",
     "padding": 16,
-    "nineSlice": {"image": "assets/sprites/bakery/background_wide.png", "left": 2, "top": 2, "right": 2, "bottom": 2}
+    "nineSlice": {"image": "assets/sprites/bakery/background_wide.png", "left": 0, "top": 0, "right": 0, "bottom": 0}
   },
   "children": [
     {
       "id": "hud",
       "type": "Panel",
       "layout": {"anchor": "Top", "width": "fill", "height": 56},
-      "style": {"theme": "classic", "bevel": true, "padding": {"left": 16, "top": 8, "right": 16, "bottom": 8}},
+      "style": {
+        "theme": "classic",
+        "padding": {"left": 16, "top": 8, "right": 16, "bottom": 8},
+        "nineSlice": {"image": "assets/sprites/bakery/panel_hud.png", "left": 24, "top": 24, "right": 24, "bottom": 24}
+      },
       "children": [
         {
           "id": "title",
@@ -30,7 +34,7 @@
           "id": "bun_icon",
           "type": "Image",
           "layout": {"anchor": "Right", "width": 32, "height": 32, "offset": {"x": 148}},
-          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun_icon.png", "left": 2, "top": 2, "right": 2, "bottom": 2}}
+          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun_icon.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}
         },
         {
           "id": "bun_count",
@@ -46,9 +50,24 @@
       "type": "TabStrip",
       "layout": {"anchor": "Top", "width": "fill", "height": 52, "offset": {"y": 68}},
       "children": [
-        {"id": "tab_oven", "type": "BevelButton", "text": "@game.bakery.oven", "style": {"theme": "classic", "bevel": true}},
-        {"id": "tab_shop", "type": "BevelButton", "text": "@game.bakery.shop", "style": {"theme": "classic", "bevel": true}},
-        {"id": "tab_upgrades", "type": "BevelButton", "text": "@game.bakery.upgrades", "style": {"theme": "classic", "bevel": true}}
+        {
+          "id": "tab_oven",
+          "type": "BevelButton",
+          "text": "@game.bakery.oven",
+          "style": {"theme": "classic", "nineSlice": {"image": "assets/sprites/bakery/tab_active.png", "left": 24, "top": 24, "right": 24, "bottom": 24}}
+        },
+        {
+          "id": "tab_shop",
+          "type": "BevelButton",
+          "text": "@game.bakery.shop",
+          "style": {"theme": "classic", "nineSlice": {"image": "assets/sprites/bakery/tab_idle.png", "left": 24, "top": 24, "right": 24, "bottom": 24}}
+        },
+        {
+          "id": "tab_upgrades",
+          "type": "BevelButton",
+          "text": "@game.bakery.upgrades",
+          "style": {"theme": "classic", "nineSlice": {"image": "assets/sprites/bakery/tab_idle.png", "left": 24, "top": 24, "right": 24, "bottom": 24}}
+        }
       ]
     },
     {
@@ -56,19 +75,22 @@
       "type": "ProgressBar",
       "layout": {"anchor": "Top", "width": "50%", "height": 28, "offset": {"y": 138}},
       "bind": "clicks",
-      "style": {"theme": "classic"}
+      "style": {"theme": "classic", "nineSlice": {"image": "assets/sprites/bakery/progress_track.png", "left": 15, "top": 15, "right": 15, "bottom": 15}}
     },
     {
       "id": "oven_card",
       "type": "Panel",
-      "layout": {"anchor": "BottomRight", "width": 208, "height": 248, "offset": {"y": 80}},
-      "style": {"theme": "classic", "bevel": true}
+      "layout": {"anchor": "BottomRight", "width": 240, "height": 248, "offset": {"y": 80}},
+      "style": {
+        "theme": "classic",
+        "nineSlice": {"image": "assets/sprites/bakery/panel.png", "left": 28, "top": 28, "right": 28, "bottom": 28}
+      }
     },
     {
       "id": "oven_art",
       "type": "Image",
       "layout": {"anchor": "BottomRight", "width": 208, "height": 208, "offset": {"y": 100}},
-      "style": {"nineSlice": {"image": "assets/sprites/bakery/oven.png", "left": 6, "top": 6, "right": 6, "bottom": 6}}
+      "style": {"nineSlice": {"image": "assets/sprites/bakery/oven.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}
     },
     {
       "id": "rate_label",
@@ -81,7 +103,7 @@
       "type": "BevelButton",
       "text": "@game.bakery.bake",
       "layout": {"anchor": "Bottom", "width": 360, "height": 88},
-      "style": {"theme": "classic", "bevel": true},
+      "style": {"theme": "classic", "nineSlice": {"image": "assets/sprites/bakery/button.png", "left": 26, "top": 26, "right": 26, "bottom": 26}},
       "events": {"clicked": "click"}
     }
   ]

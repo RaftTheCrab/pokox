@@ -2,88 +2,123 @@
   "asset": {
     "name": "Poko Bakery",
     "style": "storybook patisserie, gouache shading, golden-hour hearth light",
-    "version": "2.0",
+    "version": "3.0",
     "generator": "assets/sprites/scripts/build_bakery_sprites.py",
-    "rule": "assets/rules/bakery_click.mute"
+    "rule": "assets/rules/bakery_click.mute",
+    "screens": [
+      "assets/ui/bakery/shop.ui.json",
+      "assets/ui/bakery/oven.ui.json"
+    ]
   },
   "palette": {
     "cocoa": "#3A2317",
-    "dough_dark": "#B9743A",
-    "dough": "#E2A45F",
-    "dough_light": "#F8D9A4",
+    "cocoa_soft": "#5A3A26",
+    "dough_dark": "#BE7C3C",
+    "dough": "#EFC07E",
+    "dough_light": "#FBE3B4",
     "glaze_dark": "#8A3B0C",
-    "glaze": "#C9761F",
+    "glaze": "#D0711E",
     "glaze_light": "#F5A94F",
     "cream": "#FDF3DF",
-    "stone": "#E4D2B4",
-    "stone_light": "#FBF0DA",
-    "stone_dark": "#B79A74",
-    "mortar": "#8E7455",
-    "sage": "#C6D0BA",
-    "hearth": "#FF9A3C"
+    "cream_deep": "#F3E2C3",
+    "stone": "#E8DAC0",
+    "stone_light": "#F6EAD2",
+    "stone_dark": "#BCA88A",
+    "wood": "#6E3F1E",
+    "wood_light": "#8E5A30",
+    "wood_deep": "#4A2812",
+    "hearth": "#FF9A3C",
+    "ember": "#FFC46B",
+    "ink": "#2A1710"
   },
   "sprites": {
     "bun.png": {
-      "size": [
-        512,
-        512
-      ],
+      "size": [512, 512],
       "use": "click target; press scale 0.94 over 90 ms"
     },
     "bun_icon.png": {
-      "size": [
-        64,
-        64
-      ],
+      "size": [64, 64],
       "use": "bun counter glyph"
     },
     "oven.png": {
-      "size": [
-        512,
-        512
-      ],
+      "size": [512, 512],
       "use": "owned oven, level >= 1"
     },
     "oven_unlit.png": {
-      "size": [
-        512,
-        512
-      ],
+      "size": [512, 512],
       "use": "first upgrade offer, level == 0"
     },
     "sparkle.png": {
-      "size": [
-        256,
-        256
-      ],
+      "size": [256, 256],
       "use": "one-shot hit burst, 220 ms, additive"
     },
     "background_wide.png": {
-      "size": [
-        1600,
-        900
-      ],
+      "size": [1600, 900],
       "use": "16:9 shell and desktop"
     },
     "background_tall.png": {
-      "size": [
-        900,
-        1600
-      ],
+      "size": [900, 1600],
       "use": "9:16 phone, counter anchors the bottom"
+    },
+    "panel.png": {
+      "size": [96, 96],
+      "use": "card and plinth frame",
+      "nineSlice": {"left": 28, "top": 28, "right": 28, "bottom": 28}
+    },
+    "panel_hud.png": {
+      "size": [96, 72],
+      "use": "dark wood HUD bar",
+      "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}
+    },
+    "button.png": {
+      "size": [96, 72],
+      "use": "idle action button",
+      "nineSlice": {"left": 26, "top": 26, "right": 26, "bottom": 26}
+    },
+    "button_press.png": {
+      "size": [96, 72],
+      "use": "held action button, recessed bevel",
+      "nineSlice": {"left": 26, "top": 26, "right": 26, "bottom": 26}
+    },
+    "tab_active.png": {
+      "size": [96, 64],
+      "use": "selected tab, square bottom",
+      "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}
+    },
+    "tab_idle.png": {
+      "size": [96, 64],
+      "use": "unselected tab, recessed",
+      "nineSlice": {"left": 24, "top": 24, "right": 24, "bottom": 24}
+    },
+    "tray.png": {
+      "size": [96, 96],
+      "use": "recessed shelf tray behind the bun grid",
+      "nineSlice": {"left": 30, "top": 30, "right": 30, "bottom": 30}
+    },
+    "progress_track.png": {
+      "size": [64, 32],
+      "use": "sunken progress capsule",
+      "nineSlice": {"left": 15, "top": 15, "right": 15, "bottom": 15}
+    },
+    "progress_fill.png": {
+      "size": [64, 32],
+      "use": "hearth-lit fill capsule",
+      "nineSlice": {"left": 15, "top": 15, "right": 15, "bottom": 15}
     }
   },
   "anchor": {
-    "bun": "centre, contact shadow baked in at y +0.58",
+    "bun": "centre, contact shadow baked in at y +0.60",
     "oven": "base at y +0.63 on the canvas",
     "background": "counter lip at 78% height, niche centre clear for the bun"
   },
   "notes": {
     "lighting": "warm key from the upper left, cool shadow, hearth bounce in the oven",
     "outline": "tinted cocoa at 35-45% alpha, never pure black",
-    "bun": "creased crown, sesame, flour dust, glaze pooling in the crease, crumb crack",
-    "oven": "irregular brick courses with recessed mortar and keystone; lit mouth has logs, embers and three flame layers",
-    "oven_unlit": "closed plank door with iron hinges and ring handle, cool rim light",
-    "background": "re-laid-out per aspect ratio, not cropped; window shafts and dust motes carry depth"
+    "bun": "creased crown, sesame, flour dust, glaze pooling in the crease",
+    "oven": "brick courses with recessed mortar and keystone; lit mouth has logs, embers and three flame layers",
+    "oven_unlit": "closed plank door with iron hinges and ring handle",
+    "background": "re-laid-out per aspect ratio, not cropped; window shafts and dust motes carry depth",
+    "chrome": "all detail sits inside the nine-slice inset band; the centre cell is a flat fill and may be stretched freely",
+    "states": "button_press and tab_idle are the recessed variants; swap the nineSlice image on press / inactive"
   }
 }

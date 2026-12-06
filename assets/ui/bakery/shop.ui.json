@@ -4,14 +4,18 @@
   "style": {
     "theme": "classic",
     "padding": 16,
-    "nineSlice": {"image": "assets/sprites/bakery/background_wide.png", "left": 2, "top": 2, "right": 2, "bottom": 2}
+    "nineSlice": {"image": "assets/sprites/bakery/background_wide.png", "left": 0, "top": 0, "right": 0, "bottom": 0}
   },
   "children": [
     {
       "id": "hud",
       "type": "Panel",
       "layout": {"anchor": "Top", "width": "fill", "height": 56},
-      "style": {"theme": "classic", "bevel": true, "padding": {"left": 16, "top": 8, "right": 16, "bottom": 8}},
+      "style": {
+        "theme": "classic",
+        "padding": {"left": 16, "top": 8, "right": 16, "bottom": 8},
+        "nineSlice": {"image": "assets/sprites/bakery/panel_hud.png", "left": 24, "top": 24, "right": 24, "bottom": 24}
+      },
       "children": [
         {
           "id": "title",
@@ -30,7 +34,7 @@
           "id": "bun_icon",
           "type": "Image",
           "layout": {"anchor": "Right", "width": 32, "height": 32, "offset": {"x": 148}},
-          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun_icon.png", "left": 2, "top": 2, "right": 2, "bottom": 2}}
+          "style": {"nineSlice": {"image": "assets/sprites/bakery/bun_icon.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}
         },
         {
           "id": "bun_count",
@@ -46,16 +50,44 @@
       "type": "TabStrip",
       "layout": {"anchor": "Top", "width": "fill", "height": 52, "offset": {"y": 68}},
       "children": [
-        {"id": "tab_shop", "type": "BevelButton", "text": "@game.bakery.shop", "style": {"theme": "classic", "bevel": true}},
-        {"id": "tab_oven", "type": "BevelButton", "text": "@game.bakery.oven", "style": {"theme": "classic", "bevel": true}},
-        {"id": "tab_upgrades", "type": "BevelButton", "text": "@game.bakery.upgrades", "style": {"theme": "classic", "bevel": true}}
+        {
+          "id": "tab_shop",
+          "type": "BevelButton",
+          "text": "@game.bakery.shop",
+          "style": {"theme": "classic", "nineSlice": {"image": "assets/sprites/bakery/tab_active.png", "left": 24, "top": 24, "right": 24, "bottom": 24}}
+        },
+        {
+          "id": "tab_oven",
+          "type": "BevelButton",
+          "text": "@game.bakery.oven",
+          "style": {"theme": "classic", "nineSlice": {"image": "assets/sprites/bakery/tab_idle.png", "left": 24, "top": 24, "right": 24, "bottom": 24}}
+        },
+        {
+          "id": "tab_upgrades",
+          "type": "BevelButton",
+          "text": "@game.bakery.upgrades",
+          "style": {"theme": "classic", "nineSlice": {"image": "assets/sprites/bakery/tab_idle.png", "left": 24, "top": 24, "right": 24, "bottom": 24}}
+        }
       ]
     },
     {
       "id": "shelf_card",
       "type": "Panel",
       "layout": {"anchor": "Top", "width": 440, "height": 240, "offset": {"y": 128}},
-      "style": {"theme": "classic", "bevel": true, "padding": 16}
+      "style": {
+        "theme": "classic",
+        "padding": 16,
+        "nineSlice": {"image": "assets/sprites/bakery/panel.png", "left": 28, "top": 28, "right": 28, "bottom": 28}
+      }
+    },
+    {
+      "id": "shelf_tray",
+      "type": "Panel",
+      "layout": {"anchor": "Top", "width": 416, "height": 216, "offset": {"y": 140}},
+      "style": {
+        "theme": "classic",
+        "nineSlice": {"image": "assets/sprites/bakery/tray.png", "left": 30, "top": 30, "right": 30, "bottom": 30}
+      }
     },
     {
       "id": "shelf",
@@ -64,14 +96,14 @@
       "columns": 4,
       "listSource": "buns",
       "children": [
-        {"id": "slot_1", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
-        {"id": "slot_2", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
-        {"id": "slot_3", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
-        {"id": "slot_4", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
-        {"id": "slot_5", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
-        {"id": "slot_6", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
-        {"id": "slot_7", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}},
-        {"id": "slot_8", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 4, "top": 4, "right": 4, "bottom": 4}}}
+        {"id": "slot_1", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}},
+        {"id": "slot_2", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}},
+        {"id": "slot_3", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}},
+        {"id": "slot_4", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}},
+        {"id": "slot_5", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}},
+        {"id": "slot_6", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}},
+        {"id": "slot_7", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}},
+        {"id": "slot_8", "type": "Image", "style": {"nineSlice": {"image": "assets/sprites/bakery/bun.png", "left": 0, "top": 0, "right": 0, "bottom": 0}}}
       ]
     },
     {
@@ -85,7 +117,7 @@
       "type": "BevelButton",
       "text": "@game.bakery.buy",
       "layout": {"anchor": "BottomLeft", "width": 260, "height": 64},
-      "style": {"theme": "classic", "bevel": true},
+      "style": {"theme": "classic", "nineSlice": {"image": "assets/sprites/bakery/button.png", "left": 26, "top": 26, "right": 26, "bottom": 26}},
       "events": {"clicked": "buy"}
     },
     {
@@ -93,7 +125,7 @@
       "type": "BevelButton",
       "text": "@game.bakery.upgrade",
       "layout": {"anchor": "BottomRight", "width": 260, "height": 64},
-      "style": {"theme": "classic", "bevel": true},
+      "style": {"theme": "classic", "nineSlice": {"image": "assets/sprites/bakery/button.png", "left": 26, "top": 26, "right": 26, "bottom": 26}},
       "events": {"clicked": "upgrade"}
     }
   ]
