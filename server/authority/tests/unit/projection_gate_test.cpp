@@ -87,6 +87,33 @@ int main() {
   // The ring holds at most the last 64 accepted hashes.
   check(gate.hash_ring().size() <= ProjectionGate::kHashRing, "ring capped at 64");
 
+  // C3 regression: one rogue client's penalties must never suspend another.
+  // A fresh gate with two clients; the rogue burns past the suspend
+  // threshold with its own sequence violations while an honest client sends
+  // a single valid packet.
+  {
+    PkbAuthority pa2(schema, 0x1234);
+    const std::uint32_t rogue = pa2.authority().add_client();
+    const std::uint32_t honest = pa2.authority().add_client();
+    ProjectionGate g2(pa2);
+    pa2.authority().tick();
+    const std::uint64_t h_rogue = pa2.authority().snapshot_for(rogue).projected_hash;
+    const std::uint64_t h_honest = pa2.authority().snapshot_for(honest).projected_hash;
+
+    // One good packet establishes the rogue's window, then 9 replays at +3
+    // each push its OWN suspicion to 27 (>= kSuspendAt).
+    check(g2.receive(rogue, 5, h_rogue).verdict == ProjectionGate::Verdict::accepted,
+          "rogue's first packet is accepted");
+    for (int i = 0; i < 9; ++i) g2.receive(rogue, 5, h_rogue); // replay: seq <= last, +3 each
+    check(g2.suspended(rogue), "rogue client suspends itself at 27");
+
+    // The honest client, sending a perfectly valid packet, is unaffected.
+    auto ok = g2.receive(honest, 1, h_honest);
+    check(ok.verdict == ProjectionGate::Verdict::accepted,
+          "honest client accepted despite the rogue's penalties");
+    check(!g2.suspended(honest), "honest client not suspended by the rogue's penalties");
+  }
+
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
   std::cout << "projection gate tests passed\n";
   return 0;

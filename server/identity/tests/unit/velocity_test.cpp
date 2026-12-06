@@ -5,6 +5,7 @@
 
 #include <iostream>
 #include <stdexcept>
+#include <string>
 
 using namespace poko::identity;
 
@@ -42,6 +43,20 @@ int main() {
   // Failures age out after an hour: at t=4700 the IP is usable again.
   auto aged = velocity.record({"", "10.0.0.1", "dev-attacker", false, {0, 0}, 4700});
   check(aged.allowed, "failures age out after one hour");
+
+  // C4 regression: the per-IP limiter must hold even when the device
+  // fingerprint changes on every attempt (the recording path and the check
+  // path must key the IP bucket identically). A new IP and a later window so
+  // nothing above interferes; each fingerprint is unique so the per-device
+  // limit can never be what blocks the 6th.
+  {
+    for (int i = 0; i < 5; ++i) {
+      auto v = velocity.record({"", "198.51.100.7", std::string("dev-rot-") + std::to_string(i), true, {0, 0}, 20000 + i});
+      check(v.allowed, "rotating-fingerprint failures 1-5 from one IP allowed");
+    }
+    auto blocked2 = velocity.record({"", "198.51.100.7", "dev-rot-new", true, {0, 0}, 20010});
+    check(!blocked2.allowed, "6th failure from the same IP blocked despite a new fingerprint each time");
+  }
 
   // Impossible travel onto a NEW device triggers step-up.
   auto berlin_to_sydney = velocity.record({uid, "10.1.0.1", "dev-new-1", false, {-33.87, 151.21}, 5000});
