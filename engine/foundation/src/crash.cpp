@@ -230,17 +230,37 @@ std::string clip(std::string_view in, std::size_t max) {
 
 // --- live rings -----------------------------------------------------------
 
+// Writers (record_log_line, record_frame, set_build_id, install) take the
+// blocking lock(). Readers that the crash handler can reach must NOT: the
+// handler runs on the faulting thread, and if that thread died inside a writer
+// it still owns the lock, so a blocking acquire here would spin forever and
+// the report would never be written. Those readers use try_lock_spin(): a
+// writer on another thread releases within a few iterations and the data is
+// copied as before; a lock owned by the dead thread times out and that one
+// section is omitted from the report, which is far better than no report.
 class SpinLock {
  public:
   void lock() noexcept {
     while (flag_.test_and_set(std::memory_order_acquire)) {
     }
   }
+  bool try_lock() noexcept { return !flag_.test_and_set(std::memory_order_acquire); }
+  bool try_lock_spin(unsigned attempts) noexcept {
+    for (unsigned i = 0; i < attempts; ++i) {
+      if (try_lock()) return true;
+    }
+    return false;
+  }
   void unlock() noexcept { flag_.clear(std::memory_order_release); }
 
  private:
   std::atomic_flag flag_ = ATOMIC_FLAG_INIT;
 };
+
+// Every writer critical section is a single assignment, so a few thousand
+// spins comfortably outlasts a live writer on another core while still
+// bounding the wait when the owner is the thread that just crashed.
+constexpr unsigned kReaderSpinLimit = 4096;
 
 SpinLock g_lines_lock;
 std::array<std::string, kMaxLogLines> g_lines;
@@ -285,11 +305,31 @@ std::string thread_text() {
 #endif
 }
 
-std::string crashes_dir() {
-  g_config_lock.lock();
-  std::string dir = g_config.crashes_dir;
+// Handler-reachable reader: see SpinLock. An empty result means the report
+// goes nowhere, which is the documented behaviour for an empty crashes_dir.
+std::string crashes_dir() noexcept {
+  if (!g_config_lock.try_lock_spin(kReaderSpinLimit)) return {};
+  std::string dir;
+  try {
+    dir = g_config.crashes_dir;
+  } catch (...) {
+    dir.clear();
+  }
   g_config_lock.unlock();
   return dir;
+}
+
+// Handler-reachable reader: see SpinLock.
+std::string build_id_snapshot() noexcept {
+  if (!g_meta_lock.try_lock_spin(kReaderSpinLimit)) return {};
+  std::string id;
+  try {
+    id = g_build_id;
+  } catch (...) {
+    id.clear();
+  }
+  g_meta_lock.unlock();
+  return id;
 }
 
 // --- report building ------------------------------------------------------
@@ -585,26 +625,32 @@ void set_build_id(std::string_view build_id) noexcept {
   }
 }
 
+// Handler-reachable reader: see SpinLock. If the lock is owned by the thread
+// that crashed, the tail is skipped and `out` is left untouched.
 void snapshot_log(std::vector<std::string>& out) noexcept {
+  if (!g_lines_lock.try_lock_spin(kReaderSpinLimit)) return;
+  std::vector<std::string> lines;
   try {
-    std::vector<std::string> lines;
-    {
-      std::lock_guard guard(g_lines_lock);
-      const std::uint64_t total = g_line_count.load(std::memory_order_acquire);
-      const std::uint64_t count = std::min<std::uint64_t>(total, kMaxLogLines);
-      lines.reserve(static_cast<std::size_t>(count));
-      for (std::uint64_t i = total - count; i < total; ++i) {
-        lines.push_back(g_lines[i % kMaxLogLines]);
-      }
+    const std::uint64_t total = g_line_count.load(std::memory_order_acquire);
+    const std::uint64_t count = std::min<std::uint64_t>(total, kMaxLogLines);
+    lines.reserve(static_cast<std::size_t>(count));
+    for (std::uint64_t i = total - count; i < total; ++i) {
+      lines.push_back(g_lines[i % kMaxLogLines]);
     }
+  } catch (...) {
+    lines.clear();
+  }
+  g_lines_lock.unlock();
+  try {
     out.insert(out.end(), std::make_move_iterator(lines.begin()),
                std::make_move_iterator(lines.end()));
   } catch (...) {
   }
 }
 
+// Handler-reachable reader: see SpinLock.
 void snapshot_frames(std::vector<FrameSample>& out) noexcept {
-  g_frames_lock.lock();
+  if (!g_frames_lock.try_lock_spin(kReaderSpinLimit)) return;
   const std::uint64_t total = g_frame_count.load(std::memory_order_acquire);
   const std::uint64_t count = std::min<std::uint64_t>(total, kMaxFrameSamples);
   try {
@@ -625,9 +671,7 @@ Report report_assertion(std::string_view expression, std::string_view detail) no
     source.detail += clip(detail, kMaxTextChars);
   }
   source.thread = thread_text();
-  g_meta_lock.lock();
-  source.build_id = g_build_id;
-  g_meta_lock.unlock();
+  source.build_id = build_id_snapshot();
   snapshot_log(source.log_tail);
   snapshot_frames(source.frames);
   return build_report(source);
@@ -636,7 +680,8 @@ Report report_assertion(std::string_view expression, std::string_view detail) no
 namespace {
 
 // What the process-wide handler knows when it runs. Shared by the Windows and
-// POSIX paths so both produce the same report.
+// POSIX paths so both produce the same report. Runs on the faulting thread:
+// every ring read below is the non-blocking kind (see SpinLock).
 void write_from_handler(std::string_view reason, std::string_view detail,
                         std::uint64_t seh_code) noexcept {
   Source source;
@@ -644,9 +689,7 @@ void write_from_handler(std::string_view reason, std::string_view detail,
   source.detail = std::string(detail);
   source.seh_code = seh_code;
   source.thread = thread_text();
-  g_meta_lock.lock();
-  source.build_id = g_build_id;
-  g_meta_lock.unlock();
+  source.build_id = build_id_snapshot();
   snapshot_log(source.log_tail);
   snapshot_frames(source.frames);
 
@@ -669,9 +712,11 @@ LONG WINAPI unhandled_exception_filter(EXCEPTION_POINTERS* info) noexcept {
                      }(),
                      code);
 
-  g_config_lock.lock();
-  const bool want_dump = g_config.write_minidump;
-  g_config_lock.unlock();
+  bool want_dump = false;
+  if (g_config_lock.try_lock_spin(kReaderSpinLimit)) {
+    want_dump = g_config.write_minidump;
+    g_config_lock.unlock();
+  }
   const std::string dir = crashes_dir();
   if (want_dump && !dir.empty() && info != nullptr) {
     try {
