@@ -87,7 +87,7 @@ IrResult verify(const IrModule& module) {
       if (it==def_loc.end()) return false;
       const auto [dbi,dii]=it->second;
       if (dbi==use_bi) return dii<use_ii;
-      return dom[use_bi].count(dbi)!=0;
+      return dom[use_bi].count(static_cast<std::uint32_t>(dbi))!=0;
     };
     std::set<std::uint32_t> seen_defs;
     for (std::size_t bi=0;bi<fn.blocks.size();++bi) {

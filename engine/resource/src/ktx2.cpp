@@ -71,7 +71,8 @@ std::unique_ptr<Ktx2Image> load_ktx2(const std::filesystem::path& path,
       return fail(error, "only non-array 2D images are supported");
     if (sgd_off != 0 || sgd_len != 0) return fail(error, "unexpected supercompression data");
     const auto count = std::max(1u, levels);
-    if (count > std::bit_width(std::max(width, height))) return fail(error, "too many mip levels");
+    if (count > static_cast<std::uint32_t>(std::bit_width(std::max(width, height))))
+      return fail(error, "too many mip levels");
     const std::uint64_t index_end = kHeaderSize + std::uint64_t{count} * 24;
     if (index_end > data.size()) return fail(error, "truncated level index");
     if (dfd_off < index_end || dfd_len < 28 || !in_bounds(dfd_off, dfd_len, data.size()))

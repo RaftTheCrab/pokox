@@ -204,15 +204,24 @@ bool DemoLoop::open(std::string_view pkx_bytes, std::string_view rule_name,
   const auto* ast = std::get_if<mute::DeclarationAst>(&parsed);
   if (ast == nullptr) {
     std::string where;
-    if (const auto* d = std::get_if<mute::Diagnostic>(&parsed)) {
-      where = " at byte " + std::to_string(d->position.byte);
-    } else if (const auto* d = std::get_if<mute::ParseDiagnostic>(&parsed)) {
-      where = " at byte " + std::to_string(d->position.byte);
-    } else if (const auto* d = std::get_if<mute::StatementDiagnostic>(&parsed)) {
-      where = " at byte " + std::to_string(d->position.byte);
-    } else if (const auto* d = std::get_if<mute::DeclarationDiagnostic>(&parsed)) {
-      where = std::string(mute::name(d->code)) + " at byte " +
-              std::to_string(d->position.byte);
+    const auto describe_byte = [&where](const auto& d) {
+      where = " at byte " + std::to_string(d.position.byte);
+    };
+    const auto describe_code = [&where](const auto& d) {
+      where = std::string(mute::name(d.code)) + " at byte " +
+              std::to_string(d.position.byte);
+    };
+    if (const auto* diagnostic = std::get_if<mute::Diagnostic>(&parsed)) {
+      describe_byte(*diagnostic);
+    } else if (const auto* parse_diagnostic =
+                   std::get_if<mute::ParseDiagnostic>(&parsed)) {
+      describe_byte(*parse_diagnostic);
+    } else if (const auto* statement_diagnostic =
+                   std::get_if<mute::StatementDiagnostic>(&parsed)) {
+      describe_byte(*statement_diagnostic);
+    } else if (const auto* declaration_diagnostic =
+                   std::get_if<mute::DeclarationDiagnostic>(&parsed)) {
+      describe_code(*declaration_diagnostic);
     }
     return fail(out_error, "rule: does not parse" + where);
   }

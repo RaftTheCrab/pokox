@@ -1,0 +1,58 @@
+{
+  "id": "bakery_oven",
+  "type": "Panel",
+  "style": {"theme": "classic", "padding": 16},
+  "children": [
+    {
+      "id": "tabs",
+      "type": "TabStrip",
+      "layout": {"anchor": "Top", "width": "fill", "height": 48},
+      "children": [
+        {
+          "id": "tab_oven",
+          "type": "BevelButton",
+          "text": "@game.bakery.oven",
+          "style": {"theme": "classic", "bevel": true}
+        },
+        {
+          "id": "tab_shop",
+          "type": "BevelButton",
+          "text": "@game.bakery.shop",
+          "style": {"theme": "classic", "bevel": true}
+        },
+        {
+          "id": "tab_upgrades",
+          "type": "BevelButton",
+          "text": "@game.bakery.upgrades",
+          "style": {"theme": "classic", "bevel": true}
+        }
+      ]
+    },
+    {
+      "id": "bake_progress",
+      "type": "ProgressBar",
+      "layout": {"anchor": "Top", "width": 560, "height": 28, "offset": {"y": 64}},
+      "bind": "clicks"
+    },
+    {
+      "id": "level_label",
+      "type": "Label",
+      "layout": {"anchor": "Top", "width": 360, "height": 30, "offset": {"y": 104}},
+      "bind": "level"
+    },
+    {
+      "id": "oven_art",
+      "type": "Image",
+      "layout": {"anchor": "TopRight", "width": 200, "height": 200, "offset": {"y": 160}},
+      "style": {"nineSlice": {"image": "assets/sprites/bakery/oven.png", "left": 6, "top": 6, "right": 6, "bottom": 6}}
+    },
+    {
+      "id": "bake",
+      "type": "BevelButton",
+      "text": "@game.bakery.bake",
+      "layout": {"anchor": "Bottom", "width": 280, "height": 64},
+      "style": {"theme": "classic", "bevel": true},
+      "events": {"clicked": "click"}
+    }
+  ]
+}

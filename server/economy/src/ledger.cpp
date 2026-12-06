@@ -93,9 +93,13 @@ std::int64_t Ledger::sum_rows(const Transaction& tx) const {
   return sum;
 }
 
+bool is_hard_currency(std::string_view currency) {
+  return currency == "pokoins" || currency == "shares";
+}
+
 LedgerError Ledger::post(const Transaction& tx) {
   if (tx.tx_id.empty()) return LedgerError::missing_tx_id;
-  if (tx.currency != "pokoins" && tx.currency != "shares") {
+  if (!is_hard_currency(tx.currency)) {
     return LedgerError::wrong_currency;
   }
   if (tx.rows.size() < 2) return LedgerError::empty_tx;

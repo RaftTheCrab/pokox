@@ -115,11 +115,11 @@ void VmCore::step() {
         { fail(VmErrorCode::hostcall_quota,last_pc_); return; }
       if (env_->state) ++env_->state->hostcalls;
       auto result=def->handler(std::span<const std::int32_t>(r_.data()+i.b,n));
-      const auto* value=std::get_if<std::int32_t>(&result);
-      if (!value) { fail(VmErrorCode::hostcall_failed,last_pc_); return; }
-      if (def->result==HostType::boolean && *value!=0 && *value!=1)
+      const auto* host_value=std::get_if<std::int32_t>(&result);
+      if (!host_value) { fail(VmErrorCode::hostcall_failed,last_pc_); return; }
+      if (def->result==HostType::boolean && *host_value!=0 && *host_value!=1)
         { fail(VmErrorCode::hostcall_signature,last_pc_); return; }
-      if (def->result!=HostType::unit && i.c!=0) r_[i.c]=*value;
+      if (def->result!=HostType::unit && i.c!=0) r_[i.c]=*host_value;
       return;
     }
     case Opcode::ret:

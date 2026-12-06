@@ -35,7 +35,7 @@ int main() {
   constexpr float dt = 1.0f / 60.0f;
 
   {  // Node cap enforcement (256 max).
-    CHECK(kMaxSoftBodyNodes == 256);
+    static_assert(kMaxSoftBodyNodes == 256);
     CHECK(!SoftBody::create_lattice(Vec3f::zero(), 5, 5, 11, 0.5f).has_value());
     auto ok = SoftBody::create_lattice(Vec3f::zero(), 4, 4, 4, 0.5f);
     CHECK(ok.has_value());

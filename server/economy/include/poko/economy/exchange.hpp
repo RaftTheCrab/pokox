@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace poko::economy {
 
@@ -32,6 +33,25 @@ struct BuyFill {
   std::int64_t net = 0;    // to the game's developer
 };
 
+struct SellFill {
+  std::int64_t shares = 0;
+  std::int64_t gross = 0;  // paid by the buyer
+  std::int64_t tax = 0;    // 15% to void
+  std::int64_t net = 0;    // to the seller
+};
+
+struct Listing {
+  std::string id;
+  std::string seller;
+  std::string game;
+  std::int64_t shares = 0;
+  std::int64_t price_per_share = 0;
+  bool active = false;
+};
+
+// The per-listing escrow account that holds shares between a list and its
+// fill or cancel is the ledger's escrow account, "escrow:<listing id>".
+
 class ShareExchange {
  public:
   ShareExchange(Ledger& pokoins, ShareLedger& shares)
@@ -43,9 +63,28 @@ class ShareExchange {
                  std::int64_t count, std::string_view order_id,
                  std::uint64_t at, BuyFill& fill);
 
+  // GAME-09: a holder lists shares for sale; they move to escrow until the
+  // listing is filled or cancelled.
+  OrderError list(std::string_view seller, std::string_view game,
+                  std::int64_t count, std::int64_t price_per_share,
+                  std::string_view listing_id, std::uint64_t at);
+
+  // Whole-listing fill: the buyer pays shares * price through the share_sell
+  // split and escrow delivers the shares.
+  OrderError fill(std::string_view listing_id, std::string_view buyer,
+                  std::uint64_t at, SellFill& fill);
+
+  // Cancels an active listing and returns the escrowed shares to the seller.
+  OrderError cancel(std::string_view listing_id, std::uint64_t at);
+
+  [[nodiscard]] const std::vector<Listing>& listings() const {
+    return listings_;
+  }
+
  private:
   Ledger& pokoins_;
   ShareLedger& shares_;
+  std::vector<Listing> listings_;
 };
 
 }  // namespace poko::economy

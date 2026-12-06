@@ -11,6 +11,12 @@
 
 namespace poko::economy {
 
+// GAME-03: buns are the local game currency. They never enter this ledger —
+// the local loop has no row here and no conversion path — so only the two hard
+// currencies below are postable.
+inline constexpr std::string_view kSoftCurrency = "buns";
+[[nodiscard]] bool is_hard_currency(std::string_view currency);
+
 enum class AccountType : std::uint8_t {
   player,
   developer,

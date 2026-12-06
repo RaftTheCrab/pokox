@@ -66,6 +66,11 @@ struct LayoutResult {
 // `<id>.<edge> == <id>.<edge> [+|- <integer>]`, where edge is one of
 // left/right/top/bottom/width/height. The relation adjusts the left-hand box
 // (moving an edge, or resizing for width/height) and re-solves its subtree.
+//
+// Two containers place their children themselves and ignore the child anchor:
+// an `InventoryGrid` fills `columns` lanes left to right with square cells that
+// fit both its box and its row count, and a `TabStrip` splits its width evenly
+// across its children. Both keep every child inside the container's content box.
 [[nodiscard]] LayoutResult solve_layout(const Node& root, LayoutRect viewport);
 
 }  // namespace poko::studio
