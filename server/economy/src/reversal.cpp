@@ -43,11 +43,12 @@ Transaction make_reversal(std::string_view case_id,
   for (const ReversalEntry& entry : entries) {
     if (is_share_account(entry.account) || entry.amount == 0) continue;
     AccountType type = AccountType::player;
-    if (!account_type_of(entry.account, type)) return tx;
+    // Failure yields an empty transaction, never a partial row list.
+    if (!account_type_of(entry.account, type)) return {};
     tx.rows.push_back({entry.account, type, entry.amount});
     sum += entry.amount;
   }
-  if (tx.rows.size() < 2 || sum != 0) return tx;
+  if (tx.rows.size() < 2 || sum != 0) return {};
   tx.tx_id = "reversal:" + std::string(case_id);
   tx.type = TxType::reversal;
   tx.idem_key = "reversal:" + std::string(case_id);

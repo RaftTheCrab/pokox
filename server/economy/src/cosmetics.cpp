@@ -29,7 +29,9 @@ PurchaseResult buy_cosmetic(const ShopItem& item, Wallet& wallet,
     result.error = PurchaseError::not_cosmetic;
     return result;
   }
-  if (item.power_bonus > kMaxCosmeticPower) {
+  // Any bonus, positive or negative, is gameplay power: a cosmetic that
+  // debuffs is a gameplay item too.
+  if (item.power_bonus != kMaxCosmeticPower) {
     result.error = PurchaseError::grants_power;
     return result;
   }

@@ -1,19 +1,20 @@
 // MOD-03: live dashboard cache and five-second freshness.
 #include "poko/mod/dashboard.hpp"
 
-#include <array>
 #include <utility>
 
 namespace poko::moderation {
 
 std::string_view name(DashboardError error) {
-  static constexpr std::array<std::string_view, 3> kNames{
-      "none",
-      "source_failed",
-      "stale",
-  };
-  const auto index = static_cast<std::size_t>(error);
-  return index < kNames.size() ? kNames[index] : std::string_view{"unknown"};
+  switch (error) {
+    case DashboardError::none:
+      return "none";
+    case DashboardError::source_failed:
+      return "source_failed";
+    case DashboardError::stale:
+      return "stale";
+  }
+  return "unknown";
 }
 
 std::string_view studio_explanation(DashboardError error) {
