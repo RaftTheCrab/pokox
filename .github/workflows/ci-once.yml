@@ -6,7 +6,10 @@ name: One-shot Linux validation
 #
 # Run log:
 #   run 1 - 82e85bd: failed in poko_json (missing <cstdint>)
-#   run 2 - after 176487f + a5e7e43 (<cstdint> include fixes)
+#   run 2 - after 176487f + a5e7e43 (<cstdint> include fixes): failed in
+#           pokox_identity_step_up_test (poko/mod/audit.hpp not found; mod and
+#           economy targets were gated behind if(WIN32))
+#   run 3 - after a90e43c (PR #10: mod and economy targets built on all platforms)
 on:
   push:
     branches: [main]
