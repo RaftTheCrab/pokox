@@ -17,7 +17,7 @@ void mix(std::uint64_t& h, std::uint64_t value) noexcept {
 EventResult<SubscriptionId> EventBus::subscribe(EventPhase phase, std::uint32_t type,
                                                 EventHandler handler) {
   if (subscriptions_.size() >= max_subscriptions) return EventError::queue_full;
-  if (!handler) return EventError::duplicate_subscription;
+  if (!handler) return EventError::invalid_handler;
   subscriptions_.push_back({next_id_, phase, type, std::move(handler)});
   return next_id_++;
 }
@@ -103,6 +103,7 @@ std::string_view name(EventError error) noexcept {
     case EventError::unknown_subscription: return "unknown_subscription";
     case EventError::non_monotonic_tick: return "non_monotonic_tick";
     case EventError::queue_full: return "queue_full";
+    case EventError::invalid_handler: return "invalid_handler";
   }
   return {};
 }

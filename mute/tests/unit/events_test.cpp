@@ -85,6 +85,13 @@ int main() {
   CHECK((bus.subscriptions() == std::vector<SubscriptionId>{3}));
   CHECK(name(EventError::queue_full) == "queue_full" && name(EventPhase::teardown) == "teardown");
 
+  // A missing handler is an invalid argument, not a duplicate registration.
+  const auto missing = bus.subscribe(EventPhase::simulation, 99, EventHandler{});
+  CHECK(std::holds_alternative<EventError>(missing) &&
+        std::get<EventError>(missing) == EventError::invalid_handler);
+  CHECK(name(EventError::invalid_handler) == "invalid_handler");
+  CHECK((bus.subscriptions() == std::vector<SubscriptionId>{3}));
+
   if (failures) { std::fprintf(stderr, "%d MUT-54 check(s) failed\n", failures); return 1; }
   std::puts("PASS: lifecycle event order, subscriptions, teardown and replay");
   return 0;
