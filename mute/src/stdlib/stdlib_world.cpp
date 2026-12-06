@@ -204,7 +204,7 @@ std::vector<HostcallDef> world_hostcall_defs(WorldHostContext& ctx) {
   const auto fail = []() -> HostcallResult {
     return HostcallResult{HostcallError{HostcallErrorCode::failed}};
   };
-  const auto queue_full = [&fail](const WorldHostContext& c) {
+  const auto queue_full = [](const WorldHostContext& c) {
     return c.pending.size() >= kWorldMaxPendingCommands;
   };
 
@@ -268,7 +268,7 @@ std::vector<HostcallDef> world_hostcall_defs(WorldHostContext& ctx) {
                  HostType::integer},
       .result = HostType::boolean,
       .capabilities = capability_replicate,
-      .handler = [&ctx, &fail, &queue_full](HostcallArgs a) -> HostcallResult {
+      .handler = [&ctx, fail, queue_full](HostcallArgs a) -> HostcallResult {
         if (a.size() != 5) return fail();
         if (world_find(ctx, static_cast<std::uint32_t>(a[0])) == nullptr) return fail();
         if (queue_full(ctx)) return fail();
@@ -288,7 +288,7 @@ std::vector<HostcallDef> world_hostcall_defs(WorldHostContext& ctx) {
       .params = {HostType::integer, HostType::integer, HostType::integer, HostType::integer},
       .result = HostType::boolean,
       .capabilities = capability_spawn,
-      .handler = [&ctx, &fail, &queue_full](HostcallArgs a) -> HostcallResult {
+      .handler = [&ctx, fail, queue_full](HostcallArgs a) -> HostcallResult {
         if (a.size() != 4) return fail();
         const std::uint32_t tag_mask = static_cast<std::uint32_t>(a[0]);
         if (world_count(ctx, tag_mask) >= kWorldMaxEntities) return fail();
@@ -308,7 +308,7 @@ std::vector<HostcallDef> world_hostcall_defs(WorldHostContext& ctx) {
       .params = {HostType::integer},
       .result = HostType::boolean,
       .capabilities = capability_spawn,
-      .handler = [&ctx, &fail, &queue_full](HostcallArgs a) -> HostcallResult {
+      .handler = [&ctx, fail, queue_full](HostcallArgs a) -> HostcallResult {
         if (a.size() != 1) return fail();
         if (world_find(ctx, static_cast<std::uint32_t>(a[0])) == nullptr) return fail();
         if (queue_full(ctx)) return fail();
