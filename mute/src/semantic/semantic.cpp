@@ -430,12 +430,23 @@ class Analyzer {
 
 SemanticResult analyze(const DeclarationAst& ast) { return Analyzer(ast).run(); }
 std::string_view name(SemanticErrorCode code) {
-  constexpr auto names=std::to_array<std::string_view>({
-    "duplicate_declaration","duplicate_binding","unknown_name","unknown_type",
-    "unknown_function","unknown_field","wrong_arity","type_mismatch",
-    "invalid_operand","invalid_assignment","invalid_return","trait_not_satisfied",
-    "invalid_generic_arity","immutable_assignment"});
-  return names.at(static_cast<std::size_t>(code));
+  switch (code) {
+    case SemanticErrorCode::duplicate_declaration: return "duplicate_declaration";
+    case SemanticErrorCode::duplicate_binding: return "duplicate_binding";
+    case SemanticErrorCode::unknown_name: return "unknown_name";
+    case SemanticErrorCode::unknown_type: return "unknown_type";
+    case SemanticErrorCode::unknown_function: return "unknown_function";
+    case SemanticErrorCode::unknown_field: return "unknown_field";
+    case SemanticErrorCode::wrong_arity: return "wrong_arity";
+    case SemanticErrorCode::type_mismatch: return "type_mismatch";
+    case SemanticErrorCode::invalid_operand: return "invalid_operand";
+    case SemanticErrorCode::invalid_assignment: return "invalid_assignment";
+    case SemanticErrorCode::invalid_return: return "invalid_return";
+    case SemanticErrorCode::trait_not_satisfied: return "trait_not_satisfied";
+    case SemanticErrorCode::invalid_generic_arity: return "invalid_generic_arity";
+    case SemanticErrorCode::immutable_assignment: return "immutable_assignment";
+  }
+  return "unknown";
 }
 std::string dump_semantic(const SemanticResult& result) {
   if (result.ok()) return "ok\n";
