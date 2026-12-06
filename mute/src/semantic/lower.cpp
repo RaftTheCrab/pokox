@@ -373,7 +373,7 @@ class Lowerer {
         }
         // Merge envs at join: phi for names whose value differs per arm.
         // Join predecessors are actual blocks: the then fall-through, the
-        // else fall-through, or — with no else — the branch block itself,
+        // else fall-through, or - with no else - the branch block itself,
         // which carries the pre-if env on the false edge.
         cur_=join; env_=pre;
         const auto preds=preds_of(join);
@@ -568,53 +568,111 @@ class Lowerer {
   };
   std::vector<LoopFrame> loop_stack_;
   std::map<std::pair<std::size_t,std::size_t>,Env> edge_env_;
+  std::vector<IrDiagnostic> diags_;
   std::set<std::string> used_labels_;
-  std::span<const LowerSignature> sigs_;
-  std::span<const LowerHostcall> hosts_;
-  std::map<std::string,std::size_t> sig_index_;
-  std::map<std::string,std::size_t> host_index_;
   Position pos_{};
+  std::span<const LowerSignature> sigs_;
+  std::map<std::string,std::size_t> sig_index_;
+  std::span<const LowerHostcall> hosts_;
+  std::map<std::string,std::size_t> host_index_;
 };
 } // namespace
 
 LowerResult lower_function(const StatementAst& body,std::string_view name,const Type& result,
                            std::span<const LowerParam> params) {
-  auto lr=Lowerer(body,result,params,{},0x3FFu,{}).run(); lr.fn.name=std::string(name); return lr;
+  return lower_function_ex(body,name,result,params,{});
 }
+
 LowerResult lower_function_ex(const StatementAst& body,std::string_view name,const Type& result,
-                              std::span<const LowerParam> params,std::span<const LowerSignature> sigs,
-                              std::uint32_t capabilities,std::span<const LowerHostcall> hosts) {
-  auto lr=Lowerer(body,result,params,sigs,capabilities,hosts).run(); lr.fn.name=std::string(name); return lr;
+                              std::span<const LowerParam> params,
+                              std::span<const LowerSignature> sigs,
+                              std::uint32_t capabilities,
+                              std::span<const LowerHostcall> hosts) {
+  Lowerer l(body,result,params,sigs,capabilities,hosts);
+  // params must be bound before run; Lowerer ctor already did env_/params.
+  auto r=l.run(); r.fn.name=std::string(name);
+  // Append implicit return for any unterminated tail already handled in run().
+  return r;
 }
 
 LowerModuleResult lower_module(const DeclarationAst& ast) {
   LowerModuleResult out;
+  const auto& nodes=ast.nodes();
+  const auto ceiling=program_capability_mask(ast);
   std::vector<LowerSignature> sigs;
+  std::vector<std::size_t> decls;
+  for (std::size_t i=0;i<nodes.size();++i) {
+    const auto& n=nodes[i];
+    if (n.kind!=DeclarationKind::fn_decl) continue;
+    LowerSignature sig;
+    sig.name=n.spelling;
+    sig.result=n.type==no_declaration?unit_t():convert_type(ast,n.type);
+    bool narrowed=false;
+    std::uint32_t required=0;
+    for (const auto child:n.children) {
+      if (child>=nodes.size()) continue;
+      const auto& c=nodes[child];
+      if (c.kind==DeclarationKind::attribute) {
+        if (c.spelling.rfind("@requires",0)==0) {
+          narrowed=true; required|=requires_mask(c.spelling);
+        }
+      } else if (c.kind==DeclarationKind::param) {
+        sig.params.push_back(c.type==no_declaration?unit_t():convert_type(ast,c.type));
+      }
+    }
+    if (narrowed) sig.capabilities=ceiling&required;
+    sigs.push_back(std::move(sig));
+    decls.push_back(i);
+  }
   std::vector<LowerHostcall> hosts;
-  for (const auto& d:ast.declarations()) if (d.kind==DeclarationKind::fn_decl) {
-    LowerSignature s; s.name=d.name; s.result=convert_type(ast,d.return_type);
-    for (const auto& p:d.params) s.params.push_back(convert_type(ast,p.type));
-    // A function may narrow the program's capability ceiling with @requires.
-    for (const auto& a:d.attributes) if (a.starts_with("@requires")) s.capabilities=requires_mask(a);
-    sigs.push_back(std::move(s));
+  for (std::size_t i=0;i<nodes.size();++i) {
+    const auto& n=nodes[i];
+    if (n.kind!=DeclarationKind::host_decl) continue;
+    LowerHostcall hc;
+    hc.name=n.spelling;
+    hc.id=n.hostcall_id;
+    hc.result=n.type==no_declaration?unit_t():convert_type(ast,n.type);
+    for (const auto child:n.children) {
+      if (child>=nodes.size() || nodes[child].kind!=DeclarationKind::param) continue;
+      const auto& p=nodes[child];
+      hc.params.push_back(p.type==no_declaration?unit_t():convert_type(ast,p.type));
+    }
+    // The v1 hostcall id space is 1..255 and both halves of the binding must
+    // stay unique: dispatch is by id, calls resolve by name.
+    if (hc.id==0||hc.id>255) {
+      out.diagnostics.push_back({IrErrorCode::bad_operand_count,
+                                 "hostcall id "+std::to_string(hc.id)+" outside 1..255",0,0,n.begin});
+      continue;
+    }
+    bool taken=false;
+    for (const auto& s:sigs) if (s.name==hc.name) taken=true;
+    for (const auto& h:hosts) if (h.id==hc.id||h.name==hc.name) taken=true;
+    if (taken) {
+      out.diagnostics.push_back({IrErrorCode::duplicate_label,"duplicate hostcall "+hc.name,0,0,n.begin});
+      continue;
+    }
+    out.module.hostcalls.push_back(IrHostcall{hc.id,hc.params,hc.result});
+    hosts.push_back(std::move(hc));
   }
-  for (const auto& d:ast.declarations()) if (d.kind==DeclarationKind::host_decl) {
-    LowerHostcall h; h.name=d.name; h.id=d.hostcall_id; h.result=convert_type(ast,d.return_type);
-    for (const auto& p:d.params) h.params.push_back(convert_type(ast,p.type));
-    hosts.push_back(std::move(h));
-  }
-  out.module.hostcalls.reserve(hosts.size());
-  for (const auto& h:hosts) {
-    IrHostcall ih; ih.id=h.id; ih.params=h.params; ih.result=h.result;
-    out.module.hostcalls.push_back(std::move(ih));
-  }
-  std::size_t fi=0;
-  for (const auto& d:ast.declarations()) if (d.kind==DeclarationKind::fn_decl) {
+  for (std::size_t fi=0;fi<decls.size();++fi) {
+    const auto& n=nodes[decls[fi]];
+    const auto& sig=sigs[fi];
     std::vector<LowerParam> params;
-    for (const auto& p:d.params) params.push_back({p.name,convert_type(ast,p.type)});
-    auto lr=lower_function_ex(d.body,d.name,sigs[fi].result,params,sigs,sigs[fi].capabilities,hosts);
-    out.diagnostics.insert(out.diagnostics.end(),lr.diagnostics.begin(),lr.diagnostics.end());
-    out.module.functions.push_back(std::move(lr.fn)); ++fi;
+    for (const auto child:n.children) {
+      if (child>=nodes.size() || nodes[child].kind!=DeclarationKind::param) continue;
+      const auto& p=nodes[child];
+      params.push_back({p.spelling,p.type==no_declaration?unit_t():convert_type(ast,p.type)});
+    }
+    if (n.body>=ast.bodies().size()) {
+      out.diagnostics.push_back({IrErrorCode::missing_entry,"missing body",fi,0,n.begin});
+      out.module.functions.push_back(IrFunction{sig.name,sig.result,sig.params,sig.capabilities,{}});
+      continue;
+    }
+    auto lr=lower_function_ex(ast.bodies()[n.body],sig.name,sig.result,params,sigs,sig.capabilities,hosts);
+    for (auto& d:lr.diagnostics) { d.function=fi; out.diagnostics.push_back(std::move(d)); }
+    // Keep one IR function per signature entry even on diagnostics: callee
+    // indices are part of the module contract and must stay aligned.
+    out.module.functions.push_back(std::move(lr.fn));
   }
   return out;
 }

@@ -13,10 +13,14 @@ name: One-shot validation
 #           passed build and tests; -Wunused-result warnings in 10 test files
 #   run 4 - after b0ef935..f51d982 (nodiscard casts to void):
 #           dependency-free Linux with warnings-as-errors; still failed
-#   run 5 - full matrix via old ci.yml: lower.cpp was stub; MSVC C4267;
+#   run 5 - full matrix via old ci.yml: lower.cpp was a stub; MSVC C4267;
 #           MinGW libstdc++ -Wundef storm inside bits/std.cc
-#   run 6 - after bdf9217 (lower.cpp restored) + this ci slim:
-#           Linux GCC dependency-free only; warnings-as-errors
+#   run 6 - after bdf9217: the IDN-53 restore did not reproduce the real
+#           lower.cpp (dropped diags_, invented a DeclarationAst API), so
+#           poko_mute_semantic failed; poko_mute_snapshot_test also failed
+#           on -Wignored-attributes from decltype(&std::fclose)
+#   run 7 - after IDN-54: real lower.cpp restored from blob 74cac88,
+#           FileCloser functor in the snapshot test, Linux GCC only
 on:
   push:
     branches: [main]
@@ -27,6 +31,6 @@ permissions:
   contents: read
 
 jobs:
-  full-matrix:
-    name: Full matrix (one shot)
+  validate:
+    name: Linux GCC (one shot)
     uses: ./.github/workflows/ci.yml
