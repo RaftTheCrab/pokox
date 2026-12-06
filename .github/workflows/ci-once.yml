@@ -9,7 +9,10 @@ name: One-shot Linux validation
 #   run 2 - after 176487f + a5e7e43 (<cstdint> include fixes): failed in
 #           pokox_identity_step_up_test (poko/mod/audit.hpp not found; mod and
 #           economy targets were gated behind if(WIN32))
-#   run 3 - after a90e43c (PR #10: mod and economy targets built on all platforms)
+#   run 3 - after a90e43c (PR #10: mod and economy targets built on all platforms):
+#           build and tests passed, but -Wunused-result warnings in 10 test files
+#   run 4 - after b0ef935, 5539121, 89a12f7, f51d982 (nodiscard results cast to
+#           void in tests): warnings are now errors, so the build must be clean
 on:
   push:
     branches: [main]
@@ -21,7 +24,7 @@ permissions:
 
 jobs:
   linux-nodeps:
-    name: Linux GCC (dependency-free, one shot)
+    name: Linux GCC (dependency-free, one shot, warnings as errors)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -40,6 +43,7 @@ jobs:
         run: >-
           cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Debug
           -DBUILD_TESTING=ON
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           -DPOKO_WITH_DEPENDENCIES=OFF
           -DPOKO_WITH_SDL_PLATFORM=OFF
           -DPOKO_WITH_VULKAN_DEMO=OFF
