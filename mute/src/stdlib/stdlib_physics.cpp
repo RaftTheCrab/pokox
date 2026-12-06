@@ -82,7 +82,8 @@ std::int32_t physics_raycast(const PhysicsHostContext& ctx,
 std::vector<HostcallDef> physics_hostcall_defs(PhysicsHostContext& ctx) {
   std::vector<HostcallDef> defs;
   // Shared failure helper: authority rejections use HostcallError{failed},
-  // which the VM turns into the hostcall_failed trap.
+  // which the VM turns into the hostcall_failed trap. Captured by value so
+  // handlers remain valid after this function returns.
   const auto fail = [] { return HostcallResult{HostcallError{HostcallErrorCode::failed}}; };
 
   // raycast: 7 args (origin, dir, max_dist raw) -> hit distance raw.
@@ -176,7 +177,7 @@ std::vector<HostcallDef> physics_hostcall_defs(PhysicsHostContext& ctx) {
                  HostType::integer},
       .result = HostType::unit,
       .capabilities = capability_physics,
-      .handler = [&fail](HostcallArgs) -> HostcallResult { return fail(); }});
+      .handler = [fail](HostcallArgs) -> HostcallResult { return fail(); }});
 
   return defs;
 }
