@@ -2,11 +2,17 @@ name: Build and test
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
+
+concurrency:
+  group: build-and-test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   dco:
@@ -16,7 +22,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out PokoX
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -60,22 +66,26 @@ jobs:
         run: git config --global core.autocrlf input
 
       - name: Check out PokoX
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # Include tags so exact-HEAD version detection works.
           persist-credentials: false
 
       - name: Set up Python for golden tests
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
       - name: Set up MSYS2 MinGW64
         if: matrix.toolchain == 'mingw'
         id: msys2
-        uses: msys2/setup-msys2@4f806de0a5a7294ffabaff804b38a9b435a73bda # v2.30.0
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
           msystem: MINGW64
+          # MINGW64 is deprecated upstream in favour of UCRT64. Moving runtimes
+          # changes the vcpkg triplet and the C runtime, so it is a separate
+          # change; until then keep the log free of the deprecation warning.
+          suppress-deprecation-warnings: msystem-mingw64
           update: true
           install: >-
             mingw-w64-x86_64-gcc
@@ -92,7 +102,7 @@ jobs:
           $mingwBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Check out pinned vcpkg
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: microsoft/vcpkg
           ref: 4b089e9116ef2715919c32dd6ca3ab98bc341eb8
@@ -108,6 +118,7 @@ jobs:
           cmake -S . -B build-ci -G "Visual Studio 17 2022" -A x64
           "-DCMAKE_TOOLCHAIN_FILE=$env:GITHUB_WORKSPACE/_vcpkg/scripts/buildsystems/vcpkg.cmake"
           -DVCPKG_TARGET_TRIPLET=x64-windows
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           -DPOKO_WITH_DEPENDENCIES=ON -DPOKO_WITH_SDL_PLATFORM=ON -DBUILD_TESTING=ON
           -DPOKO_IMGUI=OFF -DPOKO_DEBUG=OFF -DPOKO_D3D12=OFF
 
@@ -119,11 +130,17 @@ jobs:
           -DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic
           -DVCPKG_HOST_TRIPLET=x64-mingw-dynamic
           -DMINGW_BUILD=TRUE
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           -DPOKO_WITH_DEPENDENCIES=ON -DPOKO_WITH_SDL_PLATFORM=ON -DBUILD_TESTING=ON
           -DPOKO_IMGUI=OFF -DPOKO_DEBUG=OFF -DPOKO_D3D12=OFF
 
-      - name: Build
+      - name: Build MSVC
+        if: matrix.toolchain == 'msvc'
         run: cmake --build build-ci --config Debug --parallel 2
+
+      - name: Build MinGW
+        if: matrix.toolchain == 'mingw'
+        run: cmake --build build-ci --config Debug --parallel 2 -- -k 0
 
       - name: Run tests
         run: ctest --test-dir build-ci -C Debug --output-on-failure --no-tests=error
@@ -140,13 +157,13 @@ jobs:
         run: git config --global core.autocrlf input
 
       - name: Check out PokoX
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Python for golden tests
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -154,6 +171,7 @@ jobs:
         run: >-
           cmake -S . -B build-ci -G "Visual Studio 17 2022" -A x64
           -DBUILD_TESTING=ON
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           -DPOKO_IMGUI=OFF -DPOKO_DEBUG=OFF -DPOKO_D3D12=OFF
 
       - name: Build
@@ -168,13 +186,13 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Check out PokoX
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Python for golden tests
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -194,7 +212,7 @@ jobs:
         run: python -m pip install "python-xlib==0.33" "Pillow==11.3.0"
 
       - name: Check out pinned vcpkg
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: microsoft/vcpkg
           ref: 4b089e9116ef2715919c32dd6ca3ab98bc341eb8
@@ -209,13 +227,14 @@ jobs:
           cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Debug
           "-DCMAKE_TOOLCHAIN_FILE=$GITHUB_WORKSPACE/_vcpkg/scripts/buildsystems/vcpkg.cmake"
           -DVCPKG_TARGET_TRIPLET=x64-linux
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           -DPOKO_WITH_DEPENDENCIES=ON -DPOKO_WITH_SDL_PLATFORM=ON -DBUILD_TESTING=ON
           -DPOKO_WITH_VULKAN_DEMO=ON -DPOKO_WITH_SHADER_ARTIFACTS=ON -DPOKO_WITH_IMGUI_DEMO=ON
           -DPOKO_MUTE_EXHAUSTIVE_TESTS=ON -DPOKO_MUTE_X11_INTERACTION_TESTS=ON
           -DPOKO_IMGUI=ON -DPOKO_DEBUG=ON -DPOKO_D3D12=OFF
 
       - name: Build
-        run: cmake --build build-ci --parallel 2
+        run: cmake --build build-ci --parallel 2 -- -k 0
 
       - name: Run tests under Xvfb (real X11 display for visual tests)
         run: xvfb-run -a ctest --test-dir build-ci --output-on-failure --no-tests=error
@@ -234,7 +253,7 @@ jobs:
       LP_NUM_THREADS: '1'
     steps:
       - name: Check out PokoX
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -247,7 +266,7 @@ jobs:
             libxinerama-dev libxss-dev libxkbcommon-dev xvfb xauth
 
       - name: Set up pinned software graphics environment
-        uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2.0.7
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
         with:
           micromamba-version: '2.0.5-0'
           environment-name: poko-graphics
@@ -264,6 +283,8 @@ jobs:
           install -d -m 700 "$RUNNER_TEMP/poko-runtime"
           echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/poko-runtime" >> "$GITHUB_ENV"
 
+      # Warnings are not errors on this leg: it compiles third-party Diligent
+      # sources as project targets, and the golden image is pinned to g++-11.
       - name: Configure golden build
         run: >-
           cmake -S . -B build-golden -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -283,7 +304,7 @@ jobs:
 
       - name: Upload actual screenshot on failure
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lit-cube-golden-actual
           path: build-golden/lit_cube_actual.png
