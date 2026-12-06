@@ -19,9 +19,12 @@ namespace poko::crash {
 // if the log line that held it was written by a subsystem that did not think
 // about it.
 //
-// The live rings (record_log_line/record_frame) are lock-free and safe to call
-// from any thread including the game loop; a crashed process reads them back
-// through snapshot_log/snapshot_frames without allocating a lock.
+// The live rings (record_log_line/record_frame) are spinlock-guarded and safe
+// to call from any thread including the game loop. The crash handler runs on
+// the faulting thread, which may have died while holding one of those locks,
+// so snapshot_log/snapshot_frames never block: they try the lock for a bounded
+// number of spins and, if it is still held, omit that section rather than
+// hang the handler and lose the whole report.
 inline constexpr std::size_t kMaxReportBytes = 10u * 1024u * 1024u;
 inline constexpr std::size_t kMaxLogLines = 1000;
 inline constexpr std::size_t kMaxFrameSamples = 60;
@@ -109,6 +112,9 @@ WriteErrc write_crash_dir(const std::string& dir, const Report& report,
                           std::string* written_path = nullptr) noexcept;
 
 // Live rings. Every function is noexcept and safe before install().
+// The snapshot_* readers are non-blocking (see the note above): when the ring
+// lock is held by a thread that will never release it, they leave `out`
+// untouched instead of waiting.
 void record_log_line(std::string_view line) noexcept;
 void record_frame(FrameSample sample) noexcept;
 void set_build_id(std::string_view build_id) noexcept;
