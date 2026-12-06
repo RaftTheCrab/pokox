@@ -155,11 +155,31 @@ Result lex(std::string_view input, LexOptions options) {
   out.push_back({TokenKind::end,c.p,c.p.byte}); return out;
 }
 std::string_view name(TokenKind k) {
-  constexpr auto names=std::to_array<std::string_view>({std::string_view{"identifier"},"keyword","integer","floating","string","doc_comment","punctuation","operator","end"});
-  return names.at(static_cast<std::size_t>(k));
+  switch (k) {
+    case TokenKind::identifier: return "identifier";
+    case TokenKind::keyword: return "keyword";
+    case TokenKind::integer: return "integer";
+    case TokenKind::floating: return "floating";
+    case TokenKind::string_literal: return "string";
+    case TokenKind::doc_comment: return "doc_comment";
+    case TokenKind::punctuation: return "punctuation";
+    case TokenKind::op: return "operator";
+    case TokenKind::end: return "end";
+  }
+  return "unknown";
 }
 std::string_view name(ErrorCode k) {
-  constexpr auto names=std::to_array<std::string_view>({std::string_view{"invalid_utf8"},"bom","unexpected_character","invalid_number","unterminated_string","invalid_escape","unterminated_comment","unterminated_interpolation","source_too_large"});
-  return names.at(static_cast<std::size_t>(k));
+  switch (k) {
+    case ErrorCode::invalid_utf8: return "invalid_utf8";
+    case ErrorCode::bom: return "bom";
+    case ErrorCode::unexpected_character: return "unexpected_character";
+    case ErrorCode::invalid_number: return "invalid_number";
+    case ErrorCode::unterminated_string: return "unterminated_string";
+    case ErrorCode::invalid_escape: return "invalid_escape";
+    case ErrorCode::unterminated_comment: return "unterminated_comment";
+    case ErrorCode::unterminated_interpolation: return "unterminated_interpolation";
+    case ErrorCode::source_too_large: return "source_too_large";
+  }
+  return "unknown";
 }
 } // namespace poko::mute
