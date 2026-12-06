@@ -1,0 +1,71 @@
+name: Bakery asset build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "assets/sprites/bakery/source/**"
+      - "assets/sprites/scripts/build_bakery_sprites.py"
+      - ".github/workflows/bakery-assets.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bakery-assets-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out the asset sources
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the deterministic renderer
+        run: python -m pip install --disable-pip-version-check --no-cache-dir cairosvg pillow
+
+      - name: Validate SVG masters and render PNGs
+        run: python assets/sprites/scripts/build_bakery_sprites.py
+
+      - name: Commit refreshed runtime assets
+        shell: bash
+        run: |
+          git add \
+            assets/sprites/bakery/background_wide.png \
+            assets/sprites/bakery/background_tall.png \
+            assets/sprites/bakery/bun.png \
+            assets/sprites/bakery/bun_icon.png \
+            assets/sprites/bakery/oven.png \
+            assets/sprites/bakery/oven_unlit.png \
+            assets/sprites/bakery/sparkle.png \
+            assets/sprites/bakery/panel.png \
+            assets/sprites/bakery/panel_hud.png \
+            assets/sprites/bakery/button.png \
+            assets/sprites/bakery/button_press.png \
+            assets/sprites/bakery/tab_active.png \
+            assets/sprites/bakery/tab_idle.png \
+            assets/sprites/bakery/tray.png \
+            assets/sprites/bakery/progress_track.png \
+            assets/sprites/bakery/progress_fill.png \
+            assets/sprites/bakery/preview.png \
+            assets/sprites/bakery/manifest.json
+          if git diff --cached --quiet; then
+            echo "Runtime sprites already match their SVG masters."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "GAME-03: regenerate Bakery runtime sprites [skip ci]"
+          git push
