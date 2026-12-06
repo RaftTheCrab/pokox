@@ -2,6 +2,8 @@
 
 #include "poko/mute/bytecode.hpp"
 #include "poko/mute/ssa.hpp"
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace poko::mute {

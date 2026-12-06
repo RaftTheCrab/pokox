@@ -7,6 +7,7 @@
 
 #include "poko/identity/account_record.hpp"
 
+#include <cstdint>
 #include <map>
 #include <mutex>
 #include <optional>

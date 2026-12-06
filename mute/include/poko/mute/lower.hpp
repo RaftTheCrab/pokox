@@ -2,6 +2,7 @@
 
 #include "poko/mute/ssa.hpp"
 #include "poko/mute/statement.hpp"
+#include <cstdint>
 #include <span>
 #include <string>
 #include <utility>

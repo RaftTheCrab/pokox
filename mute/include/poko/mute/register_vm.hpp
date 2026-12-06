@@ -2,6 +2,8 @@
 #include "poko/mute/bytecode.hpp"
 #include "poko/mute/hostcall.hpp"
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <span>
 #include <variant>
 namespace poko::mute {
