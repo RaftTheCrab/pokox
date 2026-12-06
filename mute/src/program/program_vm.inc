@@ -9,6 +9,12 @@ enum class VmOp : std::uint8_t {
 struct VmInstruction {
   VmOp op; Position pos{}; std::string_view text{};
   std::size_t a=0,b=0;
+  // MUT-07: resolved integer-literal value, valid only when `resolved` is set.
+  // Lets VmOp::literal / negative_literal store a constant instead of re-parsing
+  // ins.text on every execution. Left unresolved when compile-time evaluation
+  // would trap, so the runtime still reports that error at the same point.
+  NumericValue value{};
+  bool resolved=false;
 };
 using VmCode=std::vector<VmInstruction>;
 struct CompiledProgram { std::vector<VmCode> functions; VmCode main; };
@@ -29,6 +35,20 @@ class ProgramCompiler {
   std::size_t emit(VmOp op,Position pos,std::string_view text={},std::size_t a=0,std::size_t b=0) {
     if (code_->size()>=131072) fail("compile","instruction_limit",pos);
     code_->push_back(VmInstruction{op,pos,text,a,b});return code_->size()-1;
+  }
+  // Resolve a constant integer literal at compile time so the hot path does not
+  // re-parse it on every execution. On failure (e.g. an out-of-range literal)
+  // the instruction stays unresolved and the runtime reports the error itself,
+  // keeping behaviour identical to the reference Runner.
+  void resolve_literal(std::size_t index,bool negative) {
+    auto& ins=(*code_)[index];
+    try {
+      ins.value=negative ? Runner::arithmetic(std::string("-")+std::string(ins.text),ins.pos)
+                         : Runner::arithmetic(ins.text,ins.pos);
+      ins.resolved=true;
+    } catch (const Failure&) {
+      ins.resolved=false;
+    }
   }
   std::size_t reserve(Position pos) {
     if (used_>=256) fail("compile","register_limit",pos);
@@ -52,13 +72,18 @@ class ProgramCompiler {
     emit(VmOp::expr_enter,e.pos);
     std::size_t result=0;
     switch (e.kind) {
-      case Expr::Kind::integer: case Expr::Kind::boolean: case Expr::Kind::variable:
+      case Expr::Kind::integer: case Expr::Kind::boolean: case Expr::Kind::variable: {
         result=reserve(e.pos);
-        emit(e.kind==Expr::Kind::integer ? VmOp::literal : e.kind==Expr::Kind::boolean ? VmOp::boolean : VmOp::load_local,e.pos,e.text,result);
+        const auto op=e.kind==Expr::Kind::integer ? VmOp::literal : e.kind==Expr::Kind::boolean ? VmOp::boolean : VmOp::load_local;
+        const auto idx=emit(op,e.pos,e.text,result);
+        if (op==VmOp::literal) resolve_literal(idx,false);
         break;
+      }
       case Expr::Kind::unary:
         if (e.text=="-" && p_.exprs[e.left].kind==Expr::Kind::integer) {
-          result=reserve(e.pos);emit(VmOp::negative_literal,e.pos,p_.exprs[e.left].text,result);
+          result=reserve(e.pos);
+          const auto idx=emit(VmOp::negative_literal,e.pos,p_.exprs[e.left].text,result);
+          resolve_literal(idx,true);
         } else {
           result=expr(e.left,depth+1);emit(VmOp::unary,e.pos,e.text,result);
         }
@@ -168,8 +193,8 @@ class ProgramVm {
           ++eval_depth_;break;
         case VmOp::depth_leave:--eval_depth_;break;
         case VmOp::step:step(ins.pos);break;
-        case VmOp::literal:r[ins.a]=Runner::arithmetic(ins.text,ins.pos);break;
-        case VmOp::negative_literal:r[ins.a]=Runner::arithmetic(std::string("-")+std::string(ins.text),ins.pos);break;
+        case VmOp::literal:r[ins.a]=ins.resolved?ins.value:Runner::arithmetic(ins.text,ins.pos);break;
+        case VmOp::negative_literal:r[ins.a]=ins.resolved?ins.value:Runner::arithmetic(std::string("-")+std::string(ins.text),ins.pos);break;
         case VmOp::boolean:r[ins.a]=(ins.text=="true");break;
         case VmOp::load_local:{auto* l=find(frame,ins.text);if (!l) fail("runtime","unknown_local",ins.pos);r[ins.a]=l->value;break;}
         case VmOp::unary: {
