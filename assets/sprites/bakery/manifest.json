@@ -1,0 +1,89 @@
+{
+  "asset": {
+    "name": "Poko Bakery",
+    "style": "storybook patisserie, gouache shading, golden-hour hearth light",
+    "version": "2.0",
+    "generator": "assets/sprites/scripts/build_bakery_sprites.py",
+    "rule": "assets/rules/bakery_click.mute"
+  },
+  "palette": {
+    "cocoa": "#3A2317",
+    "dough_dark": "#B9743A",
+    "dough": "#E2A45F",
+    "dough_light": "#F8D9A4",
+    "glaze_dark": "#8A3B0C",
+    "glaze": "#C9761F",
+    "glaze_light": "#F5A94F",
+    "cream": "#FDF3DF",
+    "stone": "#E4D2B4",
+    "stone_light": "#FBF0DA",
+    "stone_dark": "#B79A74",
+    "mortar": "#8E7455",
+    "sage": "#C6D0BA",
+    "hearth": "#FF9A3C"
+  },
+  "sprites": {
+    "bun.png": {
+      "size": [
+        512,
+        512
+      ],
+      "use": "click target; press scale 0.94 over 90 ms"
+    },
+    "bun_icon.png": {
+      "size": [
+        64,
+        64
+      ],
+      "use": "bun counter glyph"
+    },
+    "oven.png": {
+      "size": [
+        512,
+        512
+      ],
+      "use": "owned oven, level >= 1"
+    },
+    "oven_unlit.png": {
+      "size": [
+        512,
+        512
+      ],
+      "use": "first upgrade offer, level == 0"
+    },
+    "sparkle.png": {
+      "size": [
+        256,
+        256
+      ],
+      "use": "one-shot hit burst, 220 ms, additive"
+    },
+    "background_wide.png": {
+      "size": [
+        1600,
+        900
+      ],
+      "use": "16:9 shell and desktop"
+    },
+    "background_tall.png": {
+      "size": [
+        900,
+        1600
+      ],
+      "use": "9:16 phone, counter anchors the bottom"
+    }
+  },
+  "anchor": {
+    "bun": "centre, contact shadow baked in at y +0.58",
+    "oven": "base at y +0.63 on the canvas",
+    "background": "counter lip at 78% height, niche centre clear for the bun"
+  },
+  "notes": {
+    "lighting": "warm key from the upper left, cool shadow, hearth bounce in the oven",
+    "outline": "tinted cocoa at 35-45% alpha, never pure black",
+    "bun": "creased crown, sesame, flour dust, glaze pooling in the crease, crumb crack",
+    "oven": "irregular brick courses with recessed mortar and keystone; lit mouth has logs, embers and three flame layers",
+    "oven_unlit": "closed plank door with iron hinges and ring handle, cool rim light",
+    "background": "re-laid-out per aspect ratio, not cropped; window shafts and dust motes carry depth"
+  }
+}

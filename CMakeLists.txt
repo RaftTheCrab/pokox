@@ -409,7 +409,8 @@ if(POKO_WITH_SDL_PLATFORM)
     client/windows/bridge/tools/demo_window.cpp
     engine/render/src/camera.cpp)
   target_include_directories(pokox_demo_window PRIVATE engine/render/include)
-  target_link_libraries(pokox_demo_window PRIVATE poko_client_demo_loop SDL3::SDL3)
+  target_link_libraries(pokox_demo_window PRIVATE poko_client_demo_loop poko_resource
+    SDL3::SDL3)
   set_target_properties(pokox_demo_window PROPERTIES CXX_EXTENSIONS OFF)
 endif()
 

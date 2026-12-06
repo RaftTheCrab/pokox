@@ -327,4 +327,6 @@ bool DemoLoop::set_camera_aim(const mute::CameraView& view) noexcept {
 }
 const scene::World& DemoLoop::scene_world() const noexcept { return impl_->world; }
 
+const scene::AssetTable& DemoLoop::assets() const noexcept { return impl_->assets; }
+
 }  // namespace poko::shell
