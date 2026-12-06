@@ -16,13 +16,13 @@
         {
           "id": "title",
           "type": "Label",
-          "text": "Poko Bakery",
+          "text": "@game.bakery.title",
           "layout": {"anchor": "Left", "width": 220, "height": 32}
         },
         {
           "id": "level_label",
           "type": "Label",
-          "text": "Oven Lv",
+          "text": "@game.bakery.level",
           "bind": "level",
           "layout": {"anchor": "Left", "width": 180, "height": 32, "offset": {"x": 236}}
         },
@@ -35,7 +35,7 @@
         {
           "id": "bun_count",
           "type": "Label",
-          "text": "Buns",
+          "text": "@game.bakery.buns",
           "bind": "buns",
           "layout": {"anchor": "Right", "width": 140, "height": 32}
         }
@@ -54,13 +54,13 @@
     {
       "id": "shelf_card",
       "type": "Panel",
-      "layout": {"anchor": "Top", "width": 560, "height": 300, "offset": {"y": 134}},
+      "layout": {"anchor": "Top", "width": 440, "height": 240, "offset": {"y": 128}},
       "style": {"theme": "classic", "bevel": true, "padding": 16}
     },
     {
       "id": "shelf",
       "type": "InventoryGrid",
-      "layout": {"anchor": "Top", "width": 520, "height": 260, "offset": {"y": 150}},
+      "layout": {"anchor": "Top", "width": 400, "height": 200, "offset": {"y": 148}},
       "columns": 4,
       "listSource": "buns",
       "children": [
@@ -77,8 +77,8 @@
     {
       "id": "hint",
       "type": "Label",
-      "text": "Bake buns, then spend them on upgrades to bake faster.",
-      "layout": {"anchor": "Bottom", "width": 560, "height": 28, "offset": {"y": 84}}
+      "text": "@game.bakery.shop_hint",
+      "layout": {"anchor": "Bottom", "width": 400, "height": 28, "offset": {"y": 80}}
     },
     {
       "id": "buy",

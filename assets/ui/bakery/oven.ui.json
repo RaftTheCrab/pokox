@@ -16,13 +16,13 @@
         {
           "id": "title",
           "type": "Label",
-          "text": "Poko Bakery",
+          "text": "@game.bakery.title",
           "layout": {"anchor": "Left", "width": 220, "height": 32}
         },
         {
           "id": "level_label",
           "type": "Label",
-          "text": "Oven Lv",
+          "text": "@game.bakery.level",
           "bind": "level",
           "layout": {"anchor": "Left", "width": 180, "height": 32, "offset": {"x": 236}}
         },
@@ -35,7 +35,7 @@
         {
           "id": "bun_count",
           "type": "Label",
-          "text": "Buns",
+          "text": "@game.bakery.buns",
           "bind": "buns",
           "layout": {"anchor": "Right", "width": 140, "height": 32}
         }
@@ -54,32 +54,32 @@
     {
       "id": "bake_progress",
       "type": "ProgressBar",
-      "layout": {"anchor": "Top", "width": "70%", "height": 28, "offset": {"y": 150}},
+      "layout": {"anchor": "Top", "width": "50%", "height": 28, "offset": {"y": 138}},
       "bind": "clicks",
       "style": {"theme": "classic"}
     },
     {
       "id": "oven_card",
       "type": "Panel",
-      "layout": {"anchor": "TopRight", "width": 280, "height": 300, "offset": {"y": 210}},
-      "style": {"theme": "classic", "bevel": true, "padding": 16}
+      "layout": {"anchor": "BottomRight", "width": 208, "height": 248, "offset": {"y": 80}},
+      "style": {"theme": "classic", "bevel": true}
     },
     {
       "id": "oven_art",
       "type": "Image",
-      "layout": {"anchor": "TopRight", "width": 240, "height": 240, "offset": {"y": 230}},
+      "layout": {"anchor": "BottomRight", "width": 208, "height": 208, "offset": {"y": 100}},
       "style": {"nineSlice": {"image": "assets/sprites/bakery/oven.png", "left": 6, "top": 6, "right": 6, "bottom": 6}}
     },
     {
       "id": "rate_label",
       "type": "Label",
-      "text": "Every oven level bakes extra buns, even while you are away.",
-      "layout": {"anchor": "Left", "width": 560, "height": 30, "offset": {"y": 250}}
+      "text": "@game.bakery.oven_hint",
+      "layout": {"anchor": "TopLeft", "width": 400, "height": 64, "offset": {"y": 210}}
     },
     {
       "id": "bake",
       "type": "BevelButton",
-      "text": "Bake a Bun",
+      "text": "@game.bakery.bake",
       "layout": {"anchor": "Bottom", "width": 360, "height": 88},
       "style": {"theme": "classic", "bevel": true},
       "events": {"clicked": "click"}

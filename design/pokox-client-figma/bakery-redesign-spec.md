@@ -1,102 +1,110 @@
 # Poko Bakery clicker UI redesign
 
-Implementation spec for the GAME-01/GAME-02 Bakery clicker screens
-(`assets/ui/bakery/shop.ui.json`, `assets/ui/bakery/oven.ui.json`). This stands
-in for a Figma file: the layout is expressed directly in the shipped `.ui.json`
-documents so it compiles through the C++ retained-mode runtime, and the
-wireframe below is the visual reference.
+Implementation reference for the GAME-01/GAME-02 Bakery clicker screens:
 
-## Problem with the original screens
+- `assets/ui/bakery/shop.ui.json`
+- `assets/ui/bakery/oven.ui.json`
 
-- No background or framing; labels and the bun grid floated on the bare window
-  color.
-- Flat information hierarchy: the bun balance, oven level and bake progress were
-  same-weight labels stacked by raw `offset.y` with no grouping.
-- The bun shelf sat hard against the top-left with no tray, and the primary
-  actions had no HUD context above them.
+The visual plan was produced as a Mermaid wireframe, then implemented directly in PokoX's retained-mode `.ui.json` format. This avoids a Figma plugin dependency while keeping the screen hierarchy and dimensions reviewable in source control.
 
-## Redesign principles
+## Design goals
 
-1. **Persistent HUD.** A bevelled header bar carries the title, the oven level
-   (`level`) on the left and the bun balance (`buns`) with the `bun_icon` glyph
-   on the right, so the player's two key numbers are always in the same place.
-2. **Grouped navigation.** The three-tab `TabStrip` sits directly under the HUD
-   as one band instead of floating at the top edge.
-3. **Framed focus area.** A centred `shelf_card` / `oven_card` panel frames the
-   bun shelf and the oven art, giving the main content a tray to live in.
-4. **Clear primary action.** The bake / buy / upgrade buttons are large and
-   anchored to the bottom edge, with a one-line hint explaining the loop.
-5. **Painted backdrop.** `background_wide.png` is applied as the root panel's
-   nine-slice so every screen reads as the bakery, not a blank form.
+1. Put the player's bun balance and oven level in a persistent HUD.
+2. Keep Shop, Oven and Upgrades navigation in the same position on both screens.
+3. Give the bun shelf and oven art a framed focal area instead of leaving them on a bare canvas.
+4. Make the primary clicker actions large and easy to target.
+5. Preserve the existing Mute bindings, event handlers and automated layout contracts.
+6. Fit both supported test viewports: 1280×720 and 960×540.
 
-## Screen map
-
-### Shop (`bakery_shop`)
-
-| Region | Node | Layout |
-|---|---|---|
-| Backdrop | root `Panel` | `background_wide.png`, padding 16 |
-| HUD | `hud` | Top, fill x 56; title + `level_label` (bind `level`) + `bun_icon` + `bun_count` (bind `buns`) |
-| Tabs | `tabs` | Top, fill x 52, offset y 68; Shop / Oven / Upgrades |
-| Shelf tray | `shelf_card` | Top, 560 x 300, offset y 134 |
-| Bun shelf | `shelf` | Top, 520 x 260, offset y 150; `InventoryGrid` 4 cols x 8 bun slots, source `buns` |
-| Hint | `hint` | Bottom, offset y 84 |
-| Buy | `buy` | BottomLeft, 260 x 64, `clicked -> buy` |
-| Upgrade | `upgrade` | BottomRight, 260 x 64, `clicked -> upgrade` |
-
-### Oven (`bakery_oven`)
-
-| Region | Node | Layout |
-|---|---|---|
-| Backdrop | root `Panel` | `background_wide.png`, padding 16 |
-| HUD | `hud` | Top, fill x 56; same balance + level cluster |
-| Tabs | `tabs` | Top, fill x 52, offset y 68; Oven / Shop / Upgrades |
-| Bake progress | `bake_progress` | Top, 70% x 28, offset y 150, bind `clicks` |
-| Oven frame | `oven_card` | TopRight, 280 x 300, offset y 210 |
-| Oven art | `oven_art` | TopRight, 240 x 240, offset y 230, `oven.png` |
-| Mechanic note | `rate_label` | Left, offset y 250 |
-| Bake | `bake` | Bottom, 360 x 88, `clicked -> click` |
-
-## Contract notes (why the layout is shaped this way)
-
-`pokox_bakery_screens_test` pins the structure, so the redesign works within it:
-
-- Root ids stay `bakery_shop` / `bakery_oven` with panel padding 16.
-- `tabs`, `shelf`, `buy`, `upgrade` (shop) and `bake_progress`, `oven_art`,
-  `bake` (oven) remain **direct children of the root panel**, because the test
-  checks their boxes against the root content box. HUD-only labels
-  (`bun_count`, `level_label`) may be nested since only their binds are checked.
-- `tabs` carries no padding so each tab keeps full strip height and equal width.
-- `oven_art` keeps `offset.x == 0` so its right edge stays flush at
-  `root.width - 16`; the `oven_card` behind it is purely decorative.
-- Only `buns`, `level`, `clicks` are bound, and no unknown keys are used, so
-  binding resolution succeeds and parse warnings stay empty.
-
-## Wireframe
+## Mermaid wireframe
 
 ```mermaid
-flowchart LR
-  subgraph OVEN["OVEN SCREEN - 1280 x 720"]
+flowchart TB
+  subgraph SHOP["SHOP SCREEN"]
     direction TB
-    OH["HUD: Poko Bakery - Bun balance - Oven level"]
-    subgraph OM["GAMEPLAY WORKSPACE"]
-      direction LR
-      OC["BAKE PROGRESS + primary Bake a Bun action"]
-      OU["OVEN FRAME: artwork, output, next upgrade"]
-    end
-    ON["BOTTOM: Bake a Bun"]
-    OH --> OM --> ON
+    S1["HUD bar 56px: title + oven level | bun icon + bun balance"]
+    S2["Tab strip 52px: Shop / Oven / Upgrades"]
+    S3["Centred tray 440x240 with 4x2 bun shelf of 100px square slots"]
+    S4["Hint line: bake buns, spend them on upgrades"]
+    S5["Buy 260x64 (bottom left) --- Upgrade 260x64 (bottom right)"]
+    S1 --> S2 --> S3 --> S4 --> S5
   end
-  subgraph SHOP["SHOP SCREEN - 1280 x 720"]
+  subgraph OVEN["OVEN SCREEN"]
     direction TB
-    SH["HUD: Poko Bakery - Bun balance - Oven level"]
-    subgraph SM["SHOP WORKSPACE"]
-      direction LR
-      SC["BUN SHELF: 4 x 2 tray of bun slots"]
-      SU["HINT + Buy / Upgrade actions"]
-    end
-    SN["BOTTOM: Buy - Upgrade"]
-    SH --> SM --> SN
+    O1["HUD bar 56px: title + oven level | bun icon + bun balance"]
+    O2["Tab strip 52px: Oven / Shop / Upgrades"]
+    O3["Bake progress bar 50% width + clicks readout"]
+    O4["Oven plinth 208x248 with 208px oven art, pinned bottom right"]
+    O5["Mechanic note, top left column"]
+    O6["Bake 360x88 (bottom centre)"]
+    O1 --> O2 --> O3 --> O5 --> O6
+    O3 -.-> O4
   end
-  OVEN ~~~ SHOP
+  SHOP ~~~ OVEN
 ```
+
+## Shared shell
+
+| Element | Anchor | Size | Purpose |
+|---|---:|---:|---|
+| Root panel | Viewport | Full viewport | Classic theme, 16 px padding and bakery background |
+| HUD | Top | Fill × 56 | Persistent title, level and bun balance |
+| Title | Left in HUD | 220 × 32 | `@game.bakery.title` |
+| Level | Left in HUD, x +236 | 180 × 32 | `level` binding with localised label |
+| Bun icon | Right in HUD, x +148 inward | 32 × 32 | Visual currency marker |
+| Bun count | Right in HUD | 140 × 32 | `buns` binding with localised label |
+| Tabs | Top, y +68 | Fill × 52 | Three equal navigation targets |
+
+The HUD uses 16 px horizontal and 8 px vertical padding. At 960 px wide, the left group ends at x=448 and the right group starts at x=748, leaving a 300 px safety gap. The same shell is used on both screens to prevent the interface from shifting when the player changes tabs.
+
+## Shop screen
+
+| Element | Anchor | Size | Position/behaviour |
+|---|---:|---:|---|
+| Shelf card | Top | 440 × 240 | y +128, centred |
+| Bun shelf | Top | 400 × 200 | y +148, centred inside the card |
+| Bun slots | Grid | 100 × 100 at 960×540 | 4 columns × 2 rows |
+| Hint | Bottom | 400 × 28 | 80 px above the content bottom |
+| Buy | Bottom-left | 260 × 64 | Calls `buy` |
+| Upgrade | Bottom-right | 260 × 64 | Calls `upgrade` |
+
+At 960×540, the shelf card occupies y=144..384, the hint occupies y=416..444 and the action buttons occupy y=460..524. This leaves 32 px between the card and hint, and 16 px between the hint and buttons. The original redesign's shelf and hint overlap is therefore removed.
+
+The `InventoryGrid` remains a direct child of the root because `pokox_bakery_screens_test` checks its root-relative bounds. Its 400×200 box produces eight equal 100 px square cells at the narrow test viewport.
+
+## Oven screen
+
+| Element | Anchor | Size | Position/behaviour |
+|---|---:|---:|---|
+| Bake progress | Top | 50% × 28 | y +138, bound to `clicks` |
+| Oven plinth | Bottom-right | 208 × 248 | 80 px above content bottom |
+| Oven art | Bottom-right | 208 × 208 | 100 px above content bottom |
+| Mechanic note | Top-left | 400 × 64 | y +210 |
+| Bake | Bottom | 360 × 88 | Calls `click` |
+
+At 960×540, the mechanic note occupies y=226..290 and the Bake button occupies y=416..504, so they no longer overlap. The oven occupies the right column while the mechanic note stays in the left column. The oven art's right edge remains exactly 16 px from the viewport edge, preserving the existing automated contract.
+
+The Bake button returns to the existing `@game.bakery.bake` key. New static labels also use `@game.bakery.*` keys rather than embedding English copy in the UI document.
+
+## Preserved runtime contracts
+
+- Root ids remain `bakery_shop` and `bakery_oven`.
+- Root padding remains 16 px.
+- Tabs, shelf, Buy, Upgrade, bake progress, oven art and Bake remain direct root children where required by the screen test.
+- The shop shelf remains a four-column `InventoryGrid` with eight bun images and `listSource: "buns"`.
+- State binds remain `buns`, `level` and `clicks`.
+- Event handlers remain `buy`, `upgrade` and `click`.
+- Existing sprite paths remain under `assets/sprites/bakery/`.
+- No unsupported UI document fields were introduced.
+
+## Visual language
+
+The screens retain PokoX's classic bevel theme and use the existing painted bakery background. The intended hierarchy is:
+
+1. Persistent economy and progression in the HUD.
+2. Navigation directly below the HUD.
+3. One strong visual focus area per screen.
+4. Supporting guidance below or beside the focus area.
+5. Large primary actions at the bottom edge.
+
+This is a source-level design implementation. It has been checked against the layout solver's anchor rules and the existing screen-test assertions, but it still needs an actual renderer screenshot before pixel-level visual acceptance.
