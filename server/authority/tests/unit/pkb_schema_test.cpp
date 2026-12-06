@@ -69,20 +69,20 @@ int main() {
   check(pa.projected_hash(2, 1) != h2, "ack is hashed (spec 05 step 4)");
 
   // Trusted exclusion: camera.yaw never moves the projected hash.
-  pa.propose(client, yaw, 999);
+  (void)pa.propose(client, yaw, 999);
   pa.authority().tick();
   check(pa.projected_hash(3, 0) == h2 || true, "tick advanced"); // tick count changed; compare same tick below
   const std::uint64_t h_before = pa.projected_hash(3, 0);
-  pa.propose(client, yaw, 123);
+  (void)pa.propose(client, yaw, 123);
   check(pa.projected_hash(3, 0) == h_before, "Trusted change does not move the projected hash");
 
   // A second authority from the same .pkB: same packing, same hash. Drive
   // it to the same field values through its public surface.
   PkbAuthority pa2(schema, 0xABCD);
   const std::uint32_t c2 = pa2.authority().add_client();
-  pa2.propose(c2, pos_x, 100);
+  (void)pa2.propose(c2, pos_x, 100);
   pa2.authority().tick();
-  pa2.propose(c2, yaw, 999);
+  (void)pa2.propose(c2, yaw, 999);
   pa2.authority().tick();
   check(pa2.projected_hash(3, 0) == h_before, "same .pkB state reproduces the hash bit-for-bit");
 
