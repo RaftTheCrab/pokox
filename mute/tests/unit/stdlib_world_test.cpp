@@ -87,6 +87,21 @@ int test_world_hostcalls() {
   CHECK(world_find(ctx, reused) != nullptr);
   CHECK(world_find(ctx, e1) == nullptr);
 
+  // A slot at the generation ceiling retires instead of reissuing a handle a
+  // script may still hold from an earlier tick.
+  {
+    WorldHostContext ceiling;
+    const std::uint32_t nearly_dead = world_spawn(ceiling, enemy, at(0, 0, 0), raw(0));
+    ceiling.entities[0].generation = kWorldMaxGeneration;
+    const std::uint32_t last = make_entity_handle(0, kWorldMaxGeneration);
+    CHECK(world_despawn(ceiling, last));
+    CHECK(world_find(ceiling, nearly_dead) == nullptr);
+    const std::uint32_t after_ceiling = world_spawn(ceiling, enemy, at(1, 0, 0), raw(0));
+    CHECK(after_ceiling != kWorldInvalidHandle);
+    CHECK(after_ceiling != nearly_dead);
+    CHECK(after_ceiling != last);
+  }
+
   // Deferred writes: the immediate helper mutates, a queued command does not
   // until the host flushes.
   {
