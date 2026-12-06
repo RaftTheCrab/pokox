@@ -2496,7 +2496,7 @@ endif()
 # every open share at the last price minus the 15% tax (treasury -> player);
 # the pure planner turns the exchange's snapshot into balanced intents, and
 # posting them is the exchange's job.
-add_library(poko_mod_hash_key STATIC
+  add_library(poko_mod_hash_key STATIC
     server/mod/src/hash_key.cpp)
   target_include_directories(poko_mod_hash_key PUBLIC
     server/mod/include server/net/include)
@@ -2644,7 +2644,7 @@ add_library(poko_mod_hash_key STATIC
   target_compile_features(poko_economy_dividend PUBLIC cxx_std_20)
   set_target_properties(poko_economy_dividend PROPERTIES CXX_EXTENSIONS OFF)
   target_link_libraries(poko_economy_dividend PUBLIC poko_economy_ledger)
- 
+
 if(WIN32)
   add_library(poko_publishing_takedown STATIC
     server/publishing/src/takedown.cpp)
