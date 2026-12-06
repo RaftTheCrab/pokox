@@ -1,15 +1,20 @@
 // EXC-04: the +/-10% / 24h breaker and the 5% position cap.
 #include "poko/economy/market.hpp"
 
-#include <array>
-
 namespace poko::economy {
 
 std::string_view name(TradeError error) {
-  static constexpr std::array<std::string_view, 4> kNames{
-      "none", "bad_price", "breaker_tripped", "position_cap"};
-  const auto index = static_cast<std::size_t>(error);
-  return index < kNames.size() ? kNames[index] : "unknown";
+  switch (error) {
+    case TradeError::none:
+      return "none";
+    case TradeError::bad_price:
+      return "bad_price";
+    case TradeError::breaker_tripped:
+      return "breaker_tripped";
+    case TradeError::position_cap:
+      return "position_cap";
+  }
+  return "unknown";
 }
 
 std::int64_t MarketGuard::reference(std::string_view game,
