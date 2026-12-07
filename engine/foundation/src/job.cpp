@@ -12,6 +12,8 @@ namespace {
 
 constexpr std::uint32_t kMaxWorkers = 64;
 constexpr std::uint32_t kMaxSlots = 0xFFFF;  // index fits the token's low half
+constexpr std::uint64_t kIndexMask = 0xFFFFull;
+constexpr std::uint32_t kGenerationShift = 16;
 
 struct Slot {
   enum class State : std::uint8_t { free, queued, running, done };
@@ -23,7 +25,8 @@ struct Slot {
 };
 
 JobSystem::Token encode(std::uint32_t generation, std::uint32_t index) {
-  return (generation << 16) | index;
+  return (static_cast<JobSystem::Token>(generation) << kGenerationShift) |
+         static_cast<JobSystem::Token>(index);
 }
 
 }  // namespace
@@ -50,10 +53,13 @@ struct JobSystem::Impl {
 
   // Null for a null, stale or retired token. Caller holds the mutex.
   Slot* live(Token token) {
-    const std::uint32_t index = token & 0xFFFFu;
+    const std::uint32_t index =
+        static_cast<std::uint32_t>(token & kIndexMask);
     if (index == 0 || index > slots.size()) return nullptr;
     Slot& slot = slots[index - 1];
-    if (slot.generation != (token >> 16)) return nullptr;
+    const std::uint32_t generation =
+        static_cast<std::uint32_t>(token >> kGenerationShift);
+    if (slot.generation != generation) return nullptr;
     if (slot.state == Slot::State::free) return nullptr;
     return &slot;
   }
@@ -83,9 +89,7 @@ struct JobSystem::Impl {
       slot.body = nullptr;
       slot.deps = 0;
       slot.dependents.clear();
-      // Masked to the 16 bits encode() keeps, so a retired slot never
-      // produces a token whose generation field aliases another slot's.
-      slot.generation = (slot.generation + 1) & 0xFFFFu;
+      ++slot.generation;  // unsigned wrap is defined after 2^32 retirements
     }
     ready.clear();
   }

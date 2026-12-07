@@ -25,9 +25,9 @@ namespace poko::job {
 // blocks until every outstanding job completed and then retires the finished
 // slots, which invalidates their tokens; the next submit() reuses those slots
 // with a new generation. A stale token handed to wait() reports false and one
-// handed to submit() as a dependency yields a null token, so a recycled slot is
-// never addressed by an old token until its 16-bit generation wraps (65,536
-// retirements of that slot).
+// handed to submit() as a dependency yields a null token. The token stores a
+// 32-bit generation and 16-bit slot index; aliasing therefore requires 2^32
+// retirements of the same slot instead of the old 2^16 bound.
 //
 // Sizing: the system is created with an explicit worker count. 0 runs bodies
 // inline on the submitting thread in submission order (a single-threaded
@@ -44,7 +44,7 @@ namespace poko::job {
 // the worker thread, because that would terminate the process.
 class JobSystem {
  public:
-  using Token = std::uint32_t;
+  using Token = std::uint64_t;
 
   // Null token: what submit() returns for an invalid dependency, and never a
   // valid handle.
