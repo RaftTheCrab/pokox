@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e8b73a9b1b0b0b0a1a1a1a1a1a1a1a1a1a
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -132,7 +132,7 @@ jobs:
           grep -q 'std::size_t{10} \* 1024 \* 1024' engine/foundation/include/poko/foundation/crash.hpp
           grep -q 'performance-no-int-to-ptr' client/android/jni/src/poko_jni_bridge.cpp
           grep -q 'bugprone-reserved-identifier' client/android/jni/include/poko/android/jni_compat.hpp
-          echo "--- cbor.cpp diff ---"
+          echo "--- changed files ---"
           git --no-pager diff --stat
           echo "all six replacements verified in place"
 
