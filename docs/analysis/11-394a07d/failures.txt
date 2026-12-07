@@ -1,0 +1,108 @@
+Translation units that failed to parse: 0
+
+=== ERROR LINES FROM JOB LOGS ===
+;
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9812214Z   108 |     CHECK(r.error == Error::none && r.value.type == Type::real && r.value.real == 1.0);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9816373Z   108 |     CHECK(r.error == Error::none && r.value.type == Type::real && r.value.real == 1.0);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9820377Z   108 |     CHECK(r.error == Error::none && r.value.type == Type::real && r.value.real == 1.0);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9824442Z   113 |     CHECK(r.error == Error::none && r.value.real == 1.5);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9828206Z   113 |     CHECK(r.error == Error::none && r.value.real == 1.5);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9832024Z   113 |     CHECK(r.error == Error::none && r.value.real == 1.5);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9836039Z   118 |     CHECK(r.error == Error::none && r.value.real == -2.25);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9839802Z   118 |     CHECK(r.error == Error::none && r.value.real == -2.25);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9843635Z   118 |     CHECK(r.error == Error::none && r.value.real == -2.25);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9847792Z   126 |     CHECK(r.error == Error::none && r.value.type == Type::map && r.value.entries.size() == 2);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9851661Z   126 |     CHECK(r.error == Error::none && r.value.type == Type::map && r.value.entries.size() == 2);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9855885Z   126 |     CHECK(r.error == Error::none && r.value.type == Type::map && r.value.entries.size() == 2);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9886506Z   135 |     CHECK(poko::cbor::decode(cbor).error == Error::truncated);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9890159Z   135 |     CHECK(poko::cbor::decode(cbor).error == Error::truncated);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9894167Z   139 |     CHECK(poko::cbor::decode(cbor).error == Error::malformed);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9898009Z   139 |     CHECK(poko::cbor::decode(cbor).error == Error::malformed);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9901939Z   143 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9905907Z   143 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9910047Z   147 |     CHECK(poko::cbor::decode(cbor).error == Error::invalid_utf8);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9913771Z   147 |     CHECK(poko::cbor::decode(cbor).error == Error::invalid_utf8);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9917965Z   151 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9921631Z   151 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9925685Z   155 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9929487Z   155 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9933564Z   159 |     CHECK(poko::cbor::decode(cbor).error == Error::malformed);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9937505Z   159 |     CHECK(poko::cbor::decode(cbor).error == Error::malformed);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9941589Z   163 |     CHECK(poko::cbor::decode(cbor).error == Error::too_deep);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9945378Z   163 |     CHECK(poko::cbor::decode(cbor).error == Error::too_deep);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9949393Z   166 |     CHECK(poko::cbor::decode("").error == Error::truncated);
+job-logs/Full analysis (Linux) _ clang-tidy/6_Run clang-tidy over project sources.txt:2026-12-07T05:19:09.9953087Z   166 |     CHECK(poko::cbor::decode("").error == Error::truncated);
+job-logs/4_Full analysis (Linux) _ libFuzzer (4 harnesses x 4 min).txt:2026-12-07T05:11:26.9374839Z     echo "LINK/COMPILE FAILED for fuzz_$h" | tee -a fuzz.log
+job-logs/4_Full analysis (Linux) _ libFuzzer (4 harnesses x 4 min).txt:2026-12-07T05:27:33.2021776Z   grep -E '^=== |SUMMARY:|LINK/COMPILE FAILED|stat::number_of_executed_units' fuzz.log || true
+job-logs/1_Full analysis (Linux) _ GCC strict warnings + flaky tests.txt:2026-12-07T05:11:37.8363938Z   149 |         if (sub.error != Error::none) return std::move(sub);
+job-logs/1_Full analysis (Linux) _ GCC strict warnings + flaky tests.txt:2026-12-07T05:11:37.8368134Z   164 |         if (sub.error != Error::none) return std::move(sub);
+job-logs/1_Full analysis (Linux) _ GCC strict warnings + flaky tests.txt:2026-12-07T05:11:37.8371502Z   166 |         if (sub.error != Error::none) return std::move(sub);
+job-logs/1_Full analysis (Linux) _ GCC strict warnings + flaky tests.txt:2026-12-07T05:11:37.8375725Z   207 |     if (sub.error != Error::none) return std::move(sub);
+job-logs/3_Full analysis (Linux) _ GCC ASan + UBSan.txt:2026-12-07T05:20:28.8910638Z grep -E 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:' ctest.log | sort | uniq -c | sort -rn > findings.txt || true
+job-logs/3_Full analysis (Linux) _ GCC ASan + UBSan.txt:2026-12-07T05:20:28.8911516Z   echo "Configure errors: $(grep -c 'CMake Error' configure.log || true)"
+job-logs/3_Full analysis (Linux) _ GCC ASan + UBSan.txt:2026-12-07T05:20:28.8912851Z   echo "UBSan runtime errors: $(grep -c 'runtime error:' ctest.log || true)"
+job-logs/Full analysis (Linux) _ GCC ASan + UBSan/7_Summarise.txt:2026-12-07T05:20:28.8910636Z grep -E 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:' ctest.log | sort | uniq -c | sort -rn > findings.txt || true
+job-logs/Full analysis (Linux) _ GCC ASan + UBSan/7_Summarise.txt:2026-12-07T05:20:28.8911514Z   echo "Configure errors: $(grep -c 'CMake Error' configure.log || true)"
+job-logs/Full analysis (Linux) _ GCC ASan + UBSan/7_Summarise.txt:2026-12-07T05:20:28.8912849Z   echo "UBSan runtime errors: $(grep -c 'runtime error:' ctest.log || true)"
+raw/clang-tidy/tidy.log:   70 |     CHECK(r.error == Error::malformed);  // multiple top-level items rejected
+raw/clang-tidy/tidy.log:   70 |     CHECK(r.error == Error::malformed);  // multiple top-level items rejected
+raw/clang-tidy/tidy.log:   75 |     CHECK(r.error == Error::none && r.offset == 2 &&
+raw/clang-tidy/tidy.log:   75 |     CHECK(r.error == Error::none && r.offset == 2 &&
+raw/clang-tidy/tidy.log:   75 |     CHECK(r.error == Error::none && r.offset == 2 &&
+raw/clang-tidy/tidy.log:   81 |     CHECK(r.error == Error::none && r.value.u == 0x100000000ULL);
+raw/clang-tidy/tidy.log:   81 |     CHECK(r.error == Error::none && r.value.u == 0x100000000ULL);
+raw/clang-tidy/tidy.log:   81 |     CHECK(r.error == Error::none && r.value.u == 0x100000000ULL);
+raw/clang-tidy/tidy.log:   86 |     CHECK(r.error == Error::none && r.value.type == Type::nint && r.value.i == -1000);
+raw/clang-tidy/tidy.log:   86 |     CHECK(r.error == Error::none && r.value.type == Type::nint && r.value.i == -1000);
+raw/clang-tidy/tidy.log:   86 |     CHECK(r.error == Error::none && r.value.type == Type::nint && r.value.i == -1000);
+raw/clang-tidy/tidy.log:   92 |     CHECK(r.error == Error::malformed);
+raw/clang-tidy/tidy.log:   92 |     CHECK(r.error == Error::malformed);
+raw/clang-tidy/tidy.log:   97 |     CHECK(r.error == Error::none && r.value.type == Type::text &&
+raw/clang-tidy/tidy.log:   97 |     CHECK(r.error == Error::none && r.value.type == Type::text &&
+raw/clang-tidy/tidy.log:  103 |     CHECK(r.error == Error::none && r.value.type == Type::bytes && r.value.string && r.value.string->size() == 2);
+raw/clang-tidy/tidy.log:  103 |     CHECK(r.error == Error::none && r.value.type == Type::bytes && r.value.string && r.value.string->size() == 2);
+raw/clang-tidy/tidy.log:  103 |     CHECK(r.error == Error::none && r.value.type == Type::bytes && r.value.string && r.value.string->size() == 2);
+raw/clang-tidy/tidy.log:  108 |     CHECK(r.error == Error::none && r.value.type == Type::real && r.value.real == 1.0);
+raw/clang-tidy/tidy.log:  108 |     CHECK(r.error == Error::none && r.value.type == Type::real && r.value.real == 1.0);
+raw/clang-tidy/tidy.log:  108 |     CHECK(r.error == Error::none && r.value.type == Type::real && r.value.real == 1.0);
+raw/clang-tidy/tidy.log:  113 |     CHECK(r.error == Error::none && r.value.real == 1.5);
+raw/clang-tidy/tidy.log:  113 |     CHECK(r.error == Error::none && r.value.real == 1.5);
+raw/clang-tidy/tidy.log:  113 |     CHECK(r.error == Error::none && r.value.real == 1.5);
+raw/clang-tidy/tidy.log:  118 |     CHECK(r.error == Error::none && r.value.real == -2.25);
+raw/clang-tidy/tidy.log:  118 |     CHECK(r.error == Error::none && r.value.real == -2.25);
+raw/clang-tidy/tidy.log:  118 |     CHECK(r.error == Error::none && r.value.real == -2.25);
+raw/clang-tidy/tidy.log:  126 |     CHECK(r.error == Error::none && r.value.type == Type::map && r.value.entries.size() == 2);
+raw/clang-tidy/tidy.log:  126 |     CHECK(r.error == Error::none && r.value.type == Type::map && r.value.entries.size() == 2);
+raw/clang-tidy/tidy.log:  126 |     CHECK(r.error == Error::none && r.value.type == Type::map && r.value.entries.size() == 2);
+raw/clang-tidy/tidy.log:  135 |     CHECK(poko::cbor::decode(cbor).error == Error::truncated);
+raw/clang-tidy/tidy.log:  135 |     CHECK(poko::cbor::decode(cbor).error == Error::truncated);
+raw/clang-tidy/tidy.log:  139 |     CHECK(poko::cbor::decode(cbor).error == Error::malformed);
+raw/clang-tidy/tidy.log:  139 |     CHECK(poko::cbor::decode(cbor).error == Error::malformed);
+raw/clang-tidy/tidy.log:  143 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+raw/clang-tidy/tidy.log:  143 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+raw/clang-tidy/tidy.log:  147 |     CHECK(poko::cbor::decode(cbor).error == Error::invalid_utf8);
+raw/clang-tidy/tidy.log:  147 |     CHECK(poko::cbor::decode(cbor).error == Error::invalid_utf8);
+raw/clang-tidy/tidy.log:  151 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+raw/clang-tidy/tidy.log:  151 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+raw/clang-tidy/tidy.log:  155 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+raw/clang-tidy/tidy.log:  155 |     CHECK(poko::cbor::decode(cbor).error == Error::unsupported);
+raw/clang-tidy/tidy.log:  159 |     CHECK(poko::cbor::decode(cbor).error == Error::malformed);
+raw/clang-tidy/tidy.log:  159 |     CHECK(poko::cbor::decode(cbor).error == Error::malformed);
+raw/clang-tidy/tidy.log:  163 |     CHECK(poko::cbor::decode(cbor).error == Error::too_deep);
+raw/clang-tidy/tidy.log:  163 |     CHECK(poko::cbor::decode(cbor).error == Error::too_deep);
+raw/clang-tidy/tidy.log:  166 |     CHECK(poko::cbor::decode("").error == Error::truncated);
+raw/clang-tidy/tidy.log:  166 |     CHECK(poko::cbor::decode("").error == Error::truncated);
+raw/cppcheck/cppcheck.log:engine/rhi/tests/unit/resource_retirement_test.cpp:48: error: Non-local variable 'current_list' will use pointer to local variable 'list'. [danglingLifetime]
+raw/cppcheck/cppcheck.log:engine/rhi/tests/unit/resource_retirement_test.cpp:74: error: Non-local variable 'current_list' will use pointer to local variable 'list'. [danglingLifetime]
+raw/cppcheck/cppcheck.log:engine/rhi/tests/unit/resource_retirement_test.cpp:88: error: Non-local variable 'current_list' will use pointer to local variable 'list'. [danglingLifetime]
+raw/cppcheck/cppcheck.log:engine/rhi/tests/unit/resource_retirement_test.cpp:102: error: Non-local variable 'current_list' will use pointer to local variable 'list'. [danglingLifetime]
+raw/cppcheck/cppcheck.log:engine/rhi/tests/unit/resource_retirement_test.cpp:119: error: Non-local variable 'current_list' will use pointer to local variable 'list'. [danglingLifetime]
+raw/cppcheck/cppcheck.log:engine/rhi/tests/unit/resource_retirement_test.cpp:136: error: Non-local variable 'current_list' will use pointer to local variable 'list'. [danglingLifetime]
+raw/cppcheck/cppcheck.log:engine/rhi/tests/unit/resource_retirement_test.cpp:152: error: Non-local variable 'current_list' will use pointer to local variable 'list'. [danglingLifetime]
+raw/cppcheck/cppcheck.log:engine/rhi/tests/unit/resource_retirement_test.cpp:163: error: Non-local variable 'current_list' will use pointer to local variable 'list'. [danglingLifetime]
+raw/cppcheck/cppcheck.log:engine/rhi/tests/unit/resource_retirement_test.cpp:186: error: Non-local variable 'current_list' will use pointer to local variable 'list'. [danglingLifetime]
+raw/cppcheck/cppcheck.log:mute/src/program/program_vm.inc:30: error: Non-local variable 'code_' will use pointer to member variable 'main'. [danglingLifetime]
+raw/strict-warnings/build.log:  149 |         if (sub.error != Error::none) return std::move(sub);
+raw/strict-warnings/build.log:  164 |         if (sub.error != Error::none) return std::move(sub);
+raw/strict-warnings/build.log:  166 |         if (sub.error != Error::none) return std::move(sub);
+raw/strict-warnings/build.log:  207 |     if (sub.error != Error::none) return std::move(sub);
