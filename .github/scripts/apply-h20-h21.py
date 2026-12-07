@@ -1,7 +1,5 @@
 from pathlib import Path
 
-# Existing workflow files do not always fire on the commit that creates them;
-# this follow-up edit triggers the already-present runner on main.
 HOST = Path("server/host/include/poko/host/host.hpp")
 
 
@@ -63,13 +61,13 @@ text = replace_once(
     '''    if (!p.queued_request_id.empty()) {
       [[maybe_unused]] const bool dequeued = queue_.remove(kRealm, p.queued_request_id);
     }
-    p.session_id = 0;
+    p = Peer{};
 ''',
     '''    if (!p.queued_request_id.empty()) {
       queued_peer_.erase(p.queued_request_id);
       [[maybe_unused]] const bool dequeued = queue_.remove(kRealm, p.queued_request_id);
     }
-    p.session_id = 0;
+    p = Peer{};
 ''',
     "leave queue index cleanup",
 )
