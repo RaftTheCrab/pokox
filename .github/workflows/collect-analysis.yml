@@ -1,0 +1,183 @@
+name: Collect run 8 analysis
+
+# Runs once when this file is added or changed. The generated report commit only
+# touches docs/analysis/run8, so it cannot trigger this workflow again.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/collect-analysis.yml'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: collect-run8-analysis
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: Collect and commit reports
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOURCE_SHA: 34786732253d147a9f6cfcf89d46de6884e4084d
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Locate completed analysis run
+        id: locate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${SOURCE_SHA}&status=completed&per_page=100" > runs.json
+          run_id=$(jq -r '.workflow_runs[] | select(.name == "One-shot validation") | .id' runs.json | head -n1)
+          if [[ -z "$run_id" || "$run_id" == "null" ]]; then
+            run_id=$(jq -r '.workflow_runs[0].id // empty' runs.json)
+          fi
+          if [[ -z "$run_id" ]]; then
+            echo "No completed Actions run found for ${SOURCE_SHA}." >&2
+            jq -r '.workflow_runs[] | [.id,.name,.status,.conclusion,.head_sha] | @tsv' runs.json >&2 || true
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "run_url=https://github.com/${GITHUB_REPOSITORY}/actions/runs/$run_id" >> "$GITHUB_OUTPUT"
+          echo "Collecting run $run_id"
+
+      - name: Download artifacts and job logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.locate.outputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p raw job-logs docs/analysis/run8
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --dir raw || true
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/logs" > job-logs.zip
+          unzip -q job-logs.zip -d job-logs
+          find raw -maxdepth 3 -type f -printf '%p\t%s bytes\n' | sort | tee artifact-files.txt
+          find job-logs -type f -printf '%p\t%s bytes\n' | sort | tee job-log-files.txt
+
+      - name: Build bounded review reports
+        env:
+          RUN_ID: ${{ steps.locate.outputs.run_id }}
+          RUN_URL: ${{ steps.locate.outputs.run_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=docs/analysis/run8
+
+          strip_ansi() {
+            sed -r 's/\x1B\[[0-9;]*[mK]//g'
+          }
+          write_head() {
+            local src=$1 dst=$2
+            if [[ -f "$src" ]]; then
+              strip_ansi < "$src" | head -c 20000 > "$dst" || true
+            else
+              printf 'Source file was not produced: %s\n' "$src" > "$dst"
+            fi
+          }
+          write_tail() {
+            local src=$1 dst=$2
+            if [[ -f "$src" ]]; then
+              tail -c 20000 "$src" | strip_ansi > "$dst" || true
+            else
+              printf 'Source file was not produced: %s\n' "$src" > "$dst"
+            fi
+          }
+
+          warnings=raw/strict-warnings/warnings.txt
+          tidy=raw/clang-tidy/tidy-findings.txt
+          cppcheck=raw/cppcheck/cppcheck.log
+          sanitizer_findings=raw/sanitizers/findings.txt
+          sanitizer_build=raw/sanitizers/build.log
+          sanitizer_tests=raw/sanitizers/ctest.log
+          fuzz=raw/fuzz/fuzz.log
+
+          write_head "$warnings" "$out/strict-warnings.txt"
+          write_head "$tidy" "$out/clang-tidy.txt"
+          write_head "$cppcheck" "$out/cppcheck.txt"
+
+          {
+            echo '=== DISTINCT SANITIZER FINDINGS ==='
+            [[ -f "$sanitizer_findings" ]] && cat "$sanitizer_findings" || echo 'findings.txt was not produced'
+            echo
+            echo '=== SANITIZER BUILD TAIL ==='
+            [[ -f "$sanitizer_build" ]] && tail -c 9000 "$sanitizer_build" || echo 'build.log was not produced'
+            echo
+            echo '=== SANITIZER TEST TAIL ==='
+            [[ -f "$sanitizer_tests" ]] && tail -c 9000 "$sanitizer_tests" || echo 'ctest.log was not produced'
+          } | strip_ansi | head -c 20000 > "$out/sanitizers.txt" || true
+
+          write_tail "$fuzz" "$out/fuzz.txt"
+
+          {
+            grep -RHE '##\[error\]|(^|[[:space:]])error:|FAILED|No such file|CMake Error|ninja:.*stopped|LINK/COMPILE FAILED' job-logs raw 2>/dev/null || true
+          } | strip_ansi | tail -c 20000 > "$out/failures.txt"
+
+          warning_count=0
+          tidy_count=0
+          cppcheck_count=0
+          sanitizer_count=0
+          [[ -f "$warnings" ]] && warning_count=$(wc -l < "$warnings")
+          [[ -f "$tidy" ]] && tidy_count=$(wc -l < "$tidy")
+          [[ -f "$cppcheck" ]] && cppcheck_count=$(grep -cE ': (error|warning|performance|portability):' "$cppcheck" || true)
+          if [[ -f "$sanitizer_tests" ]]; then
+            sanitizer_count=$(grep -Ec 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:' "$sanitizer_tests" || true)
+          fi
+
+          {
+            echo '# Run 8 analysis results'
+            echo
+            echo "- Source commit: \`${SOURCE_SHA}\`"
+            echo "- Actions run: [${RUN_ID}](${RUN_URL})"
+            echo "- Strict warning lines: ${warning_count}"
+            echo "- Unique clang-tidy lines: ${tidy_count}"
+            echo "- cppcheck findings: ${cppcheck_count}"
+            echo "- Sanitizer runtime finding lines: ${sanitizer_count}"
+            if [[ -f "$fuzz" ]]; then
+              echo '- Fuzz log: present'
+            else
+              echo '- Fuzz log: missing; see failures.txt for the failed setup/build step'
+            fi
+            echo
+            echo '## Collected files'
+            echo
+            echo '```text'
+            cat artifact-files.txt
+            echo '```'
+            echo
+            echo 'Each report is capped at 20 KB so it can be reviewed directly from the repository.'
+          } > "$out/README.md"
+
+          find "$out" -type f -maxdepth 1 -printf '%f\t%s bytes\n' | sort
+
+      - name: Commit reports to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add docs/analysis/run8
+          if git diff --cached --quiet; then
+            echo 'Run 8 reports are already current.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m $'IDN-57: archive run 8 analysis reports\n\nSigned-off-by: Raft-The-Crab <galvion.ai@gmail.com>'
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            git pull --rebase origin main
+            sleep $((attempt * 2))
+          done
+          echo 'Unable to push the report commit after five attempts.' >&2
+          exit 1
