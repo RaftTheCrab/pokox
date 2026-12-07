@@ -1,0 +1,31 @@
+name: Apply H20 and H21 host fixes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/scripts/apply-h20-h21.py
+      - .github/workflows/apply-h20-h21.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply exact-match host edits
+        run: python3 .github/scripts/apply-h20-h21.py
+      - name: Commit fixes and remove patch runner
+        run: |
+          rm .github/scripts/apply-h20-h21.py .github/workflows/apply-h20-h21.yml
+          git config user.name "Jacob"
+          git config user.email "galvion.ai@gmail.com"
+          git add -A
+          git commit -m "BAK-10: index queued peers and prune reconnect state" -m "Prune expired reconnect sessions from the host tick and replace drain_queue's queue-entry by peer scan with a request-id to peer-key index maintained across enqueue, leave, disconnect and attach." -m "Signed-off-by: Raft-The-Crab <raft@pokox.dev>"
+          git push origin HEAD:main
