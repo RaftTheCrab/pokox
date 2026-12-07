@@ -4,7 +4,7 @@
       <stop stop-color="#9F92F5"/><stop offset="1" stop-color="#6A58E2"/>
     </linearGradient>
     <linearGradient id="nsLeft" x1="4" y1="9" x2="12" y2="20" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#6A58E2"/><stop offset="1" stop-color="#4across" /><stop offset="1" stop-color="#3B2CA6"/>
+      <stop stop-color="#6A58E2"/><stop offset="1" stop-color="#3B2CA6"/>
     </linearGradient>
     <linearGradient id="nsRight" x1="12" y1="10" x2="20" y2="20" gradientUnits="userSpaceOnUse">
       <stop stop-color="#5A47D6"/><stop offset="1" stop-color="#2F2390"/>
