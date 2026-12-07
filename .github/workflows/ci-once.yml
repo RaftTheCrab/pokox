@@ -21,8 +21,12 @@ name: One-shot validation
 #           on -Wignored-attributes from decltype(&std::fclose)
 #   run 7 - after IDN-54: real lower.cpp restored from blob 74cac88,
 #           FileCloser functor in the snapshot test, Linux GCC only: green
-#   run 8 - IDN-55: full report-only analysis (strict warnings, flaky
-#           tests, ASan+UBSan, clang-tidy, cppcheck, fuzzing)
+#   run 8 - IDN-55: full report-only analysis. strict warnings (468) and
+#           cppcheck (55) ran; sanitizers never built, clang-tidy failed
+#           to parse most TUs (C++20 .modmap flags), fuzz produced no log
+#   run 9 - IDN-62: same analysis with the three broken jobs repaired
+#           (module scanning off, sanitizer flags fixed, every step
+#           continue-on-error); reports auto-archived to docs/analysis/
 on:
   push:
     branches: [main]
