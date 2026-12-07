@@ -1,0 +1,37 @@
+name: Restore CMakeLists.txt (one shot)
+
+# Fires only when this file changes. Deleted after it has run once.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/restore-cmake.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: Restore and verify blob 4d8fe14
+        run: |
+          git checkout c51041546585fd8c291d0a97d74c215863870b42 -- CMakeLists.txt
+          actual="$(git hash-object CMakeLists.txt)"
+          echo "blob: $actual"
+          test "$actual" = "4d8fe148461db93f26c8511faf088240d9aadc05"
+      - name: Commit to main
+        run: |
+          git config user.name "Raft-The-Crab"
+          git config user.email "galvion.ai@gmail.com"
+          git add CMakeLists.txt
+          git diff --cached --quiet && { echo "already restored"; exit 0; }
+          git commit -m "IDN-56: restore CMakeLists.txt clobbered by 3101378" \
+            -m "Byte-identical to blob 4d8fe14 from c510415, verified with git hash-object." \
+            -m "Signed-off-by: Raft-The-Crab <galvion.ai@gmail.com>"
+          git push origin HEAD:main
