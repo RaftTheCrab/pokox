@@ -29,7 +29,7 @@ std::error_code init(const Config&) noexcept {
   return {};
 }
 void shutdown() noexcept { ++shutdowns; active = false; }
-void info(std::string_view, std::string_view, std::vector<Field>) {
+void info(std::string_view, std::string_view, const std::vector<Field>&) {
   if (fail_info) throw std::bad_alloc();
 }
 }
