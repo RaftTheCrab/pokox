@@ -97,10 +97,10 @@ void shutdown() noexcept {
   try { spdlog::drop(kLoggerName); } catch (...) {}
   g_logger.reset();
 }
-void trace(std::string_view c, std::string_view m, std::vector<Field> f) { emit(Level::trace, c, m, f); }
-void debug(std::string_view c, std::string_view m, std::vector<Field> f) { emit(Level::debug, c, m, f); }
-void info(std::string_view c, std::string_view m, std::vector<Field> f) { emit(Level::info, c, m, f); }
-void warn(std::string_view c, std::string_view m, std::vector<Field> f) { emit(Level::warn, c, m, f); }
-void error(std::string_view c, std::string_view m, std::vector<Field> f) { emit(Level::error, c, m, f); }
-void critical(std::string_view c, std::string_view m, std::vector<Field> f) { emit(Level::critical, c, m, f); }
+void trace(std::string_view c, std::string_view m, const std::vector<Field>& f) { emit(Level::trace, c, m, f); }
+void debug(std::string_view c, std::string_view m, const std::vector<Field>& f) { emit(Level::debug, c, m, f); }
+void info(std::string_view c, std::string_view m, const std::vector<Field>& f) { emit(Level::info, c, m, f); }
+void warn(std::string_view c, std::string_view m, const std::vector<Field>& f) { emit(Level::warn, c, m, f); }
+void error(std::string_view c, std::string_view m, const std::vector<Field>& f) { emit(Level::error, c, m, f); }
+void critical(std::string_view c, std::string_view m, const std::vector<Field>& f) { emit(Level::critical, c, m, f); }
 }  // namespace poko::log
