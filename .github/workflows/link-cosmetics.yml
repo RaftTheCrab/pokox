@@ -1,0 +1,42 @@
+name: Link cosmetics to sinks
+on:
+  push:
+    paths:
+      - '.ci-tmp2/**'
+permissions:
+  contents: write
+jobs:
+  link:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42ec9a0dd6c3a7dc62d93fa17c1cd4ce6bf5
+        with:
+          fetch-depth: 0
+      - name: Wait for the splice job to land first
+        run: sleep 45
+      - name: Rebase onto latest main
+        run: git pull --rebase origin main
+      - name: Insert link line by exact match
+        run: |
+          python3 - <<'PY'
+          path = 'CMakeLists.txt'
+          text = open(path, encoding='utf-8').read()
+          anchor = '  set_target_properties(poko_economy_cosmetics PROPERTIES CXX_EXTENSIONS OFF)\n'
+          count = text.count(anchor)
+          assert count == 1, f'anchor matched {count} times, expected 1'
+          line = '  target_link_libraries(poko_economy_cosmetics PUBLIC poko_economy_sinks)\n'
+          assert line not in text, 'link line already present'
+          text = text.replace(anchor, anchor + line, 1)
+          open(path, 'w', encoding='utf-8').write(text)
+          print('inserted; size', len(text))
+          PY
+          git diff --stat
+      - name: Commit and remove helpers
+        run: |
+          git config user.name 'Raft-The-Crab'
+          git config user.email 'galvion.ai@gmail.com'
+          git rm -r --quiet .ci-tmp2
+          git rm --quiet .github/workflows/link-cosmetics.yml
+          git add CMakeLists.txt
+          git commit -s -m $'C1: link poko_economy_cosmetics against poko_economy_sinks\n\nbuy_cosmetic now builds an asset_buy and posts it through\nIdempotentLedger, both provided by poko_economy_sinks (which links\nidempotency PUBLIC). Declaring the dependency keeps the static link\norder correct for every consumer of the cosmetics target.'
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 10; done
