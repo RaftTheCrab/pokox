@@ -125,6 +125,9 @@ void test_sign_in_and_gates() {
 
   // Unauthenticated and unsigned-in peers are refused at the gate.
   eq(send(host, "d:1", "JOIN req-1", 0), "ERR sign-in-first", "join before sign-in refused");
+  const auto peers_before_reconnect = host.peer_count();
+  eq(send(host, "d:1", "RECONNECT 1 1", 0), "ERR sign-in-first", "reconnect before sign-in refused");
+  check(host.peer_count() == peers_before_reconnect, "anonymous reconnect does not create a peer record");
   const Bytes junk{0x15, 0, 1, 2, 3};
   check(host.handle_datagram("d:1", junk.data(), junk.size(), 0).empty(), "game frame from unknown peer silenced");
 }
@@ -245,13 +248,29 @@ void test_reconnect() {
   const std::string session = w[2];
   const std::string nonce = w[5];
 
+  // RECONNECT is authenticated and bound to both the user and the exact
+  // outstanding nonce. Neither another user nor a made-up nonce can evict
+  // the live endpoint or consume Alice's credential.
+  send(host, "x:1", "SIGNIN bob-fb", 2);
+  eq(send(host, "x:1", "RECONNECT " + session + " " + nonce, 3), "ERR reconnect",
+     "another signed-in user cannot steal the session");
+  host.peer_disconnected("x:1");
+
+  send(host, "b:1", "SIGNIN alice-fb", 3);
+  const auto forged_nonce = std::to_string(std::stoull(nonce) ^ 1ULL);
+  eq(send(host, "b:1", "RECONNECT " + session + " " + forged_nonce, 4), "ERR reconnect",
+     "never-issued nonce refused");
+  check(host.session_clients(static_cast<std::uint32_t>(std::stoul(session))) == 1,
+        "failed reconnect leaves the live endpoint attached");
+
   // The client dropped and came back on a new endpoint with sessionId+nonce.
   const auto rr = send(host, "b:1", "RECONNECT " + session + " " + nonce, 5);
   starts_with(rr, "OK RECONNECT " + session + " ", "reconnect issues a new ticket on the new endpoint");
   const auto w2 = words(rr);
   check(w2.size() == 8 && w2[3] == "1" && w2[4] == "1" && w2[6].size() == 32,
         "reconnect reply carries slot, version and key");
-  check(host.peer_count() == 1, "the old endpoint was dropped");
+  check(w2[5] != nonce, "successful reconnect rotates the credential");
+  check(host.peer_count() == 1, "only the same user's old endpoint was dropped");
 
   Client c;
   c.peer = "b:1";
@@ -260,10 +279,13 @@ void test_reconnect() {
   starts_with(snap, "SNAP ", "resumed client receives the tick stream");
   eq(words(snap)[1], "2", "resume continues at the next commit");
 
-  // Nonces are single-use; ended sessions refuse.
+  // Nonces are single-use; ended sessions refuse even a fresh credential.
+  send(host, "c:1", "SIGNIN alice-fb", 7);
   eq(send(host, "c:1", "RECONNECT " + session + " " + nonce, 7), "ERR reconnect", "reused nonce refused");
   eq(send(host, "b:1", "LEAVE", 8), "OK LEAVE", "resumed client can leave");
-  eq(send(host, "d:1", "RECONNECT " + session + " " + nonce, 9), "ERR reconnect", "ended session refuses reconnect");
+  send(host, "d:1", "SIGNIN alice-fb", 9);
+  eq(send(host, "d:1", "RECONNECT " + session + " " + w2[5], 9), "ERR reconnect",
+     "ended session refuses reconnect");
 }
 
 } // namespace

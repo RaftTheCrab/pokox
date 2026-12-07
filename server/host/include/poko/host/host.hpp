@@ -296,6 +296,8 @@ private:
     }
 
     if (verb == "RECONNECT") {
+      const auto pit = peers_.find(peer_key);
+      if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
       if (tok.size() < 3) return bytes_of("ERR reconnect");
       std::uint32_t session_id = 0;
       std::uint64_t nonce = 0;
@@ -517,6 +519,8 @@ private:
     p.out_seq = 1;
     const auto ticket = signer_.issue(session->session_id, slot_num, version, now_sec, p.client_id);
     p.nonce = ticket.nonce;
+    [[maybe_unused]] const bool nonce_recorded =
+        reconnect_.record_issued_nonce(session->session_id, p.client_id, ticket.nonce);
     // The ticket MAC is per session (same second, same slot -> same MAC),
     // so each client's frame key mixes in its own client id: two clients
     // can never share a key, and a reconnecting client gets a fresh one.
@@ -567,38 +571,31 @@ private:
     p.user_id = user_id; // keep the signed-in record, drop the session
   }
 
-  // Reconnect: the ticket nonce is the credential; the flow refuses
-  // unknown/inactive sessions, reused nonces and closed windows.
+  // Reconnect requires an authenticated user, that user's authority
+  // client in the session, and the exact outstanding nonce for that client.
   [[nodiscard]] std::vector<std::uint8_t> reconnect(const std::string& peer_key, std::uint32_t session_id,
                                                     std::uint64_t nonce, std::uint64_t now_sec) {
-    const std::string user = peers_[peer_key].user_id;
+    const auto peer_it = peers_.find(peer_key);
+    if (peer_it == peers_.end() || peer_it->second.user_id.empty()) return bytes_of("ERR reconnect");
+    const std::string user = peer_it->second.user_id;
+
     std::uint32_t seat = 0;
-    if (!user.empty()) {
-      const auto sit = sessions_.find(session_id);
-      if (sit != sessions_.end()) {
-        const auto uit = sit->second.user_clients.find(user);
-        if (uit != sit->second.user_clients.end()) seat = uit->second;
-      }
+    const auto sit = sessions_.find(session_id);
+    if (sit != sessions_.end()) {
+      const auto uit = sit->second.user_clients.find(user);
+      if (uit != sit->second.user_clients.end()) seat = uit->second;
     }
+    if (seat == 0) return bytes_of("ERR reconnect");
+
     const auto r = reconnect_.reconnect(session_id, nonce, now_sec, seat);
     if (r.kind != matchmaker::ReconnectFlow::Result::Kind::reconnected) return bytes_of("ERR reconnect");
 
     // Only this user's earlier endpoint loses the session (the client moved
-    // devices); the other players in the same session keep their seats. The
-    // client id itself moves to the new endpoint, so `attach` reuses it. An
-    // endpoint that never signed in presents the ticket alone, so it takes
-    // over the session the old way and the old client is removed.
+    // devices); other players and their authority clients keep their seats.
     for (auto it = peers_.begin(); it != peers_.end();) {
-      if (it->first != peer_key && it->second.session_id == session_id &&
-          (user.empty() || it->second.user_id == user)) {
-        auto sit = sessions_.find(session_id);
-        if (sit != sessions_.end()) {
-          if (user.empty()) {
-            if (it->second.client_id != 0) sit->second.game.authority().remove_client(it->second.client_id);
-            sit->second.user_clients.erase(it->second.user_id);
-          }
-          sit->second.clients.erase(it->first);
-        }
+      if (it->first != peer_key && it->second.session_id == session_id && it->second.user_id == user) {
+        auto session_it = sessions_.find(session_id);
+        if (session_it != sessions_.end()) session_it->second.clients.erase(it->first);
         it = peers_.erase(it);
       } else {
         ++it;
@@ -613,12 +610,12 @@ private:
       next_session_id_ = std::max<std::uint64_t>(next_session_id_, session_id + 1);
       sessions_.try_emplace(session_id, session_id, slot_num, version, cfg_.schema);
     }
-    Peer& p = peers_[peer_key];
+    Peer& p = peer_it->second;
     attach(p, peer_key, slot_num, version, now_sec);
     const auto it = sessions_.find(session_id);
     const auto resume = it == sessions_.end() ? 0 : it->second.game.authority().tick_number();
     return bytes_of("OK RECONNECT " + std::to_string(session_id) + " " + std::to_string(slot_num) + " " +
-                    std::to_string(version) + " " + std::to_string(nonce) + " " + to_hex(p.frame_key) + " " +
+                    std::to_string(version) + " " + std::to_string(p.nonce) + " " + to_hex(p.frame_key) + " " +
                     std::to_string(resume));
   }
 

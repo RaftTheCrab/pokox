@@ -98,6 +98,7 @@ int main() {
   check(TicketSigner::check(flipped, signer, 1000) == TicketSigner::Check::bad_mac, "flipped MAC refused");
   // Wrong secret fails closed too.
   TicketSigner other("other-secret");
+  check(other.issue(42, 2, 7, 1000).nonce != t1.nonce, "nonce is keyed by the ticket secret");
   check(TicketSigner::check(t1, other, 1000) == TicketSigner::Check::bad_mac, "wrong-signer MAC refused");
 
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
