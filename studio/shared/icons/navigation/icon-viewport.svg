@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <defs>
+    <linearGradient id="vpTop" x1="6" y1="4" x2="18" y2="11" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFC98A"/><stop offset="1" stop-color="#FF8A3D"/>
+    </linearGradient>
+    <linearGradient id="vpLeft" x1="6" y1="8" x2="12" y2="18" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7C6CF0"/><stop offset="1" stop-color="#5A47D6"/>
+    </linearGradient>
+    <linearGradient id="vpRight" x1="12" y1="9" x2="18" y2="18" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5A47D6"/><stop offset="1" stop-color="#3B2CA6"/>
+    </linearGradient>
+    <radialGradient id="vpGround" cx="12" cy="20.2" r="8" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9FB9E6" stop-opacity=".55"/><stop offset="1" stop-color="#9FB9E6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="12" cy="20.4" rx="7.2" ry="1.7" fill="#2A2140" opacity=".18"/>
+  <path d="M4.2 18.8 12 16.1l7.8 2.7L12 21.5z" fill="url(#vpGround)"/>
+  <path d="M12 3.6 19 7.4 12 11.2 5 7.4z" fill="url(#vpTop)" stroke="#2A2140" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M5 7.4 12 11.2v7.4L5 14.8z" fill="url(#vpLeft)" stroke="#2A2140" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M19 7.4 12 11.2v7.4l7-3.8z" fill="url(#vpRight)" stroke="#2A2140" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M12 3.6 19 7.4 12 11.2 5 7.4z" fill="none" stroke="#FFFFFF" stroke-width=".7" stroke-opacity=".5" stroke-linejoin="round"/>
+  <circle cx="19" cy="7.4" r="1.9" fill="#FF8A3D" stroke="#2A2140" stroke-width=".7"/>
+  <circle cx="18.45" cy="6.85" r=".55" fill="#FFF" opacity=".85"/>
+</svg>
