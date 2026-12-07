@@ -33,6 +33,8 @@ name: One-shot validation
 #   run 10 - IDN-66: after e2528e0 (json::Member), d7e2618 (guard test
 #           signature) and e9143a6 (cbor/crash/jni lint fixes). First run
 #           where every job can complete end to end.
+#   run 11 - IDN-67: validate C1 ledger-backed cosmetic purchases and C2
+#           bounded server-authoritative cloud saves after f412779.
 on:
   push:
     branches: [main]
