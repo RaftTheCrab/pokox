@@ -1,0 +1,103 @@
+=== STRICT-WARNINGS CTEST (random order, repeat until-fail x3) ===
+100% tests passed, 0 tests failed out of 192
+
+Failed or timed out:
+none
+
+Tail:
+: pokox_solver_test
+177/192 Test  #26: pokox_solver_test ........................   Passed    0.00 sec
+        Start 146: pokox_api_admin_kill_switch_test
+      Test #146: pokox_api_admin_kill_switch_test .........   Passed    0.00 sec
+        Start 146: pokox_api_admin_kill_switch_test
+      Test #146: pokox_api_admin_kill_switch_test .........   Passed    0.00 sec
+        Start 146: pokox_api_admin_kill_switch_test
+178/192 Test #146: pokox_api_admin_kill_switch_test .........   Passed    0.00 sec
+        Start  12: pokox_config_logging_guard_ownership
+      Test  #12: pokox_config_logging_guard_ownership .....   Passed    0.00 sec
+        Start  12: pokox_config_logging_guard_ownership
+      Test  #12: pokox_config_logging_guard_ownership .....   Passed    0.00 sec
+        Start  12: pokox_config_logging_guard_ownership
+179/192 Test  #12: pokox_config_logging_guard_ownership .....   Passed    0.00 sec
+        Start  72: mute_program_unit
+      Test  #72: mute_program_unit ........................   Passed    2.05 sec
+        Start  72: mute_program_unit
+      Test  #72: mute_program_unit ........................   Passed    2.05 sec
+        Start  72: mute_program_unit
+180/192 Test  #72: mute_program_unit ........................   Passed    2.05 sec
+        Start 149: pokox_authority_pkb_schema_test
+      Test #149: pokox_authority_pkb_schema_test ..........   Passed    0.00 sec
+        Start 149: pokox_authority_pkb_schema_test
+      Test #149: pokox_authority_pkb_schema_test ..........   Passed    0.00 sec
+        Start 149: pokox_authority_pkb_schema_test
+181/192 Test #149: pokox_authority_pkb_schema_test ..........   Passed    0.00 sec
+        Start  58: mute_stdlib_crypto_unit
+      Test  #58: mute_stdlib_crypto_unit ..................   Passed    0.00 sec
+        Start  58: mute_stdlib_crypto_unit
+      Test  #58: mute_stdlib_crypto_unit ..................   Passed    0.00 sec
+        Start  58: mute_stdlib_crypto_unit
+182/192 Test  #58: mute_stdlib_crypto_unit ..................   Passed    0.00 sec
+        Start 157: pokox_client_reconnect_test
+      Test #157: pokox_client_reconnect_test ..............   Passed    0.64 sec
+        Start 157: pokox_client_reconnect_test
+      Test #157: pokox_client_reconnect_test ..............   Passed    0.64 sec
+        Start 157: pokox_client_reconnect_test
+183/192 Test #157: pokox_client_reconnect_test ..............   Passed    0.64 sec
+        Start  69: mute_bytecode_vm_unit
+      Test  #69: mute_bytecode_vm_unit ....................   Passed    0.27 sec
+        Start  69: mute_bytecode_vm_unit
+      Test  #69: mute_bytecode_vm_unit ....................   Passed    0.27 sec
+        Start  69: mute_bytecode_vm_unit
+184/192 Test  #69: mute_bytecode_vm_unit ....................   Passed    0.27 sec
+        Start 166: pokox_android_lifecycle_test
+      Test #166: pokox_android_lifecycle_test .............   Passed    0.00 sec
+        Start 166: pokox_android_lifecycle_test
+      Test #166: pokox_android_lifecycle_test .............   Passed    0.00 sec
+        Start 166: pokox_android_lifecycle_test
+185/192 Test #166: pokox_android_lifecycle_test .............   Passed    0.00 sec
+        Start  43: pokox_vulkan_diagnostics_filter
+      Test  #43: pokox_vulkan_diagnostics_filter ..........   Passed    0.00 sec
+        Start  43: pokox_vulkan_diagnostics_filter
+      Test  #43: pokox_vulkan_diagnostics_filter ..........   Passed    0.00 sec
+        Start  43: pokox_vulkan_diagnostics_filter
+186/192 Test  #43: pokox_vulkan_diagnostics_filter ..........   Passed    0.00 sec
+        Start  85: mute_stress_unit
+      Test  #85: mute_stress_unit .........................   Passed    0.03 sec
+        Start  85: mute_stress_unit
+      Test  #85: mute_stress_unit .........................   Passed    0.03 sec
+        Start  85: mute_stress_unit
+187/192 Test  #85: mute_stress_unit .........................   Passed    0.03 sec
+        Start  41: pokox_vulkan_faults_win32
+      Test  #41: pokox_vulkan_faults_win32 ................   Passed    0.00 sec
+        Start  41: pokox_vulkan_faults_win32
+      Test  #41: pokox_vulkan_faults_win32 ................   Passed    0.00 sec
+        Start  41: pokox_vulkan_faults_win32
+188/192 Test  #41: pokox_vulkan_faults_win32 ................   Passed    0.00 sec
+        Start   3: pokox_framegraph_tests
+      Test   #3: pokox_framegraph_tests ...................   Passed    0.00 sec
+        Start   3: pokox_framegraph_tests
+      Test   #3: pokox_framegraph_tests ...................   Passed    0.00 sec
+        Start   3: pokox_framegraph_tests
+189/192 Test   #3: pokox_framegraph_tests ...................   Passed    0.00 sec
+        Start 158: pokox_matchmaker_match_queue_test
+      Test #158: pokox_matchmaker_match_queue_test ........   Passed    0.06 sec
+        Start 158: pokox_matchmaker_match_queue_test
+      Test #158: pokox_matchmaker_match_queue_test ........   Passed    0.06 sec
+        Start 158: pokox_matchmaker_match_queue_test
+190/192 Test #158: pokox_matchmaker_match_queue_test ........   Passed    0.06 sec
+        Start 150: pokox_authority_rule_evaluator_test
+      Test #150: pokox_authority_rule_evaluator_test ......   Passed    0.00 sec
+        Start 150: pokox_authority_rule_evaluator_test
+      Test #150: pokox_authority_rule_evaluator_test ......   Passed    0.00 sec
+        Start 150: pokox_authority_rule_evaluator_test
+191/192 Test #150: pokox_authority_rule_evaluator_test ......   Passed    0.00 sec
+        Start  14: pokox_config_logging_guard_reporting
+      Test  #14: pokox_config_logging_guard_reporting .....   Passed    0.00 sec
+        Start  14: pokox_config_logging_guard_reporting
+      Test  #14: pokox_config_logging_guard_reporting .....   Passed    0.00 sec
+        Start  14: pokox_config_logging_guard_reporting
+192/192 Test  #14: pokox_config_logging_guard_reporting .....   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 192
+
+Total Test time (real) = 133.42 sec
