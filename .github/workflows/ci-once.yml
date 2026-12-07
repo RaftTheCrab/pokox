@@ -35,6 +35,9 @@ name: One-shot validation
 #           where every job can complete end to end.
 #   run 11 - IDN-67: validate C1 ledger-backed cosmetic purchases and C2
 #           bounded server-authoritative cloud saves after f412779.
+#   run 12 - IDN-74: validate H6/H7 device trust locking and revocation,
+#           H9 canonical base64url tails, H10 widened job tokens, and H18
+#           action-map revision invalidation after 7cdb7e3 and dcc8178.
 on:
   push:
     branches: [main]
