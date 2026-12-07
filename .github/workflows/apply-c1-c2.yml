@@ -15,7 +15,7 @@ jobs:
   apply:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42ec9a0dd6c3a7dc62d93fa17c1cd4ce6bf5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
