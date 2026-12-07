@@ -1,0 +1,106 @@
+=== STRICT-WARNINGS CTEST (random order, repeat until-fail x3) ===
+100% tests passed, 0 tests failed out of 192
+
+Failed or timed out:
+none
+
+Tail:
+   Test #161: pokox_matchmaker_byo_registration_test ...   Passed    0.00 sec
+        Start 161: pokox_matchmaker_byo_registration_test
+      Test #161: pokox_matchmaker_byo_registration_test ...   Passed    0.00 sec
+        Start 161: pokox_matchmaker_byo_registration_test
+177/192 Test #161: pokox_matchmaker_byo_registration_test ...   Passed    0.00 sec
+        Start 140: pokox_net_ws_transport_test
+      Test #140: pokox_net_ws_transport_test ..............   Passed    0.00 sec
+        Start 140: pokox_net_ws_transport_test
+      Test #140: pokox_net_ws_transport_test ..............   Passed    0.00 sec
+        Start 140: pokox_net_ws_transport_test
+178/192 Test #140: pokox_net_ws_transport_test ..............   Passed    0.00 sec
+        Start  73: mute_console_unit
+      Test  #73: mute_console_unit ........................   Passed    0.13 sec
+        Start  73: mute_console_unit
+      Test  #73: mute_console_unit ........................   Passed    0.13 sec
+        Start  73: mute_console_unit
+179/192 Test  #73: mute_console_unit ........................   Passed    0.13 sec
+        Start 106: mute_lexer_golden
+      Test #106: mute_lexer_golden ........................   Passed    1.05 sec
+        Start 106: mute_lexer_golden
+      Test #106: mute_lexer_golden ........................   Passed    1.07 sec
+        Start 106: mute_lexer_golden
+180/192 Test #106: mute_lexer_golden ........................   Passed    1.10 sec
+        Start  23: pokox_fixed_vec_test
+      Test  #23: pokox_fixed_vec_test .....................   Passed    0.27 sec
+        Start  23: pokox_fixed_vec_test
+      Test  #23: pokox_fixed_vec_test .....................   Passed    0.27 sec
+        Start  23: pokox_fixed_vec_test
+181/192 Test  #23: pokox_fixed_vec_test .....................   Passed    0.27 sec
+        Start 120: pokox_starts
+      Test #120: pokox_starts .............................   Passed    0.00 sec
+        Start 120: pokox_starts
+      Test #120: pokox_starts .............................   Passed    0.00 sec
+        Start 120: pokox_starts
+182/192 Test #120: pokox_starts .............................   Passed    0.00 sec
+        Start  26: pokox_solver_test
+      Test  #26: pokox_solver_test ........................   Passed    0.00 sec
+        Start  26: pokox_solver_test
+      Test  #26: pokox_solver_test ........................   Passed    0.00 sec
+        Start  26: pokox_solver_test
+183/192 Test  #26: pokox_solver_test ........................   Passed    0.00 sec
+        Start 130: pokox_identity_sign_in_test
+      Test #130: pokox_identity_sign_in_test ..............   Passed    0.00 sec
+        Start 130: pokox_identity_sign_in_test
+      Test #130: pokox_identity_sign_in_test ..............   Passed    0.00 sec
+        Start 130: pokox_identity_sign_in_test
+184/192 Test #130: pokox_identity_sign_in_test ..............   Passed    0.00 sec
+        Start 155: pokox_net_ws_handshake_test
+      Test #155: pokox_net_ws_handshake_test ..............   Passed    0.01 sec
+        Start 155: pokox_net_ws_handshake_test
+      Test #155: pokox_net_ws_handshake_test ..............   Passed    0.01 sec
+        Start 155: pokox_net_ws_handshake_test
+185/192 Test #155: pokox_net_ws_handshake_test ..............   Passed    0.01 sec
+        Start 119: golden_harness
+      Test #119: golden_harness ...........................   Passed    0.95 sec
+        Start 119: golden_harness
+      Test #119: golden_harness ...........................   Passed    0.95 sec
+        Start 119: golden_harness
+186/192 Test #119: golden_harness ...........................   Passed    0.94 sec
+        Start  90: mute_capability_unit
+      Test  #90: mute_capability_unit .....................   Passed    0.00 sec
+        Start  90: mute_capability_unit
+      Test  #90: mute_capability_unit .....................   Passed    0.00 sec
+        Start  90: mute_capability_unit
+187/192 Test  #90: mute_capability_unit .....................   Passed    0.00 sec
+        Start 180: pokox_ui_a11y_test
+      Test #180: pokox_ui_a11y_test .......................   Passed    0.00 sec
+        Start 180: pokox_ui_a11y_test
+      Test #180: pokox_ui_a11y_test .......................   Passed    0.00 sec
+        Start 180: pokox_ui_a11y_test
+188/192 Test #180: pokox_ui_a11y_test .......................   Passed    0.00 sec
+        Start 171: pokox_ui_editor_test
+      Test #171: pokox_ui_editor_test .....................   Passed    0.01 sec
+        Start 171: pokox_ui_editor_test
+      Test #171: pokox_ui_editor_test .....................   Passed    0.01 sec
+        Start 171: pokox_ui_editor_test
+189/192 Test #171: pokox_ui_editor_test .....................   Passed    0.01 sec
+        Start 158: pokox_matchmaker_match_queue_test
+      Test #158: pokox_matchmaker_match_queue_test ........   Passed    0.11 sec
+        Start 158: pokox_matchmaker_match_queue_test
+      Test #158: pokox_matchmaker_match_queue_test ........   Passed    0.11 sec
+        Start 158: pokox_matchmaker_match_queue_test
+190/192 Test #158: pokox_matchmaker_match_queue_test ........   Passed    0.11 sec
+        Start  58: mute_stdlib_crypto_unit
+      Test  #58: mute_stdlib_crypto_unit ..................   Passed    0.00 sec
+        Start  58: mute_stdlib_crypto_unit
+      Test  #58: mute_stdlib_crypto_unit ..................   Passed    0.00 sec
+        Start  58: mute_stdlib_crypto_unit
+191/192 Test  #58: mute_stdlib_crypto_unit ..................   Passed    0.00 sec
+        Start  12: pokox_config_logging_guard_ownership
+      Test  #12: pokox_config_logging_guard_ownership .....   Passed    0.00 sec
+        Start  12: pokox_config_logging_guard_ownership
+      Test  #12: pokox_config_logging_guard_ownership .....   Passed    0.00 sec
+        Start  12: pokox_config_logging_guard_ownership
+192/192 Test  #12: pokox_config_logging_guard_ownership .....   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 192
+
+Total Test time (real) = 225.85 sec
