@@ -1,0 +1,209 @@
+#include "poko/mute/action_map.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <limits>
+
+namespace poko::mute {
+namespace {
+constexpr std::size_t binding_bytes = 7;
+
+void put8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
+void put16(std::vector<std::uint8_t>& out, std::uint16_t v) {
+  for (int i = 0; i < 2; ++i) put8(out, static_cast<std::uint8_t>(v >> (8 * i)));
+}
+void put32(std::vector<std::uint8_t>& out, std::uint32_t v) {
+  for (int i = 0; i < 4; ++i) put8(out, static_cast<std::uint8_t>(v >> (8 * i)));
+}
+bool read_bytes(std::span<const std::uint8_t> bytes, std::size_t& at, void* dst, std::size_t n) {
+  if (at > bytes.size() || n > bytes.size() - at) return false;
+  std::memcpy(dst, bytes.data() + at, n);
+  at += n;
+  return true;
+}
+std::uint8_t get8(std::span<const std::uint8_t> bytes, std::size_t& at) {
+  std::uint8_t v{}; read_bytes(bytes, at, &v, 1); return v;
+}
+std::uint16_t get16(std::span<const std::uint8_t> bytes, std::size_t& at) {
+  std::uint8_t b[2]{}; read_bytes(bytes, at, b, 2);
+  return static_cast<std::uint16_t>(b[0] | (static_cast<std::uint16_t>(b[1]) << 8));
+}
+std::uint32_t get32(std::span<const std::uint8_t> bytes, std::size_t& at) {
+  std::uint8_t b[4]{}; read_bytes(bytes, at, b, 4);
+  std::uint32_t v = 0;
+  for (int i = 0; i < 4; ++i) v |= static_cast<std::uint32_t>(b[i]) << (8 * i);
+  return v;
+}
+bool is_axis_device(BindingDevice device) noexcept {
+  return device == BindingDevice::mouse_wheel || device == BindingDevice::gamepad_axis;
+}
+int sign_of(std::int32_t value) noexcept { return value > 0 ? 1 : (value < 0 ? -1 : 0); }
+std::int32_t clamp_i32(std::int64_t value) noexcept {
+  constexpr auto lo = static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::min());
+  constexpr auto hi = static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
+  return static_cast<std::int32_t>(std::clamp(value, lo, hi));
+}
+}  // namespace
+
+ActionError validate_binding(const Binding& binding) noexcept {
+  switch (binding.device) {
+    case BindingDevice::keyboard:
+      return binding.code <= 255 && binding.threshold == 0 ? ActionError::ok : ActionError::invalid_binding;
+    case BindingDevice::mouse_button:
+      return binding.code <= 63 && binding.threshold == 0 ? ActionError::ok : ActionError::invalid_binding;
+    case BindingDevice::mouse_wheel:
+      return binding.code == 0 && binding.threshold != 0 ? ActionError::ok : ActionError::invalid_binding;
+    case BindingDevice::gamepad_button:
+      return gamepad_slot(binding.code) < InputState::max_gamepads &&
+                     gamepad_control(binding.code) <= 63 && binding.threshold == 0
+                 ? ActionError::ok : ActionError::invalid_binding;
+    case BindingDevice::gamepad_axis:
+      return gamepad_slot(binding.code) < InputState::max_gamepads &&
+                     gamepad_control(binding.code) < InputState::max_gamepad_axes &&
+                     binding.threshold != 0
+                 ? ActionError::ok : ActionError::invalid_binding;
+    case BindingDevice::touch:
+      return touch_display(binding.code) < InputState::max_touch_displays &&
+                     touch_id(binding.code) < InputState::max_touches && binding.threshold == 0
+                 ? ActionError::ok : ActionError::invalid_binding;
+    default:
+      return ActionError::invalid_binding;
+  }
+}
+
+bool bindings_conflict(const Binding& a, const Binding& b) noexcept {
+  if (validate_binding(a) != ActionError::ok || validate_binding(b) != ActionError::ok) return false;
+  if (a.device != b.device || a.code != b.code) return false;
+  if (is_axis_device(a.device) || is_axis_device(b.device))
+    return sign_of(a.threshold) == sign_of(b.threshold);
+  return true;
+}
+
+std::size_t ActionMap::find(std::string_view name) const noexcept {
+  for (std::size_t i = 0; i < actions_.size(); ++i)
+    if (actions_[i].name == name) return i;
+  return actions_.size();
+}
+
+ActionError ActionMap::define_action(std::string_view name) {
+  if (name.empty() || name.size() > max_name_bytes ||
+      name.find('\0') != std::string_view::npos) return ActionError::invalid_name;
+  if (find(name) != actions_.size()) return ActionError::duplicate_action;
+  if (actions_.size() >= max_actions) return ActionError::too_many_actions;
+  actions_.push_back(ActionDef{std::string(name), {}});
+  ++revision_;
+  return ActionError::ok;
+}
+
+ActionError ActionMap::remove_action(std::string_view name) {
+  const auto i = find(name);
+  if (i == actions_.size()) return ActionError::action_not_found;
+  actions_.erase(actions_.begin() + static_cast<std::ptrdiff_t>(i));
+  ++revision_;
+  return ActionError::ok;
+}
+
+ActionError ActionMap::add_binding(std::string_view name, const Binding& binding) {
+  const auto i = find(name);
+  if (i == actions_.size()) return ActionError::action_not_found;
+  if (validate_binding(binding) != ActionError::ok) return ActionError::invalid_binding;
+  auto& bindings = actions_[i].bindings;
+  if (bindings.size() >= max_bindings_per_action) return ActionError::too_many_bindings;
+  for (const auto& existing : bindings)
+    if (bindings_conflict(existing, binding)) return ActionError::duplicate_binding;
+  bindings.push_back(binding);
+  ++revision_;
+  return ActionError::ok;
+}
+
+ActionError ActionMap::replace_binding(std::string_view name, std::size_t index,
+                                       const Binding& binding) {
+  const auto i = find(name);
+  if (i == actions_.size()) return ActionError::action_not_found;
+  auto& bindings = actions_[i].bindings;
+  if (index >= bindings.size()) return ActionError::binding_not_found;
+  if (validate_binding(binding) != ActionError::ok) return ActionError::invalid_binding;
+  for (std::size_t j = 0; j < bindings.size(); ++j)
+    if (j != index && bindings_conflict(bindings[j], binding)) return ActionError::duplicate_binding;
+  bindings[index] = binding;
+  ++revision_;
+  return ActionError::ok;
+}
+
+ActionError ActionMap::set_bindings(std::string_view name, std::span<const Binding> bindings) {
+  const auto i = find(name);
+  if (i == actions_.size()) return ActionError::action_not_found;
+  if (bindings.size() > max_bindings_per_action) return ActionError::too_many_bindings;
+  for (std::size_t j = 0; j < bindings.size(); ++j) {
+    if (validate_binding(bindings[j]) != ActionError::ok) return ActionError::invalid_binding;
+    for (std::size_t k = 0; k < j; ++k)
+      if (bindings_conflict(bindings[j], bindings[k])) return ActionError::duplicate_binding;
+  }
+  actions_[i].bindings.assign(bindings.begin(), bindings.end());
+  ++revision_;
+  return ActionError::ok;
+}
+
+ActionError ActionMap::clear_bindings(std::string_view name) {
+  const auto i = find(name);
+  if (i == actions_.size()) return ActionError::action_not_found;
+  actions_[i].bindings.clear();
+  ++revision_;
+  return ActionError::ok;
+}
+
+bool ActionMap::contains(std::string_view name) const noexcept {
+  return find(name) != actions_.size();
+}
+
+std::span<const Binding> ActionMap::bindings(std::string_view name) const noexcept {
+  const auto i = find(name);
+  if (i == actions_.size()) return {};
+  return actions_[i].bindings;
+}
+
+std::vector<BindingConflict> ActionMap::conflicts() const {
+  std::vector<BindingConflict> out;
+  for (std::size_t i = 0; i < actions_.size(); ++i) {
+    for (std::size_t j = i + 1; j < actions_.size(); ++j) {
+      for (const auto& a : actions_[i].bindings) {
+        for (const auto& b : actions_[j].bindings) {
+          if (bindings_conflict(a, b)) out.push_back({actions_[i].name, actions_[j].name, b});
+        }
+      }
+    }
+  }
+  return out;
+}
+
+std::vector<std::uint8_t> ActionMap::encode() const {
+  std::vector<std::uint8_t> out;
+  out.reserve(8 + actions_.size() * (1 + max_name_bytes + 1 +
+                                     max_bindings_per_action * binding_bytes));
+  for (const char c : std::string_view("MUTA")) put8(out, static_cast<std::uint8_t>(c));
+  put8(out, 1); put8(out, 0); put8(out, 0); put8(out, 0);
+  put32(out, static_cast<std::uint32_t>(actions_.size()));
+  for (const auto& action : actions_) {
+    put8(out, static_cast<std::uint8_t>(action.name.size()));
+    for (const char c : action.name) put8(out, static_cast<std::uint8_t>(c));
+    put8(out, static_cast<std::uint8_t>(action.bindings.size()));
+    for (const auto& binding : action.bindings) {
+      put8(out, static_cast<std::uint8_t>(binding.device));
+      put16(out, binding.code);
+      put32(out, static_cast<std::uint32_t>(binding.threshold));
+    }
+  }
+  return out;
+}
+
+std::variant<ActionMap, ActionError> ActionMap::decode(std::span<const std::uint8_t> bytes) {
+  if (bytes.size() < 8) return ActionError::truncated;
+  if (bytes[0] != 'M' || bytes[1] != 'U' || bytes[2] != 'T' || bytes[3] != 'A')
+    return ActionError::invalid_format;
+  if (bytes[4] != 1 || bytes[5] || bytes[6] || bytes[7]) return ActionError::unsupported_version;
+  std::size_t at = 8;
+  const std::uint32_t count = get32(bytes, at);
+  if (count > max_actions) return ActionError::size_limit;
+  ActionMap out;
+ 

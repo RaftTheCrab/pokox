@@ -94,6 +94,12 @@ class ActionMap {
   [[nodiscard]] std::span<const Binding> bindings(std::string_view name) const noexcept;
   [[nodiscard]] std::span<const ActionDef> actions() const noexcept { return actions_; }
 
+  // MUT H18: bumped by every structural or binding change. A frame or
+  // sampler holding an older revision is indexing an action list that has
+  // since shifted, so it retires itself instead of reading the wrong
+  // action or running off the end of a shortened list.
+  [[nodiscard]] std::uint32_t revision() const noexcept { return revision_; }
+
   // Conflicts are reported in definition/binding order. They do not mutate the
   // map: a host can persist an in-progress rebind and resolve conflicts later.
   [[nodiscard]] std::vector<BindingConflict> conflicts() const;
@@ -110,6 +116,7 @@ class ActionMap {
   [[nodiscard]] std::size_t find(std::string_view name) const noexcept;
 
   std::vector<ActionDef> actions_;
+  std::uint32_t revision_{0};
 };
 
 struct ActionSample {
@@ -139,6 +146,7 @@ class ActionFrame {
   friend class ActionSampler;
   const ActionMap* map_{nullptr};
   std::vector<ActionSample> samples_;
+  std::uint32_t revision_{0};
 };
 
 class ActionSampler {
@@ -154,6 +162,7 @@ class ActionSampler {
  private:
   const ActionMap& map_;
   std::vector<std::uint8_t> previous_;
+  std::uint32_t revision_{0};
 };
 
 [[nodiscard]] std::string_view name(ActionError error) noexcept;

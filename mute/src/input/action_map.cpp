@@ -92,6 +92,7 @@ ActionError ActionMap::define_action(std::string_view name) {
   if (find(name) != actions_.size()) return ActionError::duplicate_action;
   if (actions_.size() >= max_actions) return ActionError::too_many_actions;
   actions_.push_back(ActionDef{std::string(name), {}});
+  ++revision_;
   return ActionError::ok;
 }
 
@@ -99,6 +100,7 @@ ActionError ActionMap::remove_action(std::string_view name) {
   const auto i = find(name);
   if (i == actions_.size()) return ActionError::action_not_found;
   actions_.erase(actions_.begin() + static_cast<std::ptrdiff_t>(i));
+  ++revision_;
   return ActionError::ok;
 }
 
@@ -111,6 +113,7 @@ ActionError ActionMap::add_binding(std::string_view name, const Binding& binding
   for (const auto& existing : bindings)
     if (bindings_conflict(existing, binding)) return ActionError::duplicate_binding;
   bindings.push_back(binding);
+  ++revision_;
   return ActionError::ok;
 }
 
@@ -124,6 +127,7 @@ ActionError ActionMap::replace_binding(std::string_view name, std::size_t index,
   for (std::size_t j = 0; j < bindings.size(); ++j)
     if (j != index && bindings_conflict(bindings[j], binding)) return ActionError::duplicate_binding;
   bindings[index] = binding;
+  ++revision_;
   return ActionError::ok;
 }
 
@@ -137,6 +141,7 @@ ActionError ActionMap::set_bindings(std::string_view name, std::span<const Bindi
       if (bindings_conflict(bindings[j], bindings[k])) return ActionError::duplicate_binding;
   }
   actions_[i].bindings.assign(bindings.begin(), bindings.end());
+  ++revision_;
   return ActionError::ok;
 }
 
@@ -144,6 +149,7 @@ ActionError ActionMap::clear_bindings(std::string_view name) {
   const auto i = find(name);
   if (i == actions_.size()) return ActionError::action_not_found;
   actions_[i].bindings.clear();
+  ++revision_;
   return ActionError::ok;
 }
 
@@ -268,9 +274,15 @@ BindingRead read_binding(const Binding& binding, const InputState& state,
 }  // namespace
 
 const ActionSample* ActionFrame::find(std::string_view name) const noexcept {
-  if (map_ == nullptr) return nullptr;
+  // MUT H18: samples_ is indexed by position in the map this frame was
+  // sampled from. If that map has been edited since, those positions name
+  // different actions, and samples_ can be longer than actions_, which
+  // reads past the end of the span. A stale frame reports nothing.
+  if (map_ == nullptr || map_->revision() != revision_) return nullptr;
+  const auto defs = map_->actions();
+  if (defs.size() != samples_.size()) return nullptr;
   for (std::size_t i = 0; i < samples_.size(); ++i)
-    if (map_->actions()[i].name == name) return &samples_[i];
+    if (defs[i].name == name) return &samples_[i];
   return nullptr;
 }
 
@@ -292,12 +304,14 @@ std::int32_t ActionFrame::value(std::string_view name) const noexcept {
 }
 
 std::uint64_t ActionFrame::hash() const noexcept {
-  if (map_ == nullptr) return 0;
+  if (map_ == nullptr || map_->revision() != revision_) return 0;
+  const auto defs = map_->actions();
+  if (defs.size() != samples_.size()) return 0;
   std::vector<std::uint8_t> bytes;
   bytes.reserve(4 + samples_.size() * (1 + ActionMap::max_name_bytes + 6));
   put32(bytes, static_cast<std::uint32_t>(samples_.size()));
   for (std::size_t i = 0; i < samples_.size(); ++i) {
-    const auto& action = map_->actions()[i];
+    const auto& action = defs[i];
     put8(bytes, static_cast<std::uint8_t>(action.name.size()));
     for (const char c : action.name) put8(bytes, static_cast<std::uint8_t>(c));
     const auto& sample = samples_[i];
@@ -312,9 +326,17 @@ std::uint64_t ActionFrame::hash() const noexcept {
 ActionFrame ActionSampler::sample(const InputState& state,
                                   std::span<const InputEvent> events) noexcept {
   const auto count = map_.action_count();
-  if (previous_.size() != count) previous_.assign(count, 0);
+  // MUT H18: removing one action and defining another keeps the count
+  // while shifting every index after the removal, so a size check alone
+  // would compare this tick's held bit against a different action's
+  // previous bit and fabricate pressed/released edges.
+  if (previous_.size() != count || revision_ != map_.revision()) {
+    previous_.assign(count, 0);
+    revision_ = map_.revision();
+  }
   ActionFrame frame;
   frame.map_ = &map_;
+  frame.revision_ = revision_;
   frame.samples_.resize(count);
   std::vector<std::uint8_t> current(count, 0);
   for (std::size_t i = 0; i < count; ++i) {

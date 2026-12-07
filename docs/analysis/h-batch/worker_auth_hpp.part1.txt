@@ -1,0 +1,185 @@
+// BAK-03: Firebase token verification at the Worker, and the Worker session
+// ticket (spec 17 chain: Firebase token -> PokoX account -> device binding ->
+// session ticket -> game nonce).
+//
+// Two pieces, both deterministic on caller-supplied time (no wall clock, like
+// the rest of the platform):
+//
+// 1. FirebaseTokenVerifier verifies a Firebase ID token (compact JWS): the
+//    header must be RS256 with a kid, the claims must match the Firebase
+//    project (iss `https://securetoken.google.com/<project>`, aud == project,
+//    non-empty sub), the token must not be expired, and the RS256 signature
+//    over the signing input must verify. The RSA-2048 verify itself is the
+//    edge runtime's job (Web Crypto in the Worker); the in-repo logic takes
+//    it as an injected callable so every claim and signature rejection path
+//    is testable here. A game slot never sees a Firebase token directly — it
+//    sees the session ticket below.
+//
+// 2. SessionTickets issues and verifies the 30-minute Worker session ticket
+//    carrying userId, deviceId, trustLevel and roles ("Worker session ticket
+//    30 min, HMAC key rotates 5 min from the ticket", spec 17). HMAC-SHA256
+//    (NET-03 primitive) over a canonical byte form; the signing key rotates
+//    every 5 minutes and verification accepts any key still inside the
+//    ticket's 30-minute life, so a ticket outlives exactly the keys that
+//    were current when it was issued and nothing older.
+#pragma once
+
+#include "poko/identity/account_record.hpp" // TrustLevel, Role
+#include "poko/net/frame.hpp"               // hmac_sha256 (NET-03)
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace poko::identity {
+
+// ---------------------------------------------------------------------------
+// base64url (RFC 4648 §5, unpadded) — JWT parts and nothing else.
+// ---------------------------------------------------------------------------
+[[nodiscard]] inline bool base64url_decode(std::string_view in, std::vector<std::uint8_t>& out) {
+  out.clear();
+  out.reserve(in.size() / 4 * 3 + 3);
+  std::uint32_t acc = 0;
+  int bits = 0;
+  for (char c : in) {
+    std::uint32_t v;
+    if (c >= 'A' && c <= 'Z') v = std::uint32_t(c - 'A');
+    else if (c >= 'a' && c <= 'z') v = std::uint32_t(c - 'a') + 26;
+    else if (c >= '0' && c <= '9') v = std::uint32_t(c - '0') + 52;
+    else if (c == '-') v = 62;
+    else if (c == '_') v = 63;
+    else return false; // '=', padding and any other character are rejected
+    acc = (acc << 6) | v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push_back(std::uint8_t((acc >> bits) & 0xff));
+    }
+  }
+  // IDN H9: a lone trailing character (length % 4 == 1) carries six
+  // leftover bits, too few for a byte, and is not valid base64url.
+  if (bits >= 6) return false;
+  // Canonical unpadded base64url leaves the unused low bits zero.
+  // Accepting nonzero ones lets two different strings decode to the same
+  // bytes, so a signed token can be altered and still verify.
+  if ((acc & ((1u << bits) - 1)) != 0) return false;
+  return true;
+}
+
+[[nodiscard]] inline std::string base64url_encode(std::string_view in) {
+  static const char* kAlpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  std::string out;
+  out.reserve((in.size() + 2) / 3 * 4);
+  std::uint32_t acc = 0;
+  int bits = 0;
+  for (char c : in) {
+    acc = (acc << 8) | std::uint8_t(c);
+    bits += 8;
+    while (bits >= 6) {
+      bits -= 6;
+      out.push_back(kAlpha[(acc >> bits) & 0x3f]);
+    }
+  }
+  if (bits > 0) out.push_back(kAlpha[(acc << (6 - bits)) & 0x3f]);
+  return out; // unpadded
+}
+
+// ---------------------------------------------------------------------------
+// Firebase ID token verification
+// ---------------------------------------------------------------------------
+struct VerifiedFirebaseToken {
+  std::string uid;             // the `sub` claim, Firebase Auth UID
+  std::string email;           // "" when the account has none
+  std::string display_name;    // the `name` claim, "" when absent
+  std::int64_t expires_at = 0; // exp claim, unix seconds
+};
+
+struct FirebaseTokenError {
+  enum class Code : std::uint8_t {
+    none,           // no error: the token verified (Result.token is set)
+    malformed,      // not exactly three dot-separated base64url parts
+    bad_header,     // header is not alg RS256 with a kid
+    bad_signature,  // RSA verify failed over the signing input
+    wrong_issuer,   // iss != https://securetoken.google.com/<project>
+    wrong_audience, // aud != project id
+    empty_subject,  // sub missing or empty
+    expired,        // exp <= now (caller-supplied)
+    not_yet_valid,  // iat > now (caller-supplied)
+  };
+  Code code = Code::none;
+};
+
+class FirebaseTokenVerifier {
+public:
+  // RS256 verify over the signing input (header.payload); returns false on
+  // any failure. The edge runtime supplies the real one against Firebase's
+  // fetched public keys for the header's kid.
+  using RsaVerify = std::function<bool(std::string_view signing_input, const std::vector<std::uint8_t>& signature)>;
+
+  explicit FirebaseTokenVerifier(std::string project_id, RsaVerify rsa_verify)
+      : project_id_(std::move(project_id)), rsa_verify_(std::move(rsa_verify)) {}
+
+  struct Result {
+    std::optional<VerifiedFirebaseToken> token;
+    FirebaseTokenError::Code error = FirebaseTokenError::Code::none; // valid only if !token
+  };
+
+  [[nodiscard]] Result verify(std::string_view token, std::int64_t now) const {
+    // Compact JWS: header.payload.signature, base64url, no padding.
+    const std::size_t h1 = token.find('.');
+    if (h1 == std::string_view::npos) return {std::nullopt, FirebaseTokenError::Code::malformed};
+    const std::size_t h2 = token.find('.', h1 + 1);
+    if (h2 == std::string_view::npos) return {std::nullopt, FirebaseTokenError::Code::malformed};
+    if (token.find('.', h2 + 1) != std::string_view::npos) return {std::nullopt, FirebaseTokenError::Code::malformed};
+    const std::string_view header_s = token.substr(0, h1);
+    const std::string_view payload_s = token.substr(h1 + 1, h2 - h1 - 1);
+    const std::string_view sig_s = token.substr(h2 + 1);
+    if (header_s.empty() || payload_s.empty() || sig_s.empty()) return {std::nullopt, FirebaseTokenError::Code::malformed};
+
+    // Header: alg must be RS256 (never "none", never HS256) and a kid must
+    // name the signing key.
+    std::vector<std::uint8_t> header_json;
+    if (!base64url_decode(header_s, header_json)) return {std::nullopt, FirebaseTokenError::Code::malformed};
+    const std::string header(header_json.begin(), header_json.end());
+    if (header.find("\"alg\":\"RS256\"") == std::string::npos) return {std::nullopt, FirebaseTokenError::Code::bad_header};
+    if (header.find("\"kid\":\"") == std::string::npos) return {std::nullopt, FirebaseTokenError::Code::bad_header};
+
+    // Signature over the exact signing input, before any claim is trusted.
+    std::vector<std::uint8_t> signature;
+    if (!base64url_decode(sig_s, signature)) return {std::nullopt, FirebaseTokenError::Code::malformed};
+    if (!rsa_verify_(token.substr(0, h2), signature)) return {std::nullopt, FirebaseTokenError::Code::bad_signature};
+
+    // Claims, only after the signature holds.
+    std::vector<std::uint8_t> payload_json;
+    if (!base64url_decode(payload_s, payload_json)) return {std::nullopt, FirebaseTokenError::Code::malformed};
+    const std::string claims(payload_json.begin(), payload_json.end());
+    const std::string want_iss = "https://securetoken.google.com/" + project_id_;
+    if (claims.find("\"iss\":\"" + want_iss + "\"") == std::string::npos)
+      return {std::nullopt, FirebaseTokenError::Code::wrong_issuer};
+    if (claims.find("\"aud\":\"" + project_id_ + "\"") == std::string::npos)
+      return {std::nullopt, FirebaseTokenError::Code::wrong_audience};
+
+    const std::optional<std::int64_t> exp = int_claim(claims, "exp");
+    const std::optional<std::int64_t> iat = int_claim(claims, "iat");
+    if (!exp || *exp <= now) return {std::nullopt, FirebaseTokenError::Code::expired};
+    if (iat && *iat > now) return {std::nullopt, FirebaseTokenError::Code::not_yet_valid};
+
+    const std::size_t sub = claims.find("\"sub\":\"");
+    if (sub == std::string::npos) return {std::nullopt, FirebaseTokenError::Code::empty_subject};
+    VerifiedFirebaseToken out;
+    out.uid = json_string_at(claims, sub + 7);
+    if (out.uid.empty()) return {std::nullopt, FirebaseTokenError::Code::empty_subject};
+    out.expires_at = *exp;
+    out.email = string_claim(claims, "email");
+    out.display_name = string_claim(claims, "name");
+    return {out, FirebaseTokenError::Code::none};
+  }
+
+private:
+  // Minimal claim readers over Firebase's own JSON output (compact, sorted,
+  // no escapes in these ASCII claim names). The strict iss/aud forms above
+  // are exact matches; these tolerant readers only ever run on
+  // signature-verified payloads.
