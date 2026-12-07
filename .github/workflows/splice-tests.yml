@@ -1,0 +1,54 @@
+name: Splice C1/C2 test blocks
+on:
+  push:
+    paths:
+      - '.ci-tmp/**'
+permissions:
+  contents: write
+jobs:
+  splice:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42ec9a0dd6c3a7dc62d93fa17c1cd4ce6bf5
+        with:
+          fetch-depth: 0
+      - name: Splice blocks by marker
+        run: |
+          python3 - <<'PY'
+          import sys
+          path = 'server/identity/tests/unit/step_up_test.cpp'
+          text = open(path, encoding='utf-8').read()
+
+          def splice(text, start_marker, end_marker, block_file):
+              s = text.find(start_marker)
+              assert s != -1, f'start marker not found: {start_marker!r}'
+              assert text.find(start_marker, s + 1) == -1, f'start marker not unique: {start_marker!r}'
+              e = text.find(end_marker, s)
+              assert e != -1, f'end marker not found after start: {end_marker!r}'
+              block = open(block_file, encoding='utf-8').read().rstrip('\n') + '\n'
+              return text[:s] + block + '\n' + text[e:]
+
+          text = splice(text,
+                        '  // GAME-08: Pokoins buy cosmetics only.',
+                        '  // GAME-07: a report is raised',
+                        '.ci-tmp/game08.txt')
+          text = splice(text,
+                        '  // GAME-05: the server owns the save',
+                        '  // GAME-04: a prestige reset',
+                        '.ci-tmp/game05.txt')
+
+          # The new blocks must not reference the removed Wallet type or the
+          # old two-argument resolve_save; fail loudly if a stray one remains.
+          assert 'Wallet ' not in text, 'stray Wallet reference remains'
+          open(path, 'w', encoding='utf-8').write(text)
+          print('spliced OK; file is now', len(text), 'bytes')
+          PY
+      - name: Commit result and remove helpers
+        run: |
+          git config user.name 'Raft-The-Crab'
+          git config user.email 'galvion.ai@gmail.com'
+          git rm -r --quiet .ci-tmp
+          git rm --quiet .github/workflows/splice-tests.yml
+          git add server/identity/tests/unit/step_up_test.cpp
+          git commit -s -m $'C1/C2: update step_up_test for ledger-backed cosmetics and bounded saves\n\nRewrites the GAME-08 and GAME-05 blocks to the new signatures:\nbuy_cosmetic posts an asset_buy through IdempotentLedger and the wallet\nis read via wallet_balance; resolve_save takes now_seconds and SaveState\nand the block exercises the reachability bounds (future clock, dropped\nlevel/clicks, over-cap bun gain) plus the click-raised ceiling.'
+          git push origin HEAD:main

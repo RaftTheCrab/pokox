@@ -1,0 +1,91 @@
+  // GAME-05 / C2: the server owns the save. Offline oven ticks stop after two
+  // hours, and a lineage-valid push is accepted only when its state is
+  // reachable from the server's - an impossible bun count keeps the server
+  // copy and reports kRejectedImpossible.
+  {
+    using namespace poko::economy;
+    check(offline_ticks(0) == 0, "no time away earns no ticks");
+    check(offline_ticks(60) == 60, "one minute is sixty ticks");
+    check(offline_ticks(kOfflineCapSeconds) == kOfflineCapSeconds,
+          "the cap itself is still paid");
+    check(offline_ticks(kOfflineCapSeconds + 3'600) == kOfflineCapSeconds,
+          "an hour past the cap earns nothing more");
+    check(offline_ticks(-5) == 0, "a backwards clock earns nothing");
+    check(offline_buns(600, 3) == 1'800, "ten minutes at level 3 pays 1800");
+    check(offline_buns(8 * 3'600, 3) == 3 * kOfflineCapSeconds,
+          "eight hours away pays only the capped two");
+
+    SaveEnvelope server;
+    server.revision = 5;
+    server.produced_at = 1'000;
+    server.state.buns = 100;
+    server.state.level = 3;
+    server.state.clicks = 10;
+    server.payload = "server";
+
+    SaveEnvelope client;
+    client.base_revision = 5;
+    client.revision = 6;
+    client.produced_at = 1'600;  // ten minutes later
+    client.state.level = 3;
+    client.state.clicks = 10;  // no clicks, pure offline bake
+    client.state.buns = 100 + 1'800;  // level 3 for 600s
+    client.payload = "client";
+    const SaveSyncResult accepted = resolve_save(server, client, 2'000);
+    check(accepted.resolution == SaveResolution::kAccepted,
+          "a reachable successor is accepted");
+    check(accepted.save.payload == "client" && accepted.save.revision == 6,
+          "the accepted push becomes the save");
+
+    // Lineage failures keep the server copy as kServerWins.
+    SaveEnvelope stale = client;
+    stale.base_revision = 4;
+    check(resolve_save(server, stale, 2'000).resolution ==
+              SaveResolution::kServerWins,
+          "a stale base loses");
+    SaveEnvelope ahead = client;
+    ahead.base_revision = 6;
+    check(resolve_save(server, ahead, 2'000).resolution ==
+              SaveResolution::kServerWins,
+          "a base ahead of the server loses");
+    SaveEnvelope skipped = client;
+    skipped.revision = 7;
+    check(resolve_save(server, skipped, 2'000).resolution ==
+              SaveResolution::kServerWins,
+          "a skipped revision loses");
+
+    // Lineage-valid but unreachable payloads are rejected as impossible.
+    SaveEnvelope greedy = client;
+    greedy.state.buns = 100 + 1'801;  // one bun past the capped bake
+    const SaveSyncResult over = resolve_save(server, greedy, 2'000);
+    check(over.resolution == SaveResolution::kRejectedImpossible,
+          "a bun count the window cannot bake is rejected");
+    check(over.save.payload == "server",
+          "an impossible save keeps the server copy");
+
+    SaveEnvelope future = client;
+    future.produced_at = 3'000;  // ahead of now
+    check(resolve_save(server, future, 2'000).resolution ==
+              SaveResolution::kRejectedImpossible,
+          "a save from the future is rejected");
+
+    SaveEnvelope rewind = client;
+    rewind.state.level = 2;  // oven level fell
+    check(resolve_save(server, rewind, 2'000).resolution ==
+              SaveResolution::kRejectedImpossible,
+          "a dropped oven level is rejected");
+
+    SaveEnvelope unclick = client;
+    unclick.state.clicks = 9;  // clicks fell
+    check(resolve_save(server, unclick, 2'000).resolution ==
+              SaveResolution::kRejectedImpossible,
+          "a dropped click count is rejected");
+
+    // Clicks inside the window raise the reachable bun ceiling by rate() each.
+    SaveEnvelope clicked = client;
+    clicked.state.clicks = 15;  // five clicks in the window
+    clicked.state.buns = 100 + 1'800 + 5 * (3 + 1);  // bake + rate() per click
+    check(resolve_save(server, clicked, 2'000).resolution ==
+              SaveResolution::kAccepted,
+          "clicks in the window raise the reachable bun ceiling");
+  }
