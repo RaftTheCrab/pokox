@@ -2,8 +2,12 @@
 // ENG-13/ENG-14 bridge: RAII file logging driven by EngineConfig settings.
 // A no-op unless the target defines POKO_ENGINE_LOGGING=1 and links
 // poko_logging (POKO_WITH_DEPENDENCIES builds).
+//
+// The macro is tested with defined() first: most targets never define it,
+// and a bare #if on an undefined macro is a -Wundef diagnostic (fatal under
+// the warnings-as-errors legs). The behaviour is identical either way.
 #include "poko/foundation/config.hpp"
-#if POKO_ENGINE_LOGGING
+#if defined(POKO_ENGINE_LOGGING) && POKO_ENGINE_LOGGING
 #include "poko/foundation/logging.hpp"
 #include <cstdio>
 #include <string>
@@ -11,7 +15,7 @@
 
 namespace poko::config {
 
-#if POKO_ENGINE_LOGGING
+#if defined(POKO_ENGINE_LOGGING) && POKO_ENGINE_LOGGING
 class LogGuard {
  public:
   explicit LogGuard(const EngineConfig& settings) noexcept {
