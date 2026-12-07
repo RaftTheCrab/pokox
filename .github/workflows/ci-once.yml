@@ -20,7 +20,9 @@ name: One-shot validation
 #           poko_mute_semantic failed; poko_mute_snapshot_test also failed
 #           on -Wignored-attributes from decltype(&std::fclose)
 #   run 7 - after IDN-54: real lower.cpp restored from blob 74cac88,
-#           FileCloser functor in the snapshot test, Linux GCC only
+#           FileCloser functor in the snapshot test, Linux GCC only: green
+#   run 8 - IDN-55: full report-only analysis (strict warnings, flaky
+#           tests, ASan+UBSan, clang-tidy, cppcheck, fuzzing)
 on:
   push:
     branches: [main]
@@ -31,6 +33,6 @@ permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Linux GCC (one shot)
-    uses: ./.github/workflows/ci.yml
+  analysis:
+    name: Full analysis (Linux)
+    uses: ./.github/workflows/analysis.yml
