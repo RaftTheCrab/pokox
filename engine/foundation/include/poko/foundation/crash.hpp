@@ -25,7 +25,7 @@ namespace poko::crash {
 // so snapshot_log/snapshot_frames never block: they try the lock for a bounded
 // number of spins and, if it is still held, omit that section rather than
 // hang the handler and lose the whole report.
-inline constexpr std::size_t kMaxReportBytes = 10u * 1024u * 1024u;
+inline constexpr std::size_t kMaxReportBytes = std::size_t{10} * 1024 * 1024;
 inline constexpr std::size_t kMaxLogLines = 1000;
 inline constexpr std::size_t kMaxFrameSamples = 60;
 inline constexpr std::size_t kMaxLogLineChars = 512;

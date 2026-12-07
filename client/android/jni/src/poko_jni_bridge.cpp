@@ -126,6 +126,9 @@ void release_surface_resources(NativeEngineHandle* ptr) noexcept {
 void destroy_native_handle(jlong handle) noexcept {
   try {
     if (handle == 0) return;
+    // The JNI ABI carries the handle as a jlong; the registry lookup below
+    // is what makes the round-trip safe.
+    // NOLINTNEXTLINE(performance-no-int-to-ptr)
     auto* ptr = reinterpret_cast<NativeEngineHandle*>(handle);
     bool removed = false;
     {
@@ -144,6 +147,7 @@ void destroy_native_handle(jlong handle) noexcept {
 
 NativeEngineHandle* from_jlong(jlong handle) noexcept {
   if (handle == 0) return nullptr;
+  // NOLINTNEXTLINE(performance-no-int-to-ptr)
   auto* ptr = reinterpret_cast<NativeEngineHandle*>(handle);
   std::lock_guard<std::mutex> lock(registry_mutex());
   if (live_handles().find(ptr) == live_handles().end()) return nullptr;

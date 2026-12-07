@@ -14,6 +14,10 @@ using jlong = std::int64_t;
 using jbyte = std::int8_t;
 using jfloat = float;
 using jdouble = double;
+// The leading underscore mirrors the real <jni.h> tag name, which this
+// fallback has to match so the two declarations are compatible when a
+// real JNI header is present in another translation unit.
+// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
 struct _jbyteArray;
 using jbyteArray = _jbyteArray*;
 inline constexpr jboolean JNI_FALSE = 0;
