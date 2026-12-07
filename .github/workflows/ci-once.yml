@@ -26,7 +26,13 @@ name: One-shot validation
 #           to parse most TUs (C++20 .modmap flags), fuzz produced no log
 #   run 9 - IDN-62: same analysis with the three broken jobs repaired
 #           (module scanning off, sanitizer flags fixed, every step
-#           continue-on-error); reports auto-archived to docs/analysis/
+#           continue-on-error); reports auto-archived to docs/analysis/.
+#           466 strict warnings, 49 cppcheck, 0 sanitizer findings on
+#           189/192 tests, 3 of 4 fuzzers clean; json.hpp did not compile
+#           under clang and the logging guard test did not link
+#   run 10 - IDN-66: after e2528e0 (json::Member), d7e2618 (guard test
+#           signature) and e9143a6 (cbor/crash/jni lint fixes). First run
+#           where every job can complete end to end.
 on:
   push:
     branches: [main]
