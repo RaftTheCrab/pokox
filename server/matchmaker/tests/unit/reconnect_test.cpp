@@ -33,9 +33,16 @@ int main() {
   sess.last_accepted_tick = 5000;
   rf.register_session(sess);
 
+  const auto first = signer.issue(1000, 7, 3, 5000, 1);
+  check(rf.record_issued_nonce(1000, 1, first.nonce), "issued nonce recorded for client 1");
+  check(rf.reconnect(1000, first.nonce ^ 1ULL, 5020, 1).kind == RF::Result::Kind::invalid_nonce,
+        "never-issued nonce refused without burning the real credential");
+  check(rf.reconnect(1000, first.nonce, 5020, 2).kind == RF::Result::Kind::invalid_nonce,
+        "another client cannot present client 1's credential");
+
   // The headline: reconnect inside the window resumes at the same tick
   // and issues a fresh, verifiable ticket.
-  const auto ok = rf.reconnect(1000, 0xDEADBEEF, 5020);
+  const auto ok = rf.reconnect(1000, first.nonce, 5020, 1);
   check(ok.kind == RF::Result::Kind::reconnected, "reconnect inside the window succeeds");
   check(ok.resume_tick == 5000, "resume tick is exactly the last accepted tick (same tick)");
   check(ok.ticket.session_id == 1000 && ok.ticket.slot_id == 7 && ok.ticket.version == 3,
@@ -44,21 +51,21 @@ int main() {
 
   // Nonces are single-use: the same nonce again is refused, even inside
   // the window, and returns no ticket.
-  const auto replay = rf.reconnect(1000, 0xDEADBEEF, 5021);
+  const auto replay = rf.reconnect(1000, first.nonce, 5021, 1);
   check(replay.kind == RF::Result::Kind::nonce_reused && replay.resume_tick == 0,
         "reused nonce refused, no resume point");
 
   // A new nonce after the plane advanced resumes at the new tick.
   rf.advance(1000, 5030);
-  const auto later = rf.reconnect(1000, 2, 5040);
+  const auto later = rf.reconnect(1000, ok.ticket.nonce, 5040, 1);
   check(later.kind == RF::Result::Kind::reconnected && later.resume_tick == 5030,
         "resume follows the last accepted tick");
 
   // Window: past 30 s of server time since the last accepted tick.
   rf.advance(1000, 5030);
-  const auto late = rf.reconnect(1000, 3, 5061);
+  const auto late = rf.reconnect(1000, later.ticket.nonce, 5061, 1);
   check(late.kind == RF::Result::Kind::window_closed, "past 30 s the window is closed");
-  check(rf.reconnect(1000, 3, 5061).kind == RF::Result::Kind::nonce_reused,
+  check(rf.reconnect(1000, later.ticket.nonce, 5061, 1).kind == RF::Result::Kind::nonce_reused,
         "a window-closed attempt still burned the nonce");
 
   // Dead slot: rejoin the queue (no ticket, no migration).
@@ -71,7 +78,9 @@ int main() {
   dying.slot_id = 8;
   dying.last_accepted_tick = 100;
   rf.register_session(dying);
-  const auto gone = rf.reconnect(2000, 9, 105);
+  const auto dead_ticket = signer.issue(2000, 8, 0, 100, 1);
+  check(rf.record_issued_nonce(2000, 1, dead_ticket.nonce), "dead-slot nonce recorded");
+  const auto gone = rf.reconnect(2000, dead_ticket.nonce, 105, 1);
   check(gone.kind == RF::Result::Kind::slot_gone, "dead/draining slot refuses with slot_gone");
 
   // Ended session and unknown session: generic refusals.

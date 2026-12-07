@@ -89,16 +89,26 @@ private:
     return out;
   }
 
-  // Deterministic nonce: tick, session and slot mixed (splitmix-style).
-  // Two tickets for the same session never share a nonce; nothing random.
-  // The client id keeps two players who joined in the same second on distinct
-  // single-use nonces, so both can present their own credential later.
-  [[nodiscard]] static std::uint64_t nonce_for(std::uint64_t tick, std::uint32_t session, std::uint32_t slot,
-                                               std::uint32_t client_id = 0) {
-    std::uint64_t z = tick * 0x9e3779b97f4a7c15ULL ^ (static_cast<std::uint64_t>(session) << 32) ^ slot;
-    z ^= static_cast<std::uint64_t>(client_id) * 0xff51afd7ed558ccdULL;
-    z ^= z >> 33; z *= 0xff51afd7ed558ccdULL; z ^= z >> 33;
-    return z;
+  // Keyed deterministic nonce. The fields are public, so a public hash
+  // would not be a credential: domain-separated HMAC makes the value
+  // unguessable without the ticket secret while keeping tests reproducible.
+  [[nodiscard]] std::uint64_t nonce_for(std::uint64_t tick, std::uint32_t session, std::uint32_t slot,
+                                        std::uint32_t client_id = 0) const {
+    std::array<std::uint8_t, 28> body{'P', 'O', 'K', 'O', 'N', 'O', 'N', 'C'};
+    auto put32 = [&](std::size_t off, std::uint32_t v) {
+      for (int i = 0; i < 4; ++i) body[off + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(v >> (8 * i));
+    };
+    auto put64 = [&](std::size_t off, std::uint64_t v) {
+      for (int i = 0; i < 8; ++i) body[off + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(v >> (8 * i));
+    };
+    put64(8, tick);
+    put32(16, session);
+    put32(20, slot);
+    put32(24, client_id);
+    const auto digest = poko::net::hmac_sha256(key_, body.data(), body.size());
+    std::uint64_t nonce = 0;
+    for (int i = 0; i < 8; ++i) nonce |= static_cast<std::uint64_t>(digest[static_cast<std::size_t>(i)]) << (8 * i);
+    return nonce;
   }
 
   std::vector<std::uint8_t> key_;

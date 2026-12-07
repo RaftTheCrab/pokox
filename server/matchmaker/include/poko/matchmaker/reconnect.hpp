@@ -41,6 +41,7 @@ public:
     std::uint32_t version = 0;
     std::uint64_t last_accepted_tick = 0; // the game plane's resume point
     bool active = true;                   // a departed player ends the session
+    std::map<std::uint32_t, std::uint64_t> outstanding_nonces; // client id -> latest issued credential
   };
 
   struct Result {
@@ -49,6 +50,7 @@ public:
       unknown_session,    // generic refusal (never says which part failed)
       window_closed,      // past the 30 s window
       slot_gone,          // slot dead/draining: rejoin the queue
+      invalid_nonce,
       nonce_reused,
       inactive
     };
@@ -62,6 +64,16 @@ public:
 
   void register_session(const Session& s) { sessions_[s.session_id] = s; }
 
+  // Record the opaque credential handed to one authority client. A client
+  // has at most one outstanding reconnect nonce; reissuing replaces it.
+  [[nodiscard]] bool record_issued_nonce(std::uint32_t session_id, std::uint32_t client_id,
+                                         std::uint64_t nonce) {
+    const auto it = sessions_.find(session_id);
+    if (it == sessions_.end() || !it->second.active || client_id == 0 || nonce == 0) return false;
+    it->second.outstanding_nonces[client_id] = nonce;
+    return true;
+  }
+
   [[nodiscard]] const Session* session(std::uint32_t session_id) const {
     auto it = sessions_.find(session_id);
     return it == sessions_.end() ? nullptr : &it->second;
@@ -74,30 +86,40 @@ public:
   [[nodiscard]] Result reconnect(std::uint32_t session_id, std::uint64_t nonce, std::uint64_t now_tick,
                                  std::uint32_t client_id = 0) {
     Result r;
-    const auto* s = session(session_id);
-    if (!s) return r; // generic: unknown session
-    if (!s->active) { r.kind = Result::Kind::inactive; return r; }
+    const auto session_it = sessions_.find(session_id);
+    if (session_it == sessions_.end()) return r; // generic: unknown session
+    Session& s = session_it->second;
+    if (!s.active) { r.kind = Result::Kind::inactive; return r; }
 
     const std::string key = std::to_string(session_id) + ":" + std::to_string(nonce);
     if (used_nonces_.count(key)) { r.kind = Result::Kind::nonce_reused; return r; }
 
-    if (now_tick > s->last_accepted_tick + kReconnectWindowTicks) {
-      r.kind = Result::Kind::window_closed;
-      used_nonces_.insert(key); // a failed attempt still burns the nonce
+    const auto outstanding = s.outstanding_nonces.find(client_id);
+    if (client_id == 0 || outstanding == s.outstanding_nonces.end() || outstanding->second != nonce) {
+      r.kind = Result::Kind::invalid_nonce;
       return r;
     }
 
-    const auto* slot = registry_.find(std::to_string(s->slot_id));
+    // A valid presented credential is single-use even when the window or
+    // slot check fails. Invalid attacker-chosen values are never retained.
+    s.outstanding_nonces.erase(outstanding);
+    used_nonces_.insert(key);
+
+    if (now_tick > s.last_accepted_tick + kReconnectWindowTicks) {
+      r.kind = Result::Kind::window_closed;
+      return r;
+    }
+
+    const auto* slot = registry_.find(std::to_string(s.slot_id));
     if (!slot || (slot->state != SlotRegistry::State::ready && slot->state != SlotRegistry::State::full)) {
       r.kind = Result::Kind::slot_gone; // "if the slot died, rejoin the queue"
-      used_nonces_.insert(key);
       return r;
     }
 
     r.kind = Result::Kind::reconnected;
-    r.resume_tick = s->last_accepted_tick; // same tick: the plane resumes exactly here
-    r.ticket = signer_.issue(s->session_id, s->slot_id, s->version, now_tick, client_id);
-    used_nonces_.insert(key);
+    r.resume_tick = s.last_accepted_tick; // same tick: the plane resumes exactly here
+    r.ticket = signer_.issue(s.session_id, s.slot_id, s.version, now_tick, client_id);
+    s.outstanding_nonces[client_id] = r.ticket.nonce;
     return r;
   }
 
