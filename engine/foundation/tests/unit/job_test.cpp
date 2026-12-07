@@ -45,7 +45,7 @@ struct Simulation {
   std::vector<std::uint64_t> merged;
   std::uint64_t total = 0;
   std::vector<std::atomic<int>> chunk_done;
-  std::vector<std::atomic<int>> merge_visible;  // saw only finished inputs
+  std::vector<std::atomic<int>> merge_visible;
 
   Simulation()
       : chunk(kChunks, 0),
@@ -80,11 +80,10 @@ std::vector<std::uint64_t> run_simulation(std::uint32_t workers) {
       std::uint64_t acc = 0;
       for (std::uint32_t k = 0; k < Simulation::kMergeFanIn; ++k) {
         const std::uint32_t idx = first + k;
-        // Every dependency must have published its slot before we read it.
         if (sim.chunk_done[idx].load(std::memory_order_acquire) != 1) {
           sim.merge_visible[m].store(-1, std::memory_order_relaxed);
         }
-        acc ^= sim.chunk[idx] + idx;  // order fixed by index, never by run order
+        acc ^= sim.chunk[idx] + idx;
       }
       sim.merged[m] = acc;
     }));
@@ -94,15 +93,13 @@ std::vector<std::uint64_t> run_simulation(std::uint32_t workers) {
     std::uint64_t acc = 0;
     for (std::uint32_t m = 0; m < Simulation::kMerges; ++m) {
       if (sim.merge_visible[m].load(std::memory_order_relaxed) != 0) {
-        acc = 0xFFFFFFFFFFFFFFFFull;  // poisons the result if a dep was late
+        acc = 0xFFFFFFFFFFFFFFFFull;
       }
       acc ^= sim.merged[m] + m;
     }
     sim.total = acc;
   });
   CHECK(root != JobSystem::kNullToken);
-  // Bodies may already have finished while later ones were still being
-  // submitted, so pending() is an upper bound here, not the exact total.
   CHECK(jobs.pending() <= Simulation::kChunks + Simulation::kMerges + 1);
   jobs.wait_all();
 
@@ -132,11 +129,11 @@ int main() {
     int ran = 0;
     const auto a = jobs.submit([&ran] { ran = 1; });
     CHECK(a != JobSystem::kNullToken);
-    CHECK(ran == 1);  // inline bodies finish before submit returns
+    CHECK(ran == 1);
     CHECK(jobs.completed() == 1);
-    CHECK(jobs.wait(a));  // a finished token still reports live within the batch
+    CHECK(jobs.wait(a));
     jobs.wait_all();
-    CHECK(!jobs.wait(a));  // retired by wait_all: stale, never re-addressed
+    CHECK(!jobs.wait(a));
   }
 
   {  // dependency order: each body sees only completed predecessors
@@ -149,7 +146,7 @@ int main() {
       order.push_back(1);
     });
     const auto second = jobs.submit(std::span<const JobSystem::Token>(&first, 1), [&] {
-      CHECK(stage.load() == 1);  // dependency effect visible, not just scheduled
+      CHECK(stage.load() == 1);
       stage.store(2);
       order.push_back(2);
     });
@@ -189,7 +186,7 @@ int main() {
     const auto two = jobs.submit(dep, [&] { seen.fetch_add(1000); });
     CHECK(one != JobSystem::kNullToken && two != JobSystem::kNullToken);
     CHECK(jobs.wait(base));
-    CHECK(jobs.wait(base));  // waits do not consume
+    CHECK(jobs.wait(base));
     CHECK(jobs.wait(one) && jobs.wait(two));
     jobs.wait_all();
     CHECK(seen.load() == 1101);
@@ -199,17 +196,31 @@ int main() {
     JobSystem jobs(2);
     JobSystem other(1);
     CHECK(!jobs.wait(JobSystem::kNullToken));
-    CHECK(!jobs.wait(9999));  // never allocated
+    CHECK(!jobs.wait(9999));
     const auto mine = jobs.submit([] {});
     CHECK(mine != JobSystem::kNullToken);
     const JobSystem::Token stale[] = {mine};
     jobs.wait_all();
     CHECK(jobs.submit(stale, [] {}) == JobSystem::kNullToken);
     CHECK(jobs.submit(std::function<void()>{}) == JobSystem::kNullToken);
-    const auto stranger = other.submit([] {});  // another system's token
+    const auto stranger = other.submit([] {});
     CHECK(stranger != JobSystem::kNullToken);
     other.wait_all();
-    CHECK(jobs.completed() == 1);  // only the one body that was accepted
+    CHECK(jobs.completed() == 1);
+  }
+
+  {  // generation must not wrap after 65,536 slot recycles
+    JobSystem jobs(0);
+    const auto first = jobs.submit([] {});
+    CHECK(first != JobSystem::kNullToken);
+    jobs.wait_all();
+    for (std::uint32_t i = 0; i < 70'000; ++i) {
+      const auto token = jobs.submit([] {});
+      CHECK(token != JobSystem::kNullToken);
+      CHECK(token != first);
+      jobs.wait_all();
+    }
+    CHECK(!jobs.wait(first));
   }
 
   {  // a throwing body is counted, never escapes, and dependents still run
@@ -221,8 +232,8 @@ int main() {
     CHECK(after != JobSystem::kNullToken);
     jobs.wait_all();
     CHECK(jobs.failures() == 1);
-    CHECK(jobs.completed() == 1);  // completed() counts normal returns only
-    CHECK(jobs.completed() + jobs.failures() == 2);  // both jobs finished
+    CHECK(jobs.completed() == 1);
+    CHECK(jobs.completed() + jobs.failures() == 2);
     CHECK(dependent_ran == 1);
   }
 
@@ -253,11 +264,15 @@ int main() {
       }
       jobs.wait_all();
       CHECK(jobs.completed() == kJobs);
-      for (std::uint32_t i = 0; i < kJobs; ++i) CHECK(results[i] == chunk_value(i));
+      for (std::uint32_t i = 0; i < kJobs; ++i)
+        CHECK(results[i] == chunk_value(i));
     }
   }
 
-  if (failures) { std::fprintf(stderr, "%d check(s) failed\n", failures); return 1; }
+  if (failures) {
+    std::fprintf(stderr, "%d check(s) failed\n", failures);
+    return 1;
+  }
   std::puts("PASS: job system dependency order, token lifetime, failures, determinism");
   return 0;
 }

@@ -20,11 +20,12 @@
 
 namespace poko::identity {
 
-// Shared per-process revoked-device ledger (User ID -> fingerprints). In the
-// deployed service this lives in the Worker's Postgres store; every service
-// instance must consult the same ledger so a revocation anywhere is seen
-// everywhere.
+// Shared per-process device operation state. The mutex serialises the account
+// record read-modify-write with revocation changes, preventing device-cap
+// bypass and revoke/bind resurrection within the service process. In the
+// deployed service the same transaction boundary belongs in Postgres.
 using RevokedDeviceLedger = std::map<std::string, std::set<std::string>>;
+using DeviceBindingState = std::pair<RevokedDeviceLedger, std::mutex>;
 
 inline constexpr std::size_t kMaxTrustedDevices = 5;
 
@@ -39,22 +40,41 @@ struct DeviceBindingResult {
 
 class DeviceBindingService {
 public:
-  explicit DeviceBindingService(AccountStore& store,
-      std::shared_ptr<std::pair<RevokedDeviceLedger, std::mutex>> revoked_state = std::make_shared<std::pair<RevokedDeviceLedger, std::mutex>>())
+  explicit DeviceBindingService(
+      AccountStore& store,
+      std::shared_ptr<DeviceBindingState> revoked_state =
+          std::make_shared<DeviceBindingState>())
       : store_(store), revoked_(std::move(revoked_state)) {}
 
   // TOFU: binds a device the Worker already recognizes (IDN-02 path). With
   // trust_on_new_device=false (the IDN-03 default) a brand-new device is NOT
   // bound by a bare sign-in: it stays at Basic until OTP step-up completes.
-  DeviceBindingResult bind_on_sign_in(const std::string& user_id, const std::string& fingerprint, bool trust_on_new_device = true) {
-    if (fingerprint.empty()) throw std::invalid_argument("device fingerprint is empty");
+  DeviceBindingResult bind_on_sign_in(const std::string& user_id,
+                                      const std::string& fingerprint,
+                                      bool trust_on_new_device = true) {
+    if (fingerprint.empty())
+      throw std::invalid_argument("device fingerprint is empty");
+
+    std::lock_guard<std::mutex> operation_lock(revoked_->second);
     AccountRecord record = must_find(user_id);
 
     DeviceBindingResult result;
     result.trust = record.trust_level;
 
     auto& devices = record.device_ids;
-    bool trusted = std::find(devices.begin(), devices.end(), fingerprint) != devices.end();
+    const bool trusted =
+        std::find(devices.begin(), devices.end(), fingerprint) != devices.end();
+    const bool revoked = is_revoked_locked(user_id, fingerprint);
+
+    // Revocation wins even if a stale account record still carries the
+    // fingerprint. This ordering also prevents a bind/revoke race from
+    // resurrecting a revoked device.
+    if (revoked) {
+      result.revoked = true;
+      result.trust = record.trust_level;
+      return result;
+    }
+
     if (trusted) {
       // A bound device pair spends at Device trust even though the account's
       // platform-wide trust stays Basic until IDN-03 step-up.
@@ -62,15 +82,10 @@ public:
       return result; // second sign-in skips binding
     }
 
-    if (is_revoked(user_id, fingerprint)) {
-      result.revoked = true;
-      result.trust = record.trust_level; // revoked device falls back to account trust
-      return result;
-    }
+    if (!trust_on_new_device) return result; // step-up decides
 
-    if (!trust_on_new_device) return result; // new device lands Basic; step-up decides
-
-    if (devices.size() >= kMaxTrustedDevices) throw std::runtime_error("trusted device limit reached");
+    if (devices.size() >= kMaxTrustedDevices)
+      throw std::runtime_error("trusted device limit reached");
 
     devices.push_back(fingerprint);
     store_.update(record);
@@ -82,34 +97,49 @@ public:
   // Revocation from any trusted device or recovery (spec 17). Revoked
   // fingerprints are remembered per account so a replayed binding cannot
   // resurrect the device.
-  void revoke_device(const std::string& user_id, const std::string& fingerprint) {
-    if (fingerprint.empty()) throw std::invalid_argument("device fingerprint is empty");
+  void revoke_device(const std::string& user_id,
+                     const std::string& fingerprint) {
+    if (fingerprint.empty())
+      throw std::invalid_argument("device fingerprint is empty");
+
+    std::lock_guard<std::mutex> operation_lock(revoked_->second);
     AccountRecord record = must_find(user_id);
     auto& devices = record.device_ids;
-    devices.erase(std::remove(devices.begin(), devices.end(), fingerprint), devices.end());
-    {
-      std::lock_guard<std::mutex> lock(revoked_->second);
-      revoked_->first[user_id].insert(fingerprint);
-    }
+    devices.erase(std::remove(devices.begin(), devices.end(), fingerprint),
+                  devices.end());
+    revoked_->first[user_id].insert(fingerprint);
     store_.update(record);
   }
 
-  bool is_revoked(const std::string& user_id, const std::string& fingerprint) {
+  bool is_revoked(const std::string& user_id,
+                  const std::string& fingerprint) const {
     std::lock_guard<std::mutex> lock(revoked_->second);
-    auto it = revoked_->first.find(user_id);
-    return it != revoked_->first.end() && it->second.count(fingerprint) != 0;
+    return is_revoked_locked(user_id, fingerprint);
   }
 
   // For BAK-04: ticket issuance must fail for devices that are not trusted.
-  bool device_trusted(const std::string& user_id, const std::string& fingerprint) {
+  bool device_trusted(const std::string& user_id,
+                      const std::string& fingerprint) {
     if (fingerprint.empty()) return false;
-    auto record = store_.find_by_user_id(user_id);
+
+    std::lock_guard<std::mutex> operation_lock(revoked_->second);
+    if (is_revoked_locked(user_id, fingerprint)) return false;
+
+    const auto record = store_.find_by_user_id(user_id);
     if (!record) return false;
     const auto& devices = record->device_ids;
-    return std::find(devices.begin(), devices.end(), fingerprint) != devices.end();
+    return std::find(devices.begin(), devices.end(), fingerprint) !=
+           devices.end();
   }
 
 private:
+  bool is_revoked_locked(const std::string& user_id,
+                         const std::string& fingerprint) const {
+    const auto it = revoked_->first.find(user_id);
+    return it != revoked_->first.end() &&
+           it->second.count(fingerprint) != 0;
+  }
+
   AccountRecord must_find(const std::string& user_id) {
     auto record = store_.find_by_user_id(user_id);
     if (!record) throw std::runtime_error("unknown account");
@@ -117,7 +147,7 @@ private:
   }
 
   AccountStore& store_;
-  std::shared_ptr<std::pair<RevokedDeviceLedger, std::mutex>> revoked_;
+  std::shared_ptr<DeviceBindingState> revoked_;
 };
 
 } // namespace poko::identity
