@@ -1,0 +1,9 @@
+=== DISTINCT SANITIZER FINDINGS ===
+
+=== SANITIZER BUILD TAIL ===
+build.log was not produced
+
+=== SANITIZER TEST TAIL ===
+Internal ctest changing into directory: /home/runner/work/pokox/pokox/build
+Test project /home/runner/work/pokox/pokox/build
+No tests were found!!!
