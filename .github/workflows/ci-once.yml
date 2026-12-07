@@ -41,6 +41,9 @@ name: One-shot validation
 #   run 13 - IDN-75: validate H8 RFC-1982 replay window and restored FIPS 180-4
 #           SHA-256 constants after 6cd8257 and 5a5570a, closing the six-item
 #           high-severity batch (H6, H7, H8, H9, H10, H18).
+#   run 14 - IDN-76: validate C3 reconnect credential binding (keyed nonce,
+#           per-client outstanding-nonce check, sign-in gate, credential
+#           rotation) and H19 peer-map insertion guard after c6a6fa8.
 on:
   push:
     branches: [main]
