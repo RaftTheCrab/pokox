@@ -206,6 +206,17 @@ int main() {
   SessionTickets shifted_tickets(kEpoch, [](int slot) { return test_key(slot + 50); });
   check(!shifted_tickets.verify(tok, kNow).ticket, "ticket refused when no live key signs it");
 
+  // IDN H9: canonical unpadded base64url only. A nonzero tail or a lone
+  // trailing character must be refused, so a token cannot be altered and
+  // still decode to the bytes the signature covers.
+  {
+    std::vector<std::uint8_t> h9;
+    check(base64url_decode("QQ", h9) && h9.size() == 1 && h9[0] == 0x41,
+          "canonical two-character tail decodes");
+    check(!base64url_decode("QR", h9), "nonzero trailing bits refused");
+    check(!base64url_decode("QQQQQ", h9), "length % 4 == 1 refused");
+  }
+
   if (errors) { std::cerr << errors << " failure(s)\n"; return 1; }
   std::cout << "worker auth tests passed\n";
   return 0;

@@ -59,7 +59,14 @@ namespace poko::identity {
       out.push_back(std::uint8_t((acc >> bits) & 0xff));
     }
   }
-  return true; // leftover bits < 8 are the canonical unpadded tail
+  // IDN H9: a lone trailing character (length % 4 == 1) carries six
+  // leftover bits, too few for a byte, and is not valid base64url.
+  if (bits >= 6) return false;
+  // Canonical unpadded base64url leaves the unused low bits zero.
+  // Accepting nonzero ones lets two different strings decode to the same
+  // bytes, so a signed token can be altered and still verify.
+  if ((acc & ((1u << bits) - 1)) != 0) return false;
+  return true;
 }
 
 [[nodiscard]] inline std::string base64url_encode(std::string_view in) {
