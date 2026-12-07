@@ -49,6 +49,11 @@ void destroy_native_handle(jlong handle) noexcept;
 [[nodiscard]] NativeEngineHandle* from_jlong(jlong handle) noexcept;
 [[nodiscard]] std::int32_t last_jni_error() noexcept;
 
+// Tears down the EGL context/surface and releases the ANativeWindow held by
+// `handle`, leaving it surfaceless. Called by nativeSetSurface before a new
+// surface is attached and by destroy_native_handle. `handle` must be live.
+void release_surface_resources(NativeEngineHandle* handle) noexcept;
+
 }  // namespace poko::android
 
 extern "C" {
