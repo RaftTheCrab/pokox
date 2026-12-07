@@ -53,7 +53,7 @@ bool valid_utf8(const char* s, std::size_t n) noexcept {
     else if ((c & 0xF0) == 0xE0) { need = 2; cp = c & 0x0F; min = 0x800; }
     else if ((c & 0xF8) == 0xF0) { need = 3; cp = c & 0x07; min = 0x10000; }
     else return false;
-    if (end - p < static_cast<std::ptrdiff_t>(need + 1)) return false;
+    if (end - p < static_cast<std::ptrdiff_t>(need) + 1) return false;
     for (unsigned i = 0; i < need; ++i) {
       const std::uint8_t t = p[1 + i];
       if ((t & 0xC0) != 0x80) return false;
@@ -125,12 +125,18 @@ Result decode_item(Cursor& c, Value& out, unsigned depth) noexcept {
       out.type = Type::bytes;
       if (!c.take_bytes(out.string, arg)) return fail(Error::truncated, c.pos);
       return {};
-    case 3:
+    case 3: {
       out.type = Type::text;
       if (!c.take_bytes(out.string, arg)) return fail(Error::truncated, c.pos);
-      if (!valid_utf8(out.string->data(), out.string->size()))
+      // take_bytes emplaces on every success. Checking here keeps that
+      // invariant local instead of two functions away, so a later change to
+      // take_bytes cannot turn this into a read of a disengaged optional.
+      if (!out.string.has_value()) return fail(Error::truncated, c.pos);
+      const std::string& text = *out.string;
+      if (!valid_utf8(text.data(), text.size()))
         return fail(Error::invalid_utf8, c.pos - static_cast<std::size_t>(arg));
       return {};
+    }
     case 4: {
       out.type = Type::array;
       if (arg > kMaxValues) return fail(Error::too_many_items, c.pos);
@@ -250,8 +256,10 @@ std::uint16_t float_to_half_bits(float f) noexcept {
   return static_cast<std::uint16_t>(sign | (static_cast<std::uint16_t>(exp) << 10) | m);
 }
 
+// Bit-pattern equality, not numeric equality: the canonical float choice
+// must reject a narrowing that changed any bit, including -0.0 vs 0.0.
 bool same_bits(double a, double b) noexcept {
-  return std::memcmp(&a, &b, sizeof(double)) == 0;
+  return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
 }
 
 Error encode_into(const Value& value, std::vector<std::uint8_t>& out, unsigned depth);
