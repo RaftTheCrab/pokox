@@ -1,5 +1,7 @@
 from pathlib import Path
 
+# Existing workflow files do not always fire on the commit that creates them;
+# this follow-up edit triggers the already-present runner on main.
 HOST = Path("server/host/include/poko/host/host.hpp")
 
 
