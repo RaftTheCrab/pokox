@@ -44,6 +44,8 @@ name: One-shot validation
 #   run 14 - IDN-76: validate C3 reconnect credential binding (keyed nonce,
 #           per-client outstanding-nonce check, sign-in gate, credential
 #           rotation) and H19 peer-map insertion guard after c6a6fa8.
+#   run 15 - IDN-77: validate H20 reconnect-state pruning and H21 queued-peer
+#           index after 22ed2d2, bad464a and 6d1f67e.
 on:
   push:
     branches: [main]
