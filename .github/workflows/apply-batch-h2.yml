@@ -1,0 +1,359 @@
+name: Apply batch H2 (self-deleting)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-batch-h2.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-batch-h2
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out PokoX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Apply edits and write a report
+        run: |
+          python3 - <<'PY'
+          report = []
+
+          def edit(path, old, new, label):
+              try:
+                  with open(path, 'r', encoding='utf-8') as f:
+                      s = f.read()
+              except OSError as e:
+                  report.append("MISS %s :: %s :: %s" % (label, path, e))
+                  return
+              n = s.count(old)
+              if n != 1:
+                  report.append("FAIL %s :: %s :: matches=%d" % (label, path, n))
+                  return
+              with open(path, 'w', encoding='utf-8') as f:
+                  f.write(s.replace(old, new, 1))
+              report.append("OK   %s :: %s" % (label, path))
+
+          DB = "server/identity/include/poko/identity/device_binding.hpp"
+
+          edit(DB,
+          r'''  DeviceBindingResult bind_on_sign_in(const std::string& user_id, const std::string& fingerprint, bool trust_on_new_device = true) {
+    if (fingerprint.empty()) throw std::invalid_argument("device fingerprint is empty");
+    AccountRecord record = must_find(user_id);''',
+          r'''  DeviceBindingResult bind_on_sign_in(const std::string& user_id, const std::string& fingerprint, bool trust_on_new_device = true) {
+    if (fingerprint.empty()) throw std::invalid_argument("device fingerprint is empty");
+    // IDN H6: find -> mutate -> update is a read-modify-write over the account
+    // device list. Without this lock two concurrent sign-ins can both observe
+    // four devices and both append (cap bypass), or a bind can interleave with
+    // a revoke and resurrect a revoked fingerprint. The lock is shared with
+    // every copy of this service; services that merely share the same
+    // AccountStore still need the store to serialize its own writes.
+    std::lock_guard<std::mutex> ops_lock(*ops_mutex_);
+    AccountRecord record = must_find(user_id);''',
+          "H6 bind lock")
+
+          edit(DB,
+          r'''  void revoke_device(const std::string& user_id, const std::string& fingerprint) {
+    if (fingerprint.empty()) throw std::invalid_argument("device fingerprint is empty");
+    AccountRecord record = must_find(user_id);''',
+          r'''  void revoke_device(const std::string& user_id, const std::string& fingerprint) {
+    if (fingerprint.empty()) throw std::invalid_argument("device fingerprint is empty");
+    std::lock_guard<std::mutex> ops_lock(*ops_mutex_);
+    AccountRecord record = must_find(user_id);''',
+          "H6 revoke lock")
+
+          edit(DB,
+          r'''  bool device_trusted(const std::string& user_id, const std::string& fingerprint) {
+    if (fingerprint.empty()) return false;
+    auto record = store_.find_by_user_id(user_id);''',
+          r'''  bool device_trusted(const std::string& user_id, const std::string& fingerprint) {
+    if (fingerprint.empty()) return false;
+    // IDN H7: the revocation ledger is authority. A stale or replayed binding
+    // that left the fingerprint in the device list must not earn a ticket.
+    if (is_revoked(user_id, fingerprint)) return false;
+    auto record = store_.find_by_user_id(user_id);''',
+          "H7 revocation check")
+
+          edit(DB,
+          r'''  AccountStore& store_;
+  std::shared_ptr<std::pair<RevokedDeviceLedger, std::mutex>> revoked_;''',
+          r'''  AccountStore& store_;
+  std::shared_ptr<std::pair<RevokedDeviceLedger, std::mutex>> revoked_;
+  // Shared like revoked_ so copies of the service serialize against each
+  // other instead of each guarding its own private lock.
+  std::shared_ptr<std::mutex> ops_mutex_{std::make_shared<std::mutex>()};''',
+          "H6 mutex member")
+
+          WA = "server/identity/include/poko/identity/worker_auth.hpp"
+          edit(WA,
+          r'''  return true; // leftover bits < 8 are the canonical unpadded tail''',
+          r'''  // IDN H9: a lone trailing character (length % 4 == 1) carries six leftover
+  // bits, too few for a byte, and is not valid base64url.
+  if (bits >= 6) return false;
+  // Canonical unpadded base64url leaves the unused low bits zero. Accepting
+  // nonzero ones lets two different strings decode to the same bytes, so a
+  // token can be altered and still verify.
+  if ((acc & ((1u << bits) - 1)) != 0) return false;
+  return true;''',
+          "H9 base64url canonical tail")
+
+          JH = "engine/foundation/include/poko/foundation/job.hpp"
+          edit(JH, "  using Token = std::uint32_t;", "  using Token = std::uint64_t;", "H10 token width")
+          edit(JH,
+          r'''// never addressed by an old token until its 16-bit generation wraps (65,536
+// retirements of that slot).''',
+          r'''// never addressed by an old token until its 32-bit generation wraps (about
+// 4.3 billion retirements of that slot), which no session reaches.''',
+          "H10 header comment")
+
+          JC = "engine/foundation/src/job.cpp"
+          edit(JC,
+          "  return (generation << 16) | index;",
+          "  return (static_cast<JobSystem::Token>(generation) << 16) | index;",
+          "H10 encode widening")
+          edit(JC,
+          r'''      // Masked to the 16 bits encode() keeps, so a retired slot never
+      // produces a token whose generation field aliases another slot's.
+      slot.generation = (slot.generation + 1) & 0xFFFFu;''',
+          r'''      // The 64-bit token carries a full 32-bit generation, so a retired
+      // slot only re-mints an old token after 2^32 recycles, not 2^16
+      // (IDN H10). The previous mask wrapped after 65,536.
+      slot.generation = slot.generation + 1;''',
+          "H10 generation wrap")
+
+          AH = "mute/include/poko/mute/action_map.hpp"
+          edit(AH,
+          r'''  [[nodiscard]] std::span<const ActionDef> actions() const noexcept { return actions_; }''',
+          r'''  [[nodiscard]] std::span<const ActionDef> actions() const noexcept { return actions_; }
+
+  // MUT H18: bumped by every structural or binding change. A frame or sampler
+  // holding an older revision is indexing an action list that has since
+  // shifted, so it retires itself instead of reading the wrong action.
+  [[nodiscard]] std::uint32_t revision() const noexcept { return revision_; }''',
+          "H18 revision accessor")
+
+          edit(AH,
+          r'''  [[nodiscard]] std::size_t find(std::string_view name) const noexcept;
+
+  std::vector<ActionDef> actions_;
+};''',
+          r'''  [[nodiscard]] std::size_t find(std::string_view name) const noexcept;
+
+  std::vector<ActionDef> actions_;
+  std::uint32_t revision_{0};
+};''',
+          "H18 revision member")
+
+          edit(AH,
+          r'''  friend class ActionSampler;
+  const ActionMap* map_{nullptr};
+  std::vector<ActionSample> samples_;
+};''',
+          r'''  friend class ActionSampler;
+  const ActionMap* map_{nullptr};
+  std::vector<ActionSample> samples_;
+  std::uint32_t revision_{0};
+};''',
+          "H18 frame revision")
+
+          edit(AH,
+          r'''  const ActionMap& map_;
+  std::vector<std::uint8_t> previous_;
+};''',
+          r'''  const ActionMap& map_;
+  std::vector<std::uint8_t> previous_;
+  std::uint32_t revision_{0};
+};''',
+          "H18 sampler revision")
+
+          AC = "mute/src/input/action_map.cpp"
+          for label, old in [
+              ("define", "  actions_.push_back(ActionDef{std::string(name), {}});\n  return ActionError::ok;"),
+              ("remove", "  actions_.erase(actions_.begin() + static_cast<std::ptrdiff_t>(i));\n  return ActionError::ok;"),
+              ("add_binding", "  bindings.push_back(binding);\n  return ActionError::ok;"),
+              ("replace_binding", "  bindings[index] = binding;\n  return ActionError::ok;"),
+              ("set_bindings", "  actions_[i].bindings.assign(bindings.begin(), bindings.end());\n  return ActionError::ok;"),
+              ("clear_bindings", "  actions_[i].bindings.clear();\n  return ActionError::ok;"),
+          ]:
+              head = old.split("\n")[0]
+              edit(AC, old, head + "\n  ++revision_;\n  return ActionError::ok;", "H18 bump " + label)
+
+          edit(AC,
+          r'''const ActionSample* ActionFrame::find(std::string_view name) const noexcept {
+  if (map_ == nullptr) return nullptr;
+  for (std::size_t i = 0; i < samples_.size(); ++i)
+    if (map_->actions()[i].name == name) return &samples_[i];
+  return nullptr;
+}''',
+          r'''const ActionSample* ActionFrame::find(std::string_view name) const noexcept {
+  // MUT H18: samples_ is indexed by position in the map the frame was sampled
+  // from. If that map was redefined since, those positions name different
+  // actions and samples_ can be longer than actions_, which read past the end
+  // of the span. A stale frame reports nothing instead.
+  if (map_ == nullptr || map_->revision() != revision_) return nullptr;
+  const auto defs = map_->actions();
+  if (defs.size() != samples_.size()) return nullptr;
+  for (std::size_t i = 0; i < samples_.size(); ++i)
+    if (defs[i].name == name) return &samples_[i];
+  return nullptr;
+}''',
+          "H18 frame find guard")
+
+          edit(AC,
+          r'''  if (map_ == nullptr) return 0;
+  std::vector<std::uint8_t> bytes;''',
+          r'''  if (map_ == nullptr || map_->revision() != revision_) return 0;
+  const auto defs = map_->actions();
+  if (defs.size() != samples_.size()) return 0;
+  std::vector<std::uint8_t> bytes;''',
+          "H18 hash guard")
+
+          edit(AC,
+          r'''    const auto& action = map_->actions()[i];''',
+          r'''    const auto& action = defs[i];''',
+          "H18 hash defs")
+
+          edit(AC,
+          r'''  const auto count = map_.action_count();
+  if (previous_.size() != count) previous_.assign(count, 0);
+  ActionFrame frame;
+  frame.map_ = &map_;''',
+          r'''  const auto count = map_.action_count();
+  // MUT H18: removing one action and defining another keeps the count while
+  // shifting every index after the removal, so a size check alone would
+  // compare this tick's held bit against a different action's previous bit
+  // and fabricate pressed/released edges. The revision catches that.
+  if (previous_.size() != count || revision_ != map_.revision()) {
+    previous_.assign(count, 0);
+    revision_ = map_.revision();
+  }
+  ActionFrame frame;
+  frame.map_ = &map_;
+  frame.revision_ = revision_;''',
+          "H18 sampler reset")
+
+          def insert_before(path, anchor, block, label):
+              try:
+                  with open(path, 'r', encoding='utf-8') as f:
+                      s = f.read()
+              except OSError as e:
+                  report.append("MISS %s :: %s :: %s" % (label, path, e))
+                  return
+              n = s.count(anchor)
+              if n != 1:
+                  report.append("FAIL %s :: %s :: anchor matches=%d" % (label, path, n))
+                  return
+              with open(path, 'w', encoding='utf-8') as f:
+                  f.write(s.replace(anchor, block + anchor, 1))
+              report.append("OK   %s :: %s" % (label, path))
+
+          insert_before("server/identity/tests/unit/device_binding_test.cpp",
+          "  if (errors)",
+          r'''  // IDN H7: a revoked fingerprint is never trusted on a direct query either.
+  // Fresh account so the five-device cap above does not interfere.
+  auto h7_account = sign_in.sign_in({"fb-uid-h7", "h7@b.c", "H7"});
+  const auto& h7_uid = h7_account.user_id;
+  devices.bind_on_sign_in(h7_uid, "dev-h7");
+  check(devices.device_trusted(h7_uid, "dev-h7"), "freshly bound device is trusted");
+  devices.revoke_device(h7_uid, "dev-h7");
+  check(!devices.device_trusted(h7_uid, "dev-h7"), "revoked device is refused by device_trusted");
+
+''', "H7 test")
+
+          insert_before("server/identity/tests/unit/worker_auth_test.cpp",
+          "  if (errors)",
+          r'''  // IDN H9: canonical unpadded base64url only. A non-canonical tail or a lone
+  // trailing character must be refused so a token cannot be altered yet still
+  // decode to the signed bytes.
+  {
+    std::vector<std::uint8_t> h9;
+    check(base64url_decode("QQ", h9) && h9.size() == 1 && h9[0] == 0x41,
+          "canonical two-character tail decodes");
+    check(!base64url_decode("QR", h9), "nonzero trailing bits refused");
+    check(!base64url_decode("QQQQQ", h9), "length % 4 == 1 refused");
+  }
+
+''', "H9 test")
+
+          insert_before("engine/foundation/tests/unit/job_test.cpp",
+          "  if (failures)",
+          r'''  {  // IDN H10: a 16-bit generation re-mints a retired token after 65,536
+     // recycles of a slot. A 64-bit token must never re-mint it.
+    JobSystem jobs(0);
+    const auto first = jobs.submit([] {});
+    jobs.wait_all();
+    bool reminted = false;
+    for (int i = 0; i < 70000; ++i) {
+      const auto again = jobs.submit([] {});
+      if (again == first) reminted = true;
+      jobs.wait_all();
+    }
+    CHECK(!reminted);
+  }
+
+''', "H10 test")
+
+          insert_before("mute/tests/unit/action_map_test.cpp",
+          "  if (failures)",
+          r'''  {  // MUT H18: redefining the map retires outstanding frames and clears the
+     // sampler's edge state, so a shifted index can never report another
+     // action's sample or read past the end of a shortened action list.
+    ActionMap map;
+    CHECK(map.define_action("alpha") == ActionError::ok);
+    CHECK(map.define_action("beta") == ActionError::ok);
+    CHECK(map.add_binding("alpha", kb(65)) == ActionError::ok);
+    CHECK(map.add_binding("beta", kb(66)) == ActionError::ok);
+    ActionSampler sampler(map);
+    InputState state;
+    const std::vector<InputEvent> both{key(65, true), key(66, true)};
+    apply_events(state, both);
+    const auto frame = sampler.sample(state, both);
+    CHECK(frame.held("alpha") && frame.held("beta"));
+    const auto live_hash = frame.hash();
+    CHECK(live_hash != 0);
+
+    CHECK(map.remove_action("alpha") == ActionError::ok);
+    CHECK(frame.find("beta") == nullptr);
+    CHECK(!frame.held("beta") && frame.value("beta") == 0);
+    CHECK(frame.hash() == 0);
+
+    CHECK(map.define_action("gamma") == ActionError::ok);
+    CHECK(map.add_binding("gamma", kb(67)) == ActionError::ok);
+    const std::vector<InputEvent> gamma_down{key(67, true)};
+    apply_events(state, gamma_down);
+    const auto after = sampler.sample(state, gamma_down);
+    CHECK(after.size() == 2);
+    CHECK(after.held("beta") && after.pressed("beta"));
+    CHECK(after.held("gamma") && after.pressed("gamma"));
+    CHECK(after.hash() != 0 && after.hash() != live_hash);
+  }
+
+''', "H18 test")
+
+          import os
+          os.makedirs("docs/analysis", exist_ok=True)
+          with open("docs/analysis/batch-h-report.txt", "w", encoding="utf-8") as f:
+              f.write("\n".join(report) + "\n")
+          print("\n".join(report))
+          PY
+
+      - name: Commit, self-delete and push
+        run: |
+          git config user.name "pokox-ci"
+          git config user.email "ci@pokox.dev"
+          git rm --quiet --ignore-unmatch .github/workflows/apply-batch-h.yml
+          git rm --quiet --ignore-unmatch .github/workflows/apply-batch-h2.yml
+          git add -A
+          git commit -m "IDN-71: fix H6 device-bind race, H7 revocation in device_trusted, H9 base64url malleability, H10 64-bit job token, H18 stale action frames
+
+Signed-off-by: Raft-The-Crab <raft@pokox.dev>" || echo "nothing to commit"
+          git pull --rebase origin main
+          git push origin HEAD:main
