@@ -79,6 +79,25 @@ public:
     return it == sessions_.end() ? nullptr : &it->second;
   }
 
+  // Remove sessions whose reconnect window is over, together with their
+  // outstanding and spent credentials. Called once from the host tick so
+  // long-lived Workers retain only reconnectable state.
+  [[nodiscard]] std::size_t prune(std::uint64_t now_tick) {
+    std::size_t removed = 0;
+    for (auto it = sessions_.begin(); it != sessions_.end();) {
+      const bool expired = !it->second.active ||
+                           now_tick > it->second.last_accepted_tick + kReconnectWindowTicks;
+      if (!expired) {
+        ++it;
+        continue;
+      }
+      erase_used_nonces(it->first);
+      it = sessions_.erase(it);
+      ++removed;
+    }
+    return removed;
+  }
+
   // POST /match/reconnect: sessionId + single-use nonce inside 30 s.
   // Fail-closed in order: session exists and is active, nonce single-use,
   // window, slot alive — only then a new ticket and the resume tick. The
@@ -91,7 +110,7 @@ public:
     Session& s = session_it->second;
     if (!s.active) { r.kind = Result::Kind::inactive; return r; }
 
-    const std::string key = std::to_string(session_id) + ":" + std::to_string(nonce);
+    const auto key = NonceKey{session_id, nonce};
     if (used_nonces_.count(key)) { r.kind = Result::Kind::nonce_reused; return r; }
 
     const auto outstanding = s.outstanding_nonces.find(client_id);
@@ -137,10 +156,23 @@ public:
   }
 
 private:
+  struct NonceKey {
+    std::uint32_t session_id = 0;
+    std::uint64_t nonce = 0;
+    [[nodiscard]] bool operator<(const NonceKey& other) const {
+      return session_id != other.session_id ? session_id < other.session_id : nonce < other.nonce;
+    }
+  };
+
+  void erase_used_nonces(std::uint32_t session_id) {
+    auto it = used_nonces_.lower_bound(NonceKey{session_id, 0});
+    while (it != used_nonces_.end() && it->session_id == session_id) it = used_nonces_.erase(it);
+  }
+
   SlotRegistry& registry_;
   const TicketSigner& signer_;
   std::map<std::uint32_t, Session> sessions_;
-  std::set<std::string> used_nonces_;
+  std::set<NonceKey> used_nonces_;
 };
 
 } // namespace poko::matchmaker
