@@ -1,9 +1,11 @@
 // NET-03 acceptance: replay rejected. Round-trip frames verify and parse;
 // a bit-flip anywhere fails the HMAC and is dropped; a replayed seq is
-// rejected; a below-window seq is rejected; a wrong key fails.
+// rejected; reordered in-window frames are accepted; a below-window seq is
+// rejected; uint32 sequence wrap is handled; a wrong key fails.
 #include "poko/net/frame.hpp"
 
 #include <iostream>
+#include <limits>
 
 using namespace poko::net;
 
@@ -21,6 +23,12 @@ int main() {
   header.seq = 100;
   header.nonce = 0xCAFE;
   std::vector<std::uint8_t> payload{'h', 'i'};
+
+  auto parse_seq = [&](std::uint32_t seq, std::deque<std::uint32_t>& window) {
+    FrameHeader h = header;
+    h.seq = seq;
+    return unpack_frame(pack_frame(h, payload, key), key, window);
+  };
 
   // Round-trip: pack then unpack yields the same header and payload.
   auto datagram = pack_frame(header, payload, key);
@@ -46,21 +54,33 @@ int main() {
   auto wrong = unpack_frame(datagram, wrong_key, fresh);
   check(!wrong.ok, "wrong session key fails verification");
 
-  // Below-window seq is rejected once the window has advanced.
+  // Arrival order does not define the floor. An unseen late frame inside the
+  // 1024-sequence window is accepted, then rejected if replayed.
   std::deque<std::uint32_t> advanced;
-  for (std::uint32_t s : {1000, 1100, 1200}) {
-    FrameHeader h = header;
-    h.seq = s;
-    auto d = pack_frame(h, payload, key);
-    auto p = unpack_frame(d, key, advanced);
-    check(p.ok, "advancing frame accepted");
-  }
-  FrameHeader old = header;
-  old.seq = 900; // below the window floor (window holds 1000..1200)
-  auto old_datagram = pack_frame(old, payload, key);
-  auto old_parsed = unpack_frame(old_datagram, key, advanced);
+  check(parse_seq(1000, advanced).ok, "first advancing frame accepted");
+  check(parse_seq(1200, advanced).ok, "new high sequence accepted");
+  check(parse_seq(1100, advanced).ok, "reordered in-window sequence accepted");
+  const auto reordered_replay = parse_seq(1100, advanced);
+  check(!reordered_replay.ok && reordered_replay.reject_reason.find("already seen") != std::string::npos,
+        "reordered sequence still cannot replay");
+
+  // The exact floor is newest - 1024 and is outside the window.
+  const auto old_parsed = parse_seq(176, advanced); // 1200 - 176 == 1024
   check(!old_parsed.ok && old_parsed.reject_reason.find("below window") != std::string::npos,
-        "below-window seq rejected");
+        "exact-floor sequence rejected");
+
+  // Serial ordering and duplicate checks survive UINT32_MAX -> 0.
+  std::deque<std::uint32_t> wrapped;
+  const auto max = std::numeric_limits<std::uint32_t>::max();
+  check(parse_seq(max - 1, wrapped).ok, "pre-wrap sequence accepted");
+  check(parse_seq(max, wrapped).ok, "maximum sequence accepted");
+  check(parse_seq(0, wrapped).ok, "wrapped zero sequence accepted");
+  check(parse_seq(1, wrapped).ok, "post-wrap sequence accepted");
+  check(newest_sequence(wrapped) == 1, "post-wrap sequence is newest");
+  check(parse_seq(max - 2, wrapped).ok, "late pre-wrap sequence inside window accepted");
+  const auto wrapped_replay = parse_seq(max, wrapped);
+  check(!wrapped_replay.ok && wrapped_replay.reject_reason.find("already seen") != std::string::npos,
+        "pre-wrap sequence cannot replay after wrap");
 
   // Bad magic rejected even with a valid HMAC over the tampered bytes.
   std::deque<std::uint32_t> magic_seen;
