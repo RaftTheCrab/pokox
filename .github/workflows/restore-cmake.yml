@@ -19,19 +19,21 @@ jobs:
         with:
           fetch-depth: 0
           ref: main
-      - name: Restore and verify blob 4d8fe14
-        run: |
-          git checkout c51041546585fd8c291d0a97d74c215863870b42 -- CMakeLists.txt
-          actual="$(git hash-object CMakeLists.txt)"
-          echo "blob: $actual"
-          test "$actual" = "4d8fe148461db93f26c8511faf088240d9aadc05"
-      - name: Commit to main
+      - name: Restore blob 4d8fe14 and push to main
         run: |
           git config user.name "Raft-The-Crab"
           git config user.email "galvion.ai@gmail.com"
-          git add CMakeLists.txt
-          git diff --cached --quiet && { echo "already restored"; exit 0; }
-          git commit -m "IDN-56: restore CMakeLists.txt clobbered by 3101378" \
-            -m "Byte-identical to blob 4d8fe14 from c510415, verified with git hash-object." \
-            -m "Signed-off-by: Raft-The-Crab <galvion.ai@gmail.com>"
-          git push origin HEAD:main
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git reset --hard origin/main
+            git cat-file blob 4d8fe148461db93f26c8511faf088240d9aadc05 > CMakeLists.txt
+            test "$(git hash-object CMakeLists.txt)" = "4d8fe148461db93f26c8511faf088240d9aadc05"
+            git add CMakeLists.txt
+            if git diff --cached --quiet; then echo "already restored"; exit 0; fi
+            git commit -m "IDN-56: restore CMakeLists.txt clobbered by 3101378" \
+              -m "Byte-identical to blob 4d8fe14 from c510415, verified with git hash-object." \
+              -m "Signed-off-by: Raft-The-Crab <galvion.ai@gmail.com>"
+            if git push origin HEAD:main; then echo "restored on attempt $attempt"; exit 0; fi
+            sleep 5
+          done
+          exit 1
