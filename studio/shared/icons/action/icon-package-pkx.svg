@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <defs>
+    <linearGradient id="pkTop" x1="5" y1="4" x2="19" y2="11" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFC98A"/><stop offset="1" stop-color="#FF8A3D"/>
+    </linearGradient>
+    <linearGradient id="pkLeft" x1="5" y1="8" x2="12" y2="20" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7C6CF0"/><stop offset="1" stop-color="#5A47D6"/>
+    </linearGradient>
+    <linearGradient id="pkRight" x1="12" y1="9" x2="19" y2="20" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5A47D6"/><stop offset="1" stop-color="#3B2CA6"/>
+    </linearGradient>
+    <linearGradient id="pkTape" x1="8" y1="4" x2="14" y2="13" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF3D8"/><stop offset="1" stop-color="#FFD38F"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="12" cy="21.2" rx="7.7" ry="1.5" fill="#2A2140" opacity=".17"/>
+  <path d="M12 3.2 20 7.4 12 11.6 4 7.4z" fill="url(#pkTop)" stroke="#2A2140" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M4 7.4 12 11.6v8.6L4 16z" fill="url(#pkLeft)" stroke="#2A2140" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M20 7.4 12 11.6v8.6l8-4.2z" fill="url(#pkRight)" stroke="#2A2140" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M12 3.2 20 7.4 12 11.6 4 7.4z" fill="none" stroke="#FFF" stroke-width=".7" stroke-opacity=".5" stroke-linejoin="round"/>
+  <path d="M8.7 4.9 16.6 9l-3.1 1.6-8-4.1z" fill="url(#pkTape)" stroke="#2A2140" stroke-width=".6" stroke-linejoin="round"/>
+  <path d="M12 11.6v8.6" stroke="#2A2140" stroke-width=".7"/>
+  <path d="M13.5 10.6v4.2l3.1-1.6V9z" fill="#FFD38F" stroke="#2A2140" stroke-width=".6" stroke-linejoin="round"/>
+  <path d="M6.1 11.2 10 13.3v3.4l-3.9-2z" fill="#FFFFFF" opacity=".92" stroke="#2A2140" stroke-width=".6" stroke-linejoin="round"/>
+  <path d="M7 12.6l2 .9M7 13.8l1.5.7" stroke="#5A47D6" stroke-width=".55" stroke-linecap="round"/>
+  <circle cx="18.7" cy="5.5" r="1.7" fill="#FF8A3D" stroke="#2A2140" stroke-width=".7"/>
+  <circle cx="18.2" cy="5" r=".45" fill="#FFF" opacity=".9"/>
+</svg>
