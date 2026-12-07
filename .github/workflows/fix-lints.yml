@@ -1,0 +1,168 @@
+name: Apply run 9 lint fixes (one-off)
+
+# Runs only when this file changes, like ci-once.yml. It edits four source
+# files with exact string replacements and commits the result. It does not
+# build anything and does not trigger the analysis workflow.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fix-lints.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    name: Apply lint fixes
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e8b73a9b1b0b0b0a1a1a1a1a1a1a1a1a1a
+        with:
+          fetch-depth: 0
+
+      - name: Apply exact replacements
+        shell: bash
+        run: |
+          python3 - <<'PYEOF'
+          import sys
+
+          EDITS = [
+              # ---------------- engine/foundation/src/cbor.cpp ----------------
+              ("engine/foundation/src/cbor.cpp",
+               "    if (end - p < static_cast<std::ptrdiff_t>(need + 1)) return false;\n",
+               "    if (end - p < static_cast<std::ptrdiff_t>(need) + 1) return false;\n"),
+
+              ("engine/foundation/src/cbor.cpp",
+               "    case 3:\n"
+               "      out.type = Type::text;\n"
+               "      if (!c.take_bytes(out.string, arg)) return fail(Error::truncated, c.pos);\n"
+               "      if (!valid_utf8(out.string->data(), out.string->size()))\n"
+               "        return fail(Error::invalid_utf8, c.pos - static_cast<std::size_t>(arg));\n"
+               "      return {};\n",
+               "    case 3: {\n"
+               "      out.type = Type::text;\n"
+               "      if (!c.take_bytes(out.string, arg)) return fail(Error::truncated, c.pos);\n"
+               "      // take_bytes emplaces on every success. Checking here keeps that\n"
+               "      // invariant local instead of two functions away, so a later change to\n"
+               "      // take_bytes cannot turn this into a read of a disengaged optional.\n"
+               "      if (!out.string.has_value()) return fail(Error::truncated, c.pos);\n"
+               "      const std::string& text = *out.string;\n"
+               "      if (!valid_utf8(text.data(), text.size()))\n"
+               "        return fail(Error::invalid_utf8, c.pos - static_cast<std::size_t>(arg));\n"
+               "      return {};\n"
+               "    }\n"),
+
+              ("engine/foundation/src/cbor.cpp",
+               "bool same_bits(double a, double b) noexcept {\n"
+               "  return std::memcmp(&a, &b, sizeof(double)) == 0;\n"
+               "}\n",
+               "// Bit-pattern equality, not numeric equality: the canonical float choice\n"
+               "// must reject a narrowing that changed any bit, including -0.0 vs 0.0.\n"
+               "bool same_bits(double a, double b) noexcept {\n"
+               "  return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);\n"
+               "}\n"),
+
+              # ------- engine/foundation/include/poko/foundation/crash.hpp -------
+              ("engine/foundation/include/poko/foundation/crash.hpp",
+               "inline constexpr std::size_t kMaxReportBytes = 10u * 1024u * 1024u;\n",
+               "inline constexpr std::size_t kMaxReportBytes = std::size_t{10} * 1024 * 1024;\n"),
+
+              # ---- client/android/jni/include/poko/android/jni_compat.hpp ----
+              ("client/android/jni/include/poko/android/jni_compat.hpp",
+               "struct _jbyteArray;\n"
+               "using jbyteArray = _jbyteArray*;\n",
+               "// The leading underscore mirrors the real <jni.h> tag name, which this\n"
+               "// fallback has to match so the two declarations are compatible when a\n"
+               "// real JNI header is present in another translation unit.\n"
+               "// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)\n"
+               "struct _jbyteArray;\n"
+               "using jbyteArray = _jbyteArray*;\n"),
+
+              # ------------ client/android/jni/src/poko_jni_bridge.cpp ------------
+              ("client/android/jni/src/poko_jni_bridge.cpp",
+               "    auto* ptr = reinterpret_cast<NativeEngineHandle*>(handle);\n"
+               "    bool removed = false;\n",
+               "    // The JNI ABI carries the handle as a jlong; the registry lookup below\n"
+               "    // is what makes the round-trip safe.\n"
+               "    // NOLINTNEXTLINE(performance-no-int-to-ptr)\n"
+               "    auto* ptr = reinterpret_cast<NativeEngineHandle*>(handle);\n"
+               "    bool removed = false;\n"),
+
+              ("client/android/jni/src/poko_jni_bridge.cpp",
+               "  auto* ptr = reinterpret_cast<NativeEngineHandle*>(handle);\n"
+               "  std::lock_guard<std::mutex> lock(registry_mutex());\n",
+               "  // NOLINTNEXTLINE(performance-no-int-to-ptr)\n"
+               "  auto* ptr = reinterpret_cast<NativeEngineHandle*>(handle);\n"
+               "  std::lock_guard<std::mutex> lock(registry_mutex());\n"),
+          ]
+
+          failed = False
+          for path, old, new in EDITS:
+              try:
+                  with open(path, "r", encoding="utf-8") as f:
+                      body = f.read()
+              except OSError as exc:
+                  print("MISSING %s: %s" % (path, exc))
+                  failed = True
+                  continue
+              count = body.count(old)
+              if count != 1:
+                  print("NO-MATCH %s: pattern occurs %d times, expected 1" % (path, count))
+                  print("  first line of pattern: %r" % old.split("\n")[0])
+                  failed = True
+                  continue
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(body.replace(old, new, 1))
+              print("OK %s: %r" % (path, old.split("\n")[0].strip()[:70]))
+
+          if failed:
+              sys.exit("one or more replacements did not match; nothing was committed")
+          PYEOF
+
+      - name: Sanity check the edited files
+        shell: bash
+        run: |
+          set -e
+          grep -q 'std::bit_cast<std::uint64_t>(a)' engine/foundation/src/cbor.cpp
+          grep -q 'out.string.has_value()' engine/foundation/src/cbor.cpp
+          grep -q 'static_cast<std::ptrdiff_t>(need) + 1' engine/foundation/src/cbor.cpp
+          grep -q 'std::size_t{10} \* 1024 \* 1024' engine/foundation/include/poko/foundation/crash.hpp
+          grep -q 'performance-no-int-to-ptr' client/android/jni/src/poko_jni_bridge.cpp
+          grep -q 'bugprone-reserved-identifier' client/android/jni/include/poko/android/jni_compat.hpp
+          echo "--- cbor.cpp diff ---"
+          git --no-pager diff --stat
+          echo "all six replacements verified in place"
+
+      - name: Commit
+        shell: bash
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add engine/foundation/src/cbor.cpp \
+                  engine/foundation/include/poko/foundation/crash.hpp \
+                  client/android/jni/include/poko/android/jni_compat.hpp \
+                  client/android/jni/src/poko_jni_bridge.cpp
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+            exit 0
+          fi
+          git commit -m "IDN-65: apply the run 9 lint fixes
+
+          cbor.cpp: check the optional locally after take_bytes rather than
+          relying on an invariant two functions away; cast need before adding
+          one; compare float bit patterns with std::bit_cast instead of memcmp.
+
+          crash.hpp: do the kMaxReportBytes multiplication in size_t.
+
+          jni_compat.hpp / poko_jni_bridge.cpp: the reserved tag name and the
+          two jlong-to-pointer casts are required by the JNI ABI, so they are
+          suppressed in place with the reason written down.
+
+          No behaviour change. Applied by exact string replacement, each
+          asserted to match exactly once.
+
+          Signed-off-by: Raft-The-Crab <galvion.ai@gmail.com>"
+          git push origin HEAD:main
