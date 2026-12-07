@@ -88,6 +88,18 @@ int main() {
   check(rf.reconnect(1000, 4, 5045).kind == RF::Result::Kind::inactive, "ended session refuses");
   check(rf.reconnect(9999, 5, 5045).kind == RF::Result::Kind::unknown_session, "unknown session refuses");
 
+  // Pruning removes inactive and expired sessions together with their spent
+  // nonce history. Reusing a session id after pruning starts with clean
+  // credential state rather than retaining entries forever.
+  check(rf.prune(5045) == 2, "inactive and expired reconnect sessions pruned");
+  check(rf.session(1000) == nullptr && rf.session(2000) == nullptr, "pruned sessions are gone");
+  RF::Session replacement = sess;
+  replacement.last_accepted_tick = 5045;
+  rf.register_session(replacement);
+  check(rf.record_issued_nonce(1000, 1, first.nonce), "nonce can be recorded after session id reuse");
+  check(rf.reconnect(1000, first.nonce, 5046, 1).kind == RF::Result::Kind::reconnected,
+        "spent nonce history was removed with the old session");
+
   // The gate never migrated state cross-slot: the refused reconnects
   // left no ticket material behind.
   check(late.ticket.session_id == 0 && gone.ticket.session_id == 0, "refusals carry no ticket");
