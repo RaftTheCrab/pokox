@@ -1,0 +1,104 @@
+name: Apply C1/C2 fixes (self-deleting)
+
+# Fires exactly once: when this file is pushed. Splices the two test blocks
+# and inserts the CMakeLists link, then removes every helper file including
+# itself so it cannot fire again.
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-c1-c2.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42ec9a0dd6c3a7dc62d93fa17c1cd4ce6bf5
+        with:
+          fetch-depth: 0
+
+      - name: Pull latest main
+        run: git pull --rebase origin main
+
+      - name: Splice test blocks and patch CMakeLists
+        run: |
+          python3 - <<'PY'
+          def splice(text, start_marker, end_marker, block):
+              s = text.find(start_marker)
+              assert s != -1, f'start marker not found: {start_marker!r}'
+              assert text.find(start_marker, s + 1) == -1, f'start marker not unique: {start_marker!r}'
+              e = text.find(end_marker, s)
+              assert e != -1, f'end marker not found after start: {end_marker!r}'
+              return text[:s] + block.rstrip('\n') + '\n\n' + text[e:]
+
+          # --- step_up_test.cpp ---
+          test_path = 'server/identity/tests/unit/step_up_test.cpp'
+          text   = open(test_path,         encoding='utf-8').read()
+          game08 = open('.ci-tmp/game08.txt', encoding='utf-8').read()
+          game05 = open('.ci-tmp/game05.txt', encoding='utf-8').read()
+
+          text = splice(text,
+                        '  // GAME-08: Pokoins buy cosmetics only.',
+                        '  // GAME-07: a report is raised',
+                        game08)
+          text = splice(text,
+                        '  // GAME-05: the server owns the save',
+                        '  // GAME-04: a prestige reset',
+                        game05)
+
+          assert 'Wallet ' not in text, 'stray Wallet reference remains'
+          assert 'resolve_save(server, client)' not in text, \
+              'stale two-argument resolve_save call remains'
+          open(test_path, 'w', encoding='utf-8').write(text)
+          print(f'step_up_test.cpp spliced OK ({len(text)} bytes)')
+
+          # --- CMakeLists.txt ---
+          cmake_path = 'CMakeLists.txt'
+          cmake = open(cmake_path, encoding='utf-8').read()
+          anchor   = '  set_target_properties(poko_economy_cosmetics PROPERTIES CXX_EXTENSIONS OFF)\n'
+          new_line = '  target_link_libraries(poko_economy_cosmetics PUBLIC poko_economy_sinks)\n'
+          assert anchor in cmake, 'anchor not found in CMakeLists.txt'
+          if new_line not in cmake:
+              cmake = cmake.replace(anchor, anchor + new_line, 1)
+              open(cmake_path, 'w', encoding='utf-8').write(cmake)
+              print('CMakeLists.txt patched OK')
+          else:
+              print('CMakeLists.txt link already present, skipping')
+          PY
+
+      - name: Commit result and remove all helper files
+        run: |
+          git config user.name  'Raft-The-Crab'
+          git config user.email 'galvion.ai@gmail.com'
+
+          git rm -rf --quiet .ci-tmp  .ci-tmp2 || true
+          git rm -f  --quiet \
+              .github/workflows/splice-tests.yml \
+              .github/workflows/link-cosmetics.yml \
+              .github/workflows/apply-c1-c2.yml   || true
+
+          git add server/identity/tests/unit/step_up_test.cpp CMakeLists.txt
+          git diff --cached --stat
+
+          git commit -s -m \
+          "C1/C2: update step_up_test and link cosmetics to sinks
+
+          step_up_test.cpp: GAME-08 block now calls buy_cosmetic with the
+          six-argument ledger signature (item, ledger, buyer, order, at,
+          owned) and reads the balance via wallet_balance; GAME-05 block
+          now calls resolve_save(server, client, now_seconds). Both match
+          the headers landed in a6b0d1e.
+
+          CMakeLists.txt: poko_economy_cosmetics now links poko_economy_sinks
+          (PUBLIC) so IdempotentLedger and make_asset_buy resolve at link time
+          for every consumer.
+
+          Removes .ci-tmp/, .ci-tmp2/, splice-tests.yml, link-cosmetics.yml
+          and this workflow."
+
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && break
+            sleep 10
+          done
