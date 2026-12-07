@@ -1,0 +1,189 @@
+name: Apply batch H (self-deleting)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-batch-h.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-batch-h
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out PokoX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Apply source and test edits
+        run: |
+          python3 - <<'PY'
+          import sys
+
+          def repl(path, old, new):
+              with open(path, 'r', encoding='utf-8') as f:
+                  s = f.read()
+              n = s.count(old)
+              if n != 1:
+                  sys.exit(f"ABORT: {path}: expected 1 match, found {n}\n---\n{old}\n---")
+              s = s.replace(old, new, 1)
+              with open(path, 'w', encoding='utf-8') as f:
+                  f.write(s)
+              print(f"ok  {path}")
+
+          DB = "server/identity/include/poko/identity/device_binding.hpp"
+
+          # H6: lock the account device-list read-modify-write in bind_on_sign_in.
+          repl(DB,
+          '''  DeviceBindingResult bind_on_sign_in(const std::string& user_id, const std::string& fingerprint, bool trust_on_new_device = true) {
+    if (fingerprint.empty()) throw std::invalid_argument("device fingerprint is empty");
+    AccountRecord record = must_find(user_id);''',
+          '''  DeviceBindingResult bind_on_sign_in(const std::string& user_id, const std::string& fingerprint, bool trust_on_new_device = true) {
+    if (fingerprint.empty()) throw std::invalid_argument("device fingerprint is empty");
+    // IDN H6: find -> mutate -> update is a read-modify-write on the device
+    // list. Without this lock two concurrent sign-ins can both see four
+    // devices and both append (cap bypass), or a bind can race a revoke and
+    // resurrect a revoked fingerprint.
+    std::lock_guard<std::mutex> ops_lock(ops_mutex_);
+    AccountRecord record = must_find(user_id);''')
+
+          # H6: same lock in revoke_device.
+          repl(DB,
+          '''  void revoke_device(const std::string& user_id, const std::string& fingerprint) {
+    if (fingerprint.empty()) throw std::invalid_argument("device fingerprint is empty");
+    AccountRecord record = must_find(user_id);''',
+          '''  void revoke_device(const std::string& user_id, const std::string& fingerprint) {
+    if (fingerprint.empty()) throw std::invalid_argument("device fingerprint is empty");
+    std::lock_guard<std::mutex> ops_lock(ops_mutex_);
+    AccountRecord record = must_find(user_id);''')
+
+          # H7: device_trusted must consult the revocation ledger itself.
+          repl(DB,
+          '''  bool device_trusted(const std::string& user_id, const std::string& fingerprint) {
+    if (fingerprint.empty()) return false;
+    auto record = store_.find_by_user_id(user_id);''',
+          '''  bool device_trusted(const std::string& user_id, const std::string& fingerprint) {
+    if (fingerprint.empty()) return false;
+    // IDN H7: a revoked fingerprint is never trusted, even if a stale or
+    // replayed binding left it in the device list. The ledger is authority.
+    if (is_revoked(user_id, fingerprint)) return false;
+    auto record = store_.find_by_user_id(user_id);''')
+
+          # H6: the mutex member.
+          repl(DB,
+          '''  AccountStore& store_;
+  std::shared_ptr<std::pair<RevokedDeviceLedger, std::mutex>> revoked_;''',
+          '''  AccountStore& store_;
+  std::shared_ptr<std::pair<RevokedDeviceLedger, std::mutex>> revoked_;
+  std::mutex ops_mutex_; // serializes the account device-list read-modify-write''')
+
+          # H9: reject non-canonical base64url tails (token malleability).
+          WA = "server/identity/include/poko/identity/worker_auth.hpp"
+          repl(WA,
+          '''  return true; // leftover bits < 8 are the canonical unpadded tail''',
+          '''  // IDN H9: a lone trailing char (len % 4 == 1) carries 6 leftover bits,
+  // too few for a byte, and is invalid base64.
+  if (bits >= 6) return false;
+  // Canonical unpadded base64url requires the unused low bits to be zero;
+  // nonzero padding bits let two distinct strings decode to the same bytes.
+  if ((acc & ((1u << bits) - 1)) != 0) return false;
+  return true;''')
+
+          # H10: widen the job Token to 64-bit so the generation field no longer
+          # wraps after 65,536 slot recycles.
+          JH = "engine/foundation/include/poko/foundation/job.hpp"
+          repl(JH, "  using Token = std::uint32_t;", "  using Token = std::uint64_t;")
+          repl(JH,
+          '''// never addressed by an old token until its 16-bit generation wraps (65,536
+// retirements of that slot).''',
+          '''// never addressed by an old token until its 32-bit generation wraps (about
+// 4.3 billion retirements of that slot), which a session never reaches.''')
+
+          JC = "engine/foundation/src/job.cpp"
+          repl(JC,
+          "  return (generation << 16) | index;",
+          "  return (static_cast<JobSystem::Token>(generation) << 16) | index;")
+          repl(JC,
+          '''      // Masked to the 16 bits encode() keeps, so a retired slot never
+      // produces a token whose generation field aliases another slot's.
+      slot.generation = (slot.generation + 1) & 0xFFFFu;''',
+          '''      // 64-bit token carries a full 32-bit generation, so a retired slot's
+      // tokens only alias after 2^32 recycles instead of 2^16 (IDN H10).
+      slot.generation = slot.generation + 1;''')
+
+          # --- regression tests ---
+
+          def insert_before(path, anchor, block):
+              with open(path, 'r', encoding='utf-8') as f:
+                  s = f.read()
+              n = s.count(anchor)
+              if n != 1:
+                  sys.exit(f"ABORT: {path}: anchor count {n} for {anchor!r}")
+              s = s.replace(anchor, block + anchor, 1)
+              with open(path, 'w', encoding='utf-8') as f:
+                  f.write(s)
+              print(f"ok  {path} (+test)")
+
+          insert_before("server/identity/tests/unit/device_binding_test.cpp",
+          "  if (errors)",
+          '''  // IDN H7: a revoked fingerprint is never trusted, even on a direct
+  // device_trusted() query. Fresh account to avoid the 5-device cap.
+  auto h7_account = sign_in.sign_in({"fb-uid-h7", "h7@b.c", "H7"});
+  const auto& h7_uid = h7_account.user_id;
+  devices.bind_on_sign_in(h7_uid, "dev-h7");
+  check(devices.device_trusted(h7_uid, "dev-h7"), "freshly bound device is trusted");
+  devices.revoke_device(h7_uid, "dev-h7");
+  check(!devices.device_trusted(h7_uid, "dev-h7"), "revoked device not trusted");
+
+''')
+
+          insert_before("server/identity/tests/unit/worker_auth_test.cpp",
+          "  if (errors)",
+          '''  // IDN H9: canonical/unpadded base64url; non-canonical tails and a lone
+  // trailing char are rejected so a token cannot be mangled yet still decode.
+  {
+    std::vector<std::uint8_t> h9;
+    check(base64url_decode("QQ", h9) && h9.size() == 1 && h9[0] == 0x41, "canonical 2-char tail decodes");
+    check(!base64url_decode("QR", h9), "non-canonical trailing bits rejected");
+    check(!base64url_decode("QQQQQ", h9), "len % 4 == 1 rejected");
+  }
+
+''')
+
+          insert_before("engine/foundation/tests/unit/job_test.cpp",
+          "  if (failures)",
+          '''  {  // IDN H10: a 16-bit generation re-mints a stale token after 65,536
+     // recycles of a slot; a 64-bit token must never re-mint it.
+    JobSystem jobs(0);
+    const auto first = jobs.submit([] {});
+    jobs.wait_all();
+    bool reminted = false;
+    for (int i = 0; i < 70000; ++i) {
+      const auto t = jobs.submit([] {});
+      if (t == first) reminted = true;
+      jobs.wait_all();
+    }
+    CHECK(!reminted);
+  }
+
+''')
+          print("all edits applied")
+          PY
+
+      - name: Commit and self-delete
+        run: |
+          git config user.name "pokox-ci"
+          git config user.email "ci@pokox.dev"
+          git rm --quiet .github/workflows/apply-batch-h.yml
+          git add -A
+          git commit -m "IDN-70: fix H6 device-bind race, H7 revocation in device_trusted, H9 base64url malleability, H10 64-bit job token
+
+Signed-off-by: Raft-The-Crab <raft@pokox.dev>"
+          git push origin HEAD:main
