@@ -1,0 +1,108 @@
+=== STRICT-WARNINGS CTEST (random order, repeat until-fail x3) ===
+100% tests passed, 0 tests failed out of 192
+
+Failed or timed out:
+none
+
+Tail:
+2 Test  #11: pokox_crash_report_test ..................   Passed    0.04 sec
+        Start 185: pokox_ui_font_fallback_test
+      Test #185: pokox_ui_font_fallback_test ..............   Passed    0.00 sec
+        Start 185: pokox_ui_font_fallback_test
+      Test #185: pokox_ui_font_fallback_test ..............   Passed    0.00 sec
+        Start 185: pokox_ui_font_fallback_test
+177/192 Test #185: pokox_ui_font_fallback_test ..............   Passed    0.00 sec
+        Start  96: mute_diff_unit
+      Test  #96: mute_diff_unit ...........................   Passed    0.02 sec
+        Start  96: mute_diff_unit
+      Test  #96: mute_diff_unit ...........................   Passed    0.02 sec
+        Start  96: mute_diff_unit
+178/192 Test  #96: mute_diff_unit ...........................   Passed    0.02 sec
+        Start 173: pokox_ui_events_test
+      Test #173: pokox_ui_events_test .....................   Passed    0.00 sec
+        Start 173: pokox_ui_events_test
+      Test #173: pokox_ui_events_test .....................   Passed    0.00 sec
+        Start 173: pokox_ui_events_test
+179/192 Test #173: pokox_ui_events_test .....................   Passed    0.00 sec
+        Start 188: pokox_ui_uia_test
+      Test #188: pokox_ui_uia_test ........................   Passed    0.00 sec
+        Start 188: pokox_ui_uia_test
+      Test #188: pokox_ui_uia_test ........................   Passed    0.00 sec
+        Start 188: pokox_ui_uia_test
+180/192 Test #188: pokox_ui_uia_test ........................   Passed    0.00 sec
+        Start   4: pokox_transient_pool_test
+      Test   #4: pokox_transient_pool_test ................   Passed    0.00 sec
+        Start   4: pokox_transient_pool_test
+      Test   #4: pokox_transient_pool_test ................   Passed    0.00 sec
+        Start   4: pokox_transient_pool_test
+181/192 Test   #4: pokox_transient_pool_test ................   Passed    0.00 sec
+        Start  84: mute_optimize_unit
+      Test  #84: mute_optimize_unit .......................   Passed    0.00 sec
+        Start  84: mute_optimize_unit
+      Test  #84: mute_optimize_unit .......................   Passed    0.00 sec
+        Start  84: mute_optimize_unit
+182/192 Test  #84: mute_optimize_unit .......................   Passed    0.00 sec
+        Start  65: mute_build_tool_unit
+      Test  #65: mute_build_tool_unit .....................   Passed    0.00 sec
+        Start  65: mute_build_tool_unit
+      Test  #65: mute_build_tool_unit .....................   Passed    0.00 sec
+        Start  65: mute_build_tool_unit
+183/192 Test  #65: mute_build_tool_unit .....................   Passed    0.00 sec
+        Start 124: pokox_flag_d3d12_0
+      Test #124: pokox_flag_d3d12_0 .......................   Passed    0.00 sec
+        Start 124: pokox_flag_d3d12_0
+      Test #124: pokox_flag_d3d12_0 .......................   Passed    0.00 sec
+        Start 124: pokox_flag_d3d12_0
+184/192 Test #124: pokox_flag_d3d12_0 .......................   Passed    0.00 sec
+        Start 104: mute_unicode_generated
+      Test #104: mute_unicode_generated ...................   Passed    0.03 sec
+        Start 104: mute_unicode_generated
+      Test #104: mute_unicode_generated ...................   Passed    0.03 sec
+        Start 104: mute_unicode_generated
+185/192 Test #104: mute_unicode_generated ...................   Passed    0.03 sec
+        Start  93: mute_device_unit
+      Test  #93: mute_device_unit .........................   Passed    0.00 sec
+        Start  93: mute_device_unit
+      Test  #93: mute_device_unit .........................   Passed    0.00 sec
+        Start  93: mute_device_unit
+186/192 Test  #93: mute_device_unit .........................   Passed    0.00 sec
+        Start  21: pokox_allocator_test
+      Test  #21: pokox_allocator_test .....................   Passed    0.00 sec
+        Start  21: pokox_allocator_test
+      Test  #21: pokox_allocator_test .....................   Passed    0.00 sec
+        Start  21: pokox_allocator_test
+187/192 Test  #21: pokox_allocator_test .....................   Passed    0.00 sec
+        Start  45: pokox_rhi_retirement_test
+      Test  #45: pokox_rhi_retirement_test ................   Passed    0.00 sec
+        Start  45: pokox_rhi_retirement_test
+      Test  #45: pokox_rhi_retirement_test ................   Passed    0.00 sec
+        Start  45: pokox_rhi_retirement_test
+188/192 Test  #45: pokox_rhi_retirement_test ................   Passed    0.00 sec
+        Start  55: mute_math_unit
+      Test  #55: mute_math_unit ...........................   Passed    0.00 sec
+        Start  55: mute_math_unit
+      Test  #55: mute_math_unit ...........................   Passed    0.00 sec
+        Start  55: mute_math_unit
+189/192 Test  #55: mute_math_unit ...........................   Passed    0.00 sec
+        Start  58: mute_stdlib_crypto_unit
+      Test  #58: mute_stdlib_crypto_unit ..................   Passed    0.00 sec
+        Start  58: mute_stdlib_crypto_unit
+      Test  #58: mute_stdlib_crypto_unit ..................   Passed    0.00 sec
+        Start  58: mute_stdlib_crypto_unit
+190/192 Test  #58: mute_stdlib_crypto_unit ..................   Passed    0.00 sec
+        Start 115: pokox_cube_golden_encoder
+      Test #115: pokox_cube_golden_encoder ................   Passed    0.16 sec
+        Start 115: pokox_cube_golden_encoder
+      Test #115: pokox_cube_golden_encoder ................   Passed    0.14 sec
+        Start 115: pokox_cube_golden_encoder
+191/192 Test #115: pokox_cube_golden_encoder ................   Passed    0.14 sec
+        Start 121: pokox_build_info
+      Test #121: pokox_build_info .........................   Passed    0.00 sec
+        Start 121: pokox_build_info
+      Test #121: pokox_build_info .........................   Passed    0.00 sec
+        Start 121: pokox_build_info
+192/192 Test #121: pokox_build_info .........................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 192
+
+Total Test time (real) = 126.75 sec
