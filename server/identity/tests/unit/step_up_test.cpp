@@ -1364,39 +1364,64 @@ int main() {
     check(shares.game_total("g-9") == 0, "cancel keeps the share side conserved");
   }
 
-  // GAME-08: Pokoins buy cosmetics only. A purchase that would grant gameplay
-  // power, or buy a gameplay item, is refused before any Pokoins move.
+  // GAME-08 / C1: Pokoins buy cosmetics only, and a purchase moves Pokoins
+  // only through the ledger as a balanced asset_buy. A refused purchase posts
+  // nothing, and a clean buy conserves the ledger.
   {
     using namespace poko::economy;
     check(kMaxCosmeticPower == 0, "cosmetics carry no power");
-    Wallet wallet;
-    wallet.pokoins = 500;
+    Ledger pokoins;
+    IdempotentLedger ledger(pokoins);
+    Transaction funding;
+    funding.tx_id = "cos-fund";
+    funding.type = TxType::weekly_grant;
+    funding.rows = {{"player:buyer", AccountType::player, 500},
+                    {"system:mint", AccountType::system, -500}};
+    check(ledger.post_once(funding) == PostResult::applied,
+          "the buyer is funded");
+    check(wallet_balance(ledger, "buyer") == 500,
+          "the wallet is derived from the ledger");
 
     ShopItem hat;
     hat.id = "straw_hat";
     hat.kind = ItemKind::cosmetic;
     hat.price_pokoins = 200;
-    const PurchaseResult bought = buy_cosmetic(hat, wallet, false);
+    hat.developer_id = "dev";
+    const PurchaseResult bought =
+        buy_cosmetic(hat, ledger, "buyer", "o1", 1, false);
     check(bought.ok() && bought.owned, "a cosmetic is bought");
-    check(wallet.pokoins == 300 && bought.balance == 300,
+    check(bought.balance == 300 && wallet_balance(ledger, "buyer") == 300,
           "the price is debited exactly once");
+    check(ledger.balance("developer:dev") == 170, "the developer keeps 85%");
+    check(ledger.balance("void") == 30, "void takes the 15% tax");
+    check(pokoins.total() == 0, "a cosmetic purchase conserves the ledger");
+
+    const PurchaseResult again =
+        buy_cosmetic(hat, ledger, "buyer", "o1", 1, false);
+    check(again.error == PurchaseError::duplicate_order,
+          "the same order id cannot debit twice");
+    check(wallet_balance(ledger, "buyer") == 300,
+          "a duplicate order moves nothing");
 
     ShopItem sword;
     sword.id = "golden_sword";
     sword.kind = ItemKind::gameplay;
     sword.price_pokoins = 100;
     sword.power_bonus = 5;
-    check(buy_cosmetic(sword, wallet, false).error ==
+    sword.developer_id = "dev";
+    check(buy_cosmetic(sword, ledger, "buyer", "o2", 2, false).error ==
               PurchaseError::not_cosmetic,
           "a gameplay item cannot be bought");
-    check(wallet.pokoins == 300, "a refused purchase moves no Pokoins");
+    check(wallet_balance(ledger, "buyer") == 300,
+          "a refused purchase moves no Pokoins");
 
     ShopItem sneaky;
     sneaky.id = "sneaky_hat";
     sneaky.kind = ItemKind::cosmetic;
     sneaky.price_pokoins = 100;
     sneaky.power_bonus = 1;
-    check(buy_cosmetic(sneaky, wallet, false).error ==
+    sneaky.developer_id = "dev";
+    check(buy_cosmetic(sneaky, ledger, "buyer", "o3", 3, false).error ==
               PurchaseError::grants_power,
           "a cosmetic may not grant power");
 
@@ -1404,21 +1429,32 @@ int main() {
     free_hat.id = "free_hat";
     free_hat.kind = ItemKind::cosmetic;
     free_hat.price_pokoins = 0;
-    check(buy_cosmetic(free_hat, wallet, false).error ==
+    free_hat.developer_id = "dev";
+    check(buy_cosmetic(free_hat, ledger, "buyer", "o4", 4, false).error ==
               PurchaseError::bad_price,
           "a cosmetic needs a positive price");
-    check(buy_cosmetic(hat, wallet, true).error ==
+    check(buy_cosmetic(hat, ledger, "buyer", "o5", 5, true).error ==
               PurchaseError::already_owned,
           "an owned cosmetic is not bought twice");
+
+    ShopItem nodev;
+    nodev.id = "nodev_hat";
+    nodev.kind = ItemKind::cosmetic;
+    nodev.price_pokoins = 50;
+    check(buy_cosmetic(nodev, ledger, "buyer", "o6", 6, false).error ==
+              PurchaseError::missing_developer,
+          "a purchase needs a developer to credit");
 
     ShopItem crown;
     crown.id = "crown";
     crown.kind = ItemKind::cosmetic;
     crown.price_pokoins = 1'000;
-    check(buy_cosmetic(crown, wallet, false).error ==
+    crown.developer_id = "dev";
+    check(buy_cosmetic(crown, ledger, "buyer", "o7", 7, false).error ==
               PurchaseError::insufficient_pokoins,
           "a short wallet is refused");
-    check(wallet.pokoins == 300, "a short wallet keeps its balance");
+    check(wallet_balance(ledger, "buyer") == 300,
+          "a short wallet keeps its balance");
     check(name(PurchaseError::grants_power) == "grants_power",
           "purchase errors have names");
   }
@@ -1502,9 +1538,10 @@ int main() {
     check(rank_of(board, "absent") == 0, "an absent player has no rank");
   }
 
-  // GAME-05: the server owns the save and offline oven ticks stop after two
-  // hours, so an absence cannot bank an unbounded payout or overwrite a newer
-  // server copy.
+  // GAME-05 / C2: the server owns the save. Offline oven ticks stop after two
+  // hours, and a lineage-valid push is accepted only when its state is
+  // reachable from the server's - an impossible bun count keeps the server
+  // copy and reports kRejectedImpossible.
   {
     using namespace poko::economy;
     check(offline_ticks(0) == 0, "no time away earns no ticks");
@@ -1520,34 +1557,77 @@ int main() {
 
     SaveEnvelope server;
     server.revision = 5;
+    server.produced_at = 1'000;
+    server.state.buns = 100;
+    server.state.level = 3;
+    server.state.clicks = 10;
     server.payload = "server";
+
     SaveEnvelope client;
     client.base_revision = 5;
     client.revision = 6;
+    client.produced_at = 1'600;  // ten minutes later
+    client.state.level = 3;
+    client.state.clicks = 10;  // no clicks, pure offline bake
+    client.state.buns = 100 + 1'800;  // level 3 for 600s
     client.payload = "client";
-    const SaveSyncResult accepted = resolve_save(server, client);
+    const SaveSyncResult accepted = resolve_save(server, client, 2'000);
     check(accepted.resolution == SaveResolution::kAccepted,
-          "a direct successor is accepted");
+          "a reachable successor is accepted");
     check(accepted.save.payload == "client" && accepted.save.revision == 6,
           "the accepted push becomes the save");
 
-    client.base_revision = 4;
-    const SaveSyncResult stale = resolve_save(server, client);
-    check(stale.resolution == SaveResolution::kServerWins,
+    // Lineage failures keep the server copy as kServerWins.
+    SaveEnvelope stale = client;
+    stale.base_revision = 4;
+    check(resolve_save(server, stale, 2'000).resolution ==
+              SaveResolution::kServerWins,
           "a stale base loses");
-    check(stale.save.payload == "server" && stale.save.revision == 5,
-          "a stale base keeps the server copy");
-
-    client.base_revision = 6;
-    const SaveSyncResult ahead = resolve_save(server, client);
-    check(ahead.resolution == SaveResolution::kServerWins,
+    SaveEnvelope ahead = client;
+    ahead.base_revision = 6;
+    check(resolve_save(server, ahead, 2'000).resolution ==
+              SaveResolution::kServerWins,
           "a base ahead of the server loses");
-
-    client.base_revision = 5;
-    client.revision = 7;
-    const SaveSyncResult skipped = resolve_save(server, client);
-    check(skipped.resolution == SaveResolution::kServerWins,
+    SaveEnvelope skipped = client;
+    skipped.revision = 7;
+    check(resolve_save(server, skipped, 2'000).resolution ==
+              SaveResolution::kServerWins,
           "a skipped revision loses");
+
+    // Lineage-valid but unreachable payloads are rejected as impossible.
+    SaveEnvelope greedy = client;
+    greedy.state.buns = 100 + 1'801;  // one bun past the capped bake
+    const SaveSyncResult over = resolve_save(server, greedy, 2'000);
+    check(over.resolution == SaveResolution::kRejectedImpossible,
+          "a bun count the window cannot bake is rejected");
+    check(over.save.payload == "server",
+          "an impossible save keeps the server copy");
+
+    SaveEnvelope future = client;
+    future.produced_at = 3'000;  // ahead of now
+    check(resolve_save(server, future, 2'000).resolution ==
+              SaveResolution::kRejectedImpossible,
+          "a save from the future is rejected");
+
+    SaveEnvelope rewind = client;
+    rewind.state.level = 2;  // oven level fell
+    check(resolve_save(server, rewind, 2'000).resolution ==
+              SaveResolution::kRejectedImpossible,
+          "a dropped oven level is rejected");
+
+    SaveEnvelope unclick = client;
+    unclick.state.clicks = 9;  // clicks fell
+    check(resolve_save(server, unclick, 2'000).resolution ==
+              SaveResolution::kRejectedImpossible,
+          "a dropped click count is rejected");
+
+    // Clicks inside the window raise the reachable bun ceiling by rate() each.
+    SaveEnvelope clicked = client;
+    clicked.state.clicks = 15;  // five clicks in the window
+    clicked.state.buns = 100 + 1'800 + 5 * (3 + 1);  // bake + rate() per click
+    check(resolve_save(server, clicked, 2'000).resolution ==
+              SaveResolution::kAccepted,
+          "clicks in the window raise the reachable bun ceiling");
   }
 
   // GAME-04: a prestige reset spends buns and level and banks a permanent

@@ -2597,6 +2597,7 @@ endif()
     server/economy/include)
   target_compile_features(poko_economy_cosmetics PUBLIC cxx_std_20)
   set_target_properties(poko_economy_cosmetics PROPERTIES CXX_EXTENSIONS OFF)
+  target_link_libraries(poko_economy_cosmetics PUBLIC poko_economy_sinks)
 
   add_library(poko_economy_rate STATIC
     server/economy/src/rate.cpp)
