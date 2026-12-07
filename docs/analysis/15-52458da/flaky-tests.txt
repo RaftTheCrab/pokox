@@ -1,0 +1,106 @@
+=== STRICT-WARNINGS CTEST (random order, repeat until-fail x3) ===
+100% tests passed, 0 tests failed out of 192
+
+Failed or timed out:
+none
+
+Tail:
+_cbor_encode_test ...................   Passed    0.00 sec
+        Start  34: pokox_cbor_encode_test
+      Test  #34: pokox_cbor_encode_test ...................   Passed    0.00 sec
+        Start  34: pokox_cbor_encode_test
+177/192 Test  #34: pokox_cbor_encode_test ...................   Passed    0.00 sec
+        Start  95: mute_debugger_unit
+      Test  #95: mute_debugger_unit .......................   Passed    0.00 sec
+        Start  95: mute_debugger_unit
+      Test  #95: mute_debugger_unit .......................   Passed    0.00 sec
+        Start  95: mute_debugger_unit
+178/192 Test  #95: mute_debugger_unit .......................   Passed    0.00 sec
+        Start  48: pokox_triangle_pass_faults
+      Test  #48: pokox_triangle_pass_faults ...............   Passed    0.00 sec
+        Start  48: pokox_triangle_pass_faults
+      Test  #48: pokox_triangle_pass_faults ...............   Passed    0.00 sec
+        Start  48: pokox_triangle_pass_faults
+179/192 Test  #48: pokox_triangle_pass_faults ...............   Passed    0.00 sec
+        Start 180: pokox_ui_a11y_test
+      Test #180: pokox_ui_a11y_test .......................   Passed    0.00 sec
+        Start 180: pokox_ui_a11y_test
+      Test #180: pokox_ui_a11y_test .......................   Passed    0.00 sec
+        Start 180: pokox_ui_a11y_test
+180/192 Test #180: pokox_ui_a11y_test .......................   Passed    0.00 sec
+        Start 144: pokox_identity_worker_auth_test
+      Test #144: pokox_identity_worker_auth_test ..........   Passed    0.00 sec
+        Start 144: pokox_identity_worker_auth_test
+      Test #144: pokox_identity_worker_auth_test ..........   Passed    0.00 sec
+        Start 144: pokox_identity_worker_auth_test
+181/192 Test #144: pokox_identity_worker_auth_test ..........   Passed    0.00 sec
+        Start  63: mute_stdlib_camera_surface
+      Test  #63: mute_stdlib_camera_surface ...............   Passed    0.00 sec
+        Start  63: mute_stdlib_camera_surface
+      Test  #63: mute_stdlib_camera_surface ...............   Passed    0.00 sec
+        Start  63: mute_stdlib_camera_surface
+182/192 Test  #63: mute_stdlib_camera_surface ...............   Passed    0.00 sec
+        Start 130: pokox_identity_sign_in_test
+      Test #130: pokox_identity_sign_in_test ..............   Passed    0.00 sec
+        Start 130: pokox_identity_sign_in_test
+      Test #130: pokox_identity_sign_in_test ..............   Passed    0.00 sec
+        Start 130: pokox_identity_sign_in_test
+183/192 Test #130: pokox_identity_sign_in_test ..............   Passed    0.00 sec
+        Start  12: pokox_config_logging_guard_ownership
+      Test  #12: pokox_config_logging_guard_ownership .....   Passed    0.00 sec
+        Start  12: pokox_config_logging_guard_ownership
+      Test  #12: pokox_config_logging_guard_ownership .....   Passed    0.00 sec
+        Start  12: pokox_config_logging_guard_ownership
+184/192 Test  #12: pokox_config_logging_guard_ownership .....   Passed    0.00 sec
+        Start   8: pokox_vfs_test
+      Test   #8: pokox_vfs_test ...........................   Passed    0.00 sec
+        Start   8: pokox_vfs_test
+      Test   #8: pokox_vfs_test ...........................   Passed    0.00 sec
+        Start   8: pokox_vfs_test
+185/192 Test   #8: pokox_vfs_test ...........................   Passed    0.00 sec
+        Start 136: pokox_net_frame_test
+      Test #136: pokox_net_frame_test .....................   Passed    0.00 sec
+        Start 136: pokox_net_frame_test
+      Test #136: pokox_net_frame_test .....................   Passed    0.00 sec
+        Start 136: pokox_net_frame_test
+186/192 Test #136: pokox_net_frame_test .....................   Passed    0.00 sec
+        Start  91: mute_input_unit
+      Test  #91: mute_input_unit ..........................   Passed    0.01 sec
+        Start  91: mute_input_unit
+      Test  #91: mute_input_unit ..........................   Passed    0.01 sec
+        Start  91: mute_input_unit
+187/192 Test  #91: mute_input_unit ..........................   Passed    0.01 sec
+        Start  11: pokox_crash_report_test
+      Test  #11: pokox_crash_report_test ..................   Passed    0.04 sec
+        Start  11: pokox_crash_report_test
+      Test  #11: pokox_crash_report_test ..................   Passed    0.04 sec
+        Start  11: pokox_crash_report_test
+188/192 Test  #11: pokox_crash_report_test ..................   Passed    0.04 sec
+        Start  96: mute_diff_unit
+      Test  #96: mute_diff_unit ...........................   Passed    0.02 sec
+        Start  96: mute_diff_unit
+      Test  #96: mute_diff_unit ...........................   Passed    0.02 sec
+        Start  96: mute_diff_unit
+189/192 Test  #96: mute_diff_unit ...........................   Passed    0.02 sec
+        Start 184: pokox_ui_focus_test
+      Test #184: pokox_ui_focus_test ......................   Passed    0.00 sec
+        Start 184: pokox_ui_focus_test
+      Test #184: pokox_ui_focus_test ......................   Passed    0.00 sec
+        Start 184: pokox_ui_focus_test
+190/192 Test #184: pokox_ui_focus_test ......................   Passed    0.00 sec
+        Start 147: pokox_api_admin_key_rotation_test
+      Test #147: pokox_api_admin_key_rotation_test ........   Passed    0.00 sec
+        Start 147: pokox_api_admin_key_rotation_test
+      Test #147: pokox_api_admin_key_rotation_test ........   Passed    0.00 sec
+        Start 147: pokox_api_admin_key_rotation_test
+191/192 Test #147: pokox_api_admin_key_rotation_test ........   Passed    0.00 sec
+        Start  61: mute_stdlib_world_surface
+      Test  #61: mute_stdlib_world_surface ................   Passed    0.00 sec
+        Start  61: mute_stdlib_world_surface
+      Test  #61: mute_stdlib_world_surface ................   Passed    0.00 sec
+        Start  61: mute_stdlib_world_surface
+192/192 Test  #61: mute_stdlib_world_surface ................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 192
+
+Total Test time (real) = 132.94 sec
