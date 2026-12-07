@@ -37,16 +37,16 @@ void shutdown() noexcept;
 // appended as "key=value" pairs. All functions are safe before init() (the
 // record is dropped) and after shutdown() (dropped).
 void trace(std::string_view category, std::string_view message,
-           std::vector<Field> fields = {});
+           const std::vector<Field>& fields = {});
 void debug(std::string_view category, std::string_view message,
-           std::vector<Field> fields = {});
+           const std::vector<Field>& fields = {});
 void info(std::string_view category, std::string_view message,
-          std::vector<Field> fields = {});
+          const std::vector<Field>& fields = {});
 void warn(std::string_view category, std::string_view message,
-          std::vector<Field> fields = {});
+          const std::vector<Field>& fields = {});
 void error(std::string_view category, std::string_view message,
-           std::vector<Field> fields = {});
+           const std::vector<Field>& fields = {});
 void critical(std::string_view category, std::string_view message,
-              std::vector<Field> fields = {});
+              const std::vector<Field>& fields = {});
 
 }  // namespace poko::log
