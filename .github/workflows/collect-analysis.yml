@@ -88,13 +88,19 @@ jobs:
           out=$OUT
           mkdir -p "$out"
 
+          # Per-report cap. Raised from 20 KB to 60 KB so the full
+          # strict-warnings and clang-tidy lists (server + all engine
+          # sections) land in the committed reports, not just the first
+          # quarter.
+          cap=60000
+
           strip_ansi() { sed -r 's/\x1B\[[0-9;]*[mK]//g'; }
           write_head() {
-            if [[ -f "$1" ]]; then strip_ansi < "$1" | head -c 20000 > "$2" || true
+            if [[ -f "$1" ]]; then strip_ansi < "$1" | head -c "$cap" > "$2" || true
             else printf 'Source file was not produced: %s\n' "$1" > "$2"; fi
           }
           write_tail() {
-            if [[ -f "$1" ]]; then tail -c 20000 "$1" | strip_ansi > "$2" || true
+            if [[ -f "$1" ]]; then tail -c "$cap" "$1" | strip_ansi > "$2" || true
             else printf 'Source file was not produced: %s\n' "$1" > "$2"; fi
           }
           count_lines() { [[ -f "$1" ]] && wc -l < "$1" || echo 0; }
@@ -124,7 +130,7 @@ jobs:
             [[ -f "$san_build" ]] && tail -c 6000 "$san_build" || echo 'build.log was not produced'
             echo; echo '=== SANITIZER TEST TAIL ==='
             [[ -f "$san_tests" ]] && tail -c 8000 "$san_tests" || echo 'ctest.log was not produced'
-          } | strip_ansi | head -c 20000 > "$out/sanitizers.txt" || true
+          } | strip_ansi | head -c "$cap" > "$out/sanitizers.txt" || true
 
           {
             echo '=== STRICT-WARNINGS CTEST (random order, repeat until-fail x3) ==='
@@ -134,7 +140,7 @@ jobs:
               grep -E '^\s*[0-9]+ - .*(Failed|Timeout)' "$strict_tests" || echo none
               echo; echo 'Tail:'; tail -c 6000 "$strict_tests"
             else echo 'ctest.log was not produced'; fi
-          } | strip_ansi | head -c 20000 > "$out/flaky-tests.txt" || true
+          } | strip_ansi | head -c "$cap" > "$out/flaky-tests.txt" || true
 
           {
             [[ -f "$tidy_parse" ]] && { echo "Translation units that failed to parse: $(count_lines "$tidy_parse")"; head -40 "$tidy_parse"; }
@@ -159,7 +165,7 @@ jobs:
             echo
             echo '## Collected files'
             echo; echo '```text'; cat artifact-files.txt; echo '```'
-            echo; echo 'Each report is capped at 20 KB so it can be reviewed directly from the repository.'
+            echo; echo 'Each report is capped at 60 KB so it can be reviewed directly from the repository.'
           } > "$out/README.md"
 
           find "$out" -type f -maxdepth 1 -printf '%f\t%s bytes\n' | sort
