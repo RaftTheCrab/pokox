@@ -152,6 +152,7 @@ public:
       ++it;
     }
 
+    [[maybe_unused]] const auto pruned_reconnect_sessions = reconnect_.prune(now_sec);
     drain_queue(out, now_sec);
 
     for (auto& [id, session] : sessions_) {
@@ -212,6 +213,7 @@ public:
       }
     }
     if (!pit->second.queued_request_id.empty()) {
+      queued_peer_.erase(pit->second.queued_request_id);
       [[maybe_unused]] const bool dequeued = queue_.remove(kRealm, pit->second.queued_request_id);
     }
     peers_.erase(pit);
@@ -373,6 +375,7 @@ private:
     const auto q = queue_.enqueue(kRealm, e);
     if (q == matchmaker::MatchQueue::Enqueue::full) return bytes_of("ERR queue-full");
     p.queued_request_id = std::move(request_id);
+    queued_peer_[p.queued_request_id] = peer_key;
     p.version = version;
     return queued_reply(p, now_sec);
   }
@@ -514,6 +517,7 @@ private:
     p.session_id = session->session_id;
     p.slot_id = slot_num;
     p.version = version;
+    if (!p.queued_request_id.empty()) queued_peer_.erase(p.queued_request_id);
     p.queued_request_id.clear();
     p.seen_seqs.clear();
     p.out_seq = 1;
@@ -565,6 +569,7 @@ private:
       }
     }
     if (!p.queued_request_id.empty()) {
+      queued_peer_.erase(p.queued_request_id);
       [[maybe_unused]] const bool dequeued = queue_.remove(kRealm, p.queued_request_id);
     }
     p = Peer{};
@@ -631,11 +636,14 @@ private:
     }
     if (free_seats == 0) return;
     for (const auto& e : queue_.pull(kRealm, free_seats, now_sec)) {
-      Peer* p = nullptr;
-      std::string key;
-      for (auto& [k, peer] : peers_)
-        if (peer.queued_request_id == e.request_id) { p = &peer; key = k; break; }
-      if (p == nullptr || p->user_id.empty()) continue; // departed while queued
+      const auto qit = queued_peer_.find(e.request_id);
+      if (qit == queued_peer_.end()) continue; // departed while queued
+      const std::string key = qit->second;
+      queued_peer_.erase(qit);
+      const auto pit = peers_.find(key);
+      if (pit == peers_.end()) continue;
+      Peer* p = &pit->second;
+      if (p->queued_request_id != e.request_id || p->user_id.empty()) continue; // departed while queued
 
       std::uint32_t target = 0;
       for (const auto id : slot_ids_) {
@@ -752,6 +760,7 @@ private:
   std::vector<std::uint32_t> slot_ids_;
   std::uint64_t next_session_id_;
   std::map<std::string, Peer> peers_;
+  std::map<std::string, std::string> queued_peer_; // request id -> peer key
   std::map<std::uint32_t, HostSession> sessions_;
 };
 
