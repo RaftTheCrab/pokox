@@ -27,6 +27,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace poko::matchmaker {
 
@@ -84,10 +85,10 @@ public:
   }
 
   // Remove sessions whose reconnect window is over, together with their
-  // outstanding and spent credentials. Called once from the host tick so
-  // long-lived Workers retain only reconnectable state.
-  [[nodiscard]] std::size_t prune(std::uint64_t now_tick) {
-    std::size_t removed = 0;
+  // outstanding and spent credentials. Return their ids so the host can
+  // release reserved seats and erase its matching session state.
+  [[nodiscard]] std::vector<std::uint32_t> prune(std::uint64_t now_tick) {
+    std::vector<std::uint32_t> removed;
     for (auto it = sessions_.begin(); it != sessions_.end();) {
       const bool expired = !it->second.active ||
                            now_tick > it->second.last_accepted_tick + kReconnectWindowTicks;
@@ -95,9 +96,10 @@ public:
         ++it;
         continue;
       }
-      erase_used_nonces(it->first);
+      const std::uint32_t session_id = it->first;
+      erase_used_nonces(session_id);
       it = sessions_.erase(it);
-      ++removed;
+      removed.push_back(session_id);
     }
     return removed;
   }
