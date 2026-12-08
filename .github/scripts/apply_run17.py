@@ -58,17 +58,19 @@ replace_once(
     "    [[maybe_unused]] const auto pruned_reconnect_sessions = reconnect_.prune(now_sec);\n    drain_queue(out, now_sec);\n",
     "    drain_queue(out, now_sec);\n",
 )
-replace_once(
-    "server/host/include/poko/host/host.hpp",
-    '''    }
-    return out;
-  }
 
-  // Introspection for the banner, monitoring and the unit test.
-''',
-    '''    }
-
-    // Active sessions were advanced above, so only disconnected sessions can
+# Insert immediately before tick()'s return. Locating the return relative to
+# the unique introspection marker avoids matching repeated closing braces.
+host_path = Path("server/host/include/poko/host/host.hpp")
+host = host_path.read_text()
+marker = "\n  // Introspection for the banner, monitoring and the unit test.\n"
+if host.count(marker) != 1:
+    raise RuntimeError(f"host.hpp: expected one introspection marker, found {host.count(marker)}")
+marker_at = host.index(marker)
+return_at = host.rfind("    return out;\n", 0, marker_at)
+if return_at < 0:
+    raise RuntimeError("host.hpp: tick return not found before introspection marker")
+insert = '''    // Active sessions were advanced above, so only disconnected sessions can
     // expire here. Their reserved platform seat must be released with the
     // host-side session or silent disconnects eventually exhaust platform CCU.
     for (const std::uint32_t session_id : reconnect_.prune(now_sec)) {
@@ -78,12 +80,9 @@ replace_once(
       sessions_.erase(sit);
       [[maybe_unused]] const bool released = registry_.release(slot_key(slot_id));
     }
-    return out;
-  }
+'''
+host_path.write_text(host[:return_at] + insert + host[return_at:])
 
-  // Introspection for the banner, monitoring and the unit test.
-''',
-)
 replace_once(
     "server/host/tests/unit/host_test.cpp",
     "void test_reconnect() {\n",
@@ -111,8 +110,6 @@ replace_once(
     "  test_queue_then_drain();\n  test_reconnect();\n",
     "  test_queue_then_drain();\n  test_disconnected_session_expiry_releases_seat();\n  test_reconnect();\n",
 )
-
-# The reconnect unit test only needs the number of removed sessions.
 replace_once(
     "server/matchmaker/tests/unit/reconnect_test.cpp",
     '  check(rf.prune(5045) == 2, "inactive and expired reconnect sessions pruned");\n',
@@ -140,7 +137,6 @@ replace_once(
     const auto c = static_cast<unsigned char>(text[i]);
     if (c < 0x20U || c == 0x7fU) return true;
     if (c < 0x80U) { ++i; continue; }
-
     if (c >= 0xc2U && c <= 0xdfU) {
       if (!continuation(i + 1)) return true;
       i += 2;
@@ -225,6 +221,5 @@ seed_path = Path("fuzz/corpus/pokomesh/seed.pmes")
 seed_path.parent.mkdir(parents=True, exist_ok=True)
 seed_path.write_bytes(seed)
 
-# Trigger the existing one-shot validator from the same source commit.
 ci = Path(".github/workflows/ci-once.yml")
 ci.write_text(ci.read_text() + "\n# Run 17: validate M38, H5 and the PMES seed corpus\n")
