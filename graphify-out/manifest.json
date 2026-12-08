@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "CMakeLists.txt": {
-    "mtime": 1796710819.439149,
-    "seen": 1796713870.4976754,
-    "ast_hash": "1297708316e0b1c07688641ba7d53c6f",
+    "mtime": 1796762785.3357124,
+    "seen": 1796763189.11694,
+    "ast_hash": "280d15f7ed255db5b9e634b028b00591",
     "semantic_hash": ""
   },
   "CODE_OF_CONDUCT.md": {
@@ -36822,15 +36822,15 @@
     "semantic_hash": ""
   },
   "client/android/app/src/main/kotlin/com/poko/client/PokoNativeBridge.kt": {
-    "mtime": 1795814177.4380257,
-    "seen": 1795838133.3789554,
-    "ast_hash": "14a5078889f3ec2b862be1463345ae50",
+    "mtime": 1796762794.4484217,
+    "seen": 1796763188.7064097,
+    "ast_hash": "6135c49045c9badd0f91afeb7428340a",
     "semantic_hash": ""
   },
   "client/android/app/src/main/kotlin/com/poko/client/PokoShellChrome.kt": {
-    "mtime": 1796760707.2368064,
-    "seen": 1796761627.8639185,
-    "ast_hash": "0c38f353e7b88c05f2d81b3ef5ef3ccb",
+    "mtime": 1796762942.7204297,
+    "seen": 1796763188.7064147,
+    "ast_hash": "fc72ac68fb9f66621dcb31b8c980b675",
     "semantic_hash": ""
   },
   "client/android/build.gradle.kts": {
@@ -36846,15 +36846,15 @@
     "semantic_hash": ""
   },
   "client/android/jni/include/poko/android/poko_jni_bridge.hpp": {
-    "mtime": 1796631952.0086973,
-    "seen": 1796713870.11729,
-    "ast_hash": "6a539ab197f6f892e5450d73966e302f",
+    "mtime": 1796762785.2494287,
+    "seen": 1796763188.706944,
+    "ast_hash": "c56d27af370b631c5fb4791fc6c2090b",
     "semantic_hash": ""
   },
   "client/android/jni/src/poko_jni_bridge.cpp": {
-    "mtime": 1796631952.0119164,
-    "seen": 1796713870.1172955,
-    "ast_hash": "0fc751535d08bf25f12b5f946c9c9afd",
+    "mtime": 1796762816.3014903,
+    "seen": 1796763188.7069511,
+    "ast_hash": "f2c157c2f1c512a9a82560ae1474f0c6",
     "semantic_hash": ""
   },
   "client/android/jni/tests/compose_surface_test.cpp": {
@@ -42786,9 +42786,9 @@
     "semantic_hash": ""
   },
   "client/android/app/src/main/kotlin/com/poko/client/PokoAccessibility.kt": {
-    "mtime": 1796760707.2341347,
-    "seen": 1796761627.863297,
-    "ast_hash": "9b6574197c6a2a3f7705fef4eaf047fc",
+    "mtime": 1796762334.1352212,
+    "seen": 1796763188.7060297,
+    "ast_hash": "f983f1a636917a0b6c6cabdb8f538a9b",
     "semantic_hash": ""
   },
   "studio/shared/ui_document/include/poko/studio/ui_android_a11y.hpp": {
@@ -42807,6 +42807,24 @@
     "mtime": 1796760707.245858,
     "seen": 1796761628.0665362,
     "ast_hash": "a0c83126039f1f52c84e21db8ca8466c",
+    "semantic_hash": ""
+  },
+  "artifacts/android-a11y-pid-logcat-2026-12-09.txt": {
+    "mtime": 1796763069.1548007,
+    "seen": 1796763189.1288726,
+    "ast_hash": "77f6906b64d9b6b51005836221b94660",
+    "semantic_hash": ""
+  },
+  "artifacts/android-a11y-svc-logcat-2026-12-09.txt": {
+    "mtime": 1796761991.924861,
+    "seen": 1796763189.128878,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "artifacts/android-smoke-logcat-2026-12-09.txt": {
+    "mtime": 1796761433.8806624,
+    "seen": 1796763189.128881,
+    "ast_hash": "82a7cc625d52ba98e18e2b071af62171",
     "semantic_hash": ""
   },
   ".agents/skills/superpowers-main/tests/brainstorm-server/package-lock.json": {

@@ -1,11 +1,14 @@
 #include "poko/android/poko_jni_bridge.hpp"
+#include "poko/studio/ui_android_a11y.hpp"
 
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <unordered_set>
+#include <utility>
 
 #if defined(__ANDROID__)
 #include <EGL/egl.h>
@@ -64,6 +67,52 @@ bool decode_config(const std::uint8_t* bytes,
   return true;
 }
 
+poko::studio::Node default_native_ui_tree() {
+  using namespace poko::studio;
+  Node root;
+  root.id = "poko_game_root";
+  root.type = NodeType::Panel;
+  root.layout.width = Size{SizeKind::Fill, 0, 0};
+  root.layout.height = Size{SizeKind::Fill, 0, 0};
+
+  Node play_btn;
+  play_btn.id = "poko_play_button";
+  play_btn.type = NodeType::BevelButton;
+  play_btn.text = "Play game";
+  play_btn.layout.anchor = Anchor::Center;
+  play_btn.layout.width = Size{SizeKind::Fixed, 360, 0};
+  play_btn.layout.height = Size{SizeKind::Fixed, 96, 0};
+  play_btn.events.push_back(EventBinding{"onClick", "onPlay"});
+
+  Node status_label;
+  status_label.id = "poko_status_label";
+  status_label.type = NodeType::Label;
+  status_label.text = "PokoX engine ready";
+  status_label.layout.anchor = Anchor::Bottom;
+  status_label.layout.offset.y = Size{SizeKind::Fixed, -160, 0};
+  status_label.layout.width = Size{SizeKind::Fixed, 420, 0};
+  status_label.layout.height = Size{SizeKind::Fixed, 64, 0};
+
+  root.children.push_back(std::move(play_btn));
+  root.children.push_back(std::move(status_label));
+  return root;
+}
+
+template <typename T>
+void append_le(std::vector<std::uint8_t>& buf, T value) {
+  const auto* p = reinterpret_cast<const std::uint8_t*>(&value);
+  buf.insert(buf.end(), p, p + sizeof(T));
+}
+
+void append_str(std::vector<std::uint8_t>& buf, const std::string& s) {
+  const std::uint16_t len = static_cast<std::uint16_t>(
+      s.size() > std::numeric_limits<std::uint16_t>::max()
+          ? std::numeric_limits<std::uint16_t>::max()
+          : s.size());
+  append_le<std::uint16_t>(buf, len);
+  buf.insert(buf.end(), s.begin(), s.begin() + len);
+}
+
 }  // namespace
 
 jlong create_native_handle(const std::uint8_t* config_bytes,
@@ -81,6 +130,7 @@ jlong create_native_handle(const std::uint8_t* config_bytes,
     handle->width = cfg.width;
     handle->height = cfg.height;
     handle->dpi_scale = cfg.dpi_scale;
+    handle->ui_root = default_native_ui_tree();
     NativeEngineHandle* raw = handle.release();
     {
       std::lock_guard<std::mutex> lock(registry_mutex());
@@ -342,4 +392,75 @@ JNIEXPORT jboolean JNICALL Java_com_poko_client_PokoNativeBridge_nativeIsPaused(
   return (ptr && ptr->paused) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jbyteArray JNICALL Java_com_poko_client_PokoNativeBridge_nativeAccessibilityTree(
+    JNIEnv* env, jclass, jlong handle) {
+  try {
+    if (!env) return nullptr;
+    auto* ptr = poko::android::from_jlong(handle);
+    if (!ptr) return nullptr;
+
+    const poko::studio::LayoutRect viewport{
+        0.0,
+        0.0,
+        static_cast<double>(ptr->width),
+        static_cast<double>(ptr->height),
+    };
+    const auto tree = poko::studio::build_android_a11y_tree(ptr->ui_root, viewport, 1.0);
+    if (!tree.ok()) return nullptr;
+
+    std::vector<std::uint8_t> buf;
+    buf.reserve(tree.nodes.size() * 64);
+    poko::android::append_le<std::uint32_t>(buf, static_cast<std::uint32_t>(tree.nodes.size()));
+    for (const auto& node : tree.nodes) {
+      poko::android::append_le<std::int32_t>(buf, node.virtual_id);
+      poko::android::append_le<std::int32_t>(buf, node.parent_virtual_id);
+      poko::android::append_le<std::int32_t>(buf, node.bounds.left);
+      poko::android::append_le<std::int32_t>(buf, node.bounds.top);
+      poko::android::append_le<std::int32_t>(buf, node.bounds.right);
+      poko::android::append_le<std::int32_t>(buf, node.bounds.bottom);
+      poko::android::append_le<std::uint32_t>(buf, node.actions);
+      std::uint8_t flags = 0;
+      if (node.focusable) flags |= 1u << 0;
+      if (node.clickable) flags |= 1u << 1;
+      if (node.checkable) flags |= 1u << 2;
+      if (node.editable) flags |= 1u << 3;
+      if (node.scrollable) flags |= 1u << 4;
+      if (node.selected) flags |= 1u << 5;
+      if (node.interactive) flags |= 1u << 6;
+      if (node.visible != "hidden") flags |= 1u << 7;
+      poko::android::append_le<std::uint8_t>(buf, flags);
+      const std::uint16_t child_count = static_cast<std::uint16_t>(
+          node.children.size() > std::numeric_limits<std::uint16_t>::max()
+              ? std::numeric_limits<std::uint16_t>::max()
+              : node.children.size());
+      poko::android::append_le<std::uint16_t>(buf, child_count);
+      for (std::uint16_t i = 0; i < child_count; ++i) {
+        poko::android::append_le<std::int32_t>(buf, node.children[i]);
+      }
+      poko::android::append_str(buf, node.class_name);
+      poko::android::append_str(buf, node.text);
+      poko::android::append_str(buf, node.content_description);
+    }
+
+    jbyteArray arr = env->NewByteArray(static_cast<jsize>(buf.size()));
+    if (!arr) return nullptr;
+    env->SetByteArrayRegion(arr, 0, static_cast<jsize>(buf.size()),
+                            reinterpret_cast<const jbyte*>(buf.data()));
+    return arr;
+  } catch (...) {
+    return nullptr;
+  }
+}
+
 }  // extern "C"
+
+namespace poko::android {
+
+void set_native_ui_tree(jlong handle, poko::studio::Node root) noexcept {
+  auto* ptr = from_jlong(handle);
+  if (ptr) {
+    ptr->ui_root = std::move(root);
+  }
+}
+
+}  // namespace poko::android

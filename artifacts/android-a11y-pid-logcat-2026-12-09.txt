@@ -1,30 +1,42 @@
 ﻿--------- beginning of system
-12-09 04:40:15.490 20731 20731 D ActivityThread: Activity = com.poko.client.PokoActivity@e24eb76, onConfigurationChanged = {1.1 515mcc3mnc [en_GB] ldltr sw384dp w384dp h853dp 450dpi nrml long widecg port uimode=14 night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 0 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} s.4 fontWeightAdjustment=0/d/o themeChanged=0 themeChangedFlags=0 display=0 extraData = Bundle[{}] screenType=0/o}
-12-09 04:40:15.490 20731 20731 D VRI[PokoActivity]: updateConfiguration: {1.1 515mcc3mnc [en_GB] ldltr sw384dp w384dp h853dp 450dpi nrml long widecg port uimode=14 night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 0 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} s.2 fontWeightAdjustment=0/d/o themeChanged=0 themeChangedFlags=0 display=0 extraData = Bundle[{}] screenType=0/o}, ViewRootImpl: android.view.ViewRootImpl@a098dac, context: com.android.internal.policy.DecorContext@5858c80
-12-09 04:40:15.494 20731 20731 D Activity: Activity = ActivityInfo{268a69e com.poko.client.PokoActivity}, Resume onConfigurationChanged = {1.1 515mcc3mnc [en_GB] ldltr sw384dp w384dp h853dp 450dpi nrml long widecg port uimode=14 night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 0 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} s.2 fontWeightAdjustment=0/d/o themeChanged=0 themeChangedFlags=0 display=0 extraData = Bundle[{}] screenType=0/o}
-12-09 04:40:15.539 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.540 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.540 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.540 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.540 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.540 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.541 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.542 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.542 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.542 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.542 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.542 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.574 20731 20731 D ViewRootImplStubImpl: onSurfaceViewAttached:
-12-09 04:40:15.574 20731 20731 D ViewRootImplStubImpl: , vri:android.view.ViewRootImpl@a098dac, com.poko.client/com.poko.client.PokoActivity
-12-09 04:40:15.574 20731 20731 D ViewRootImplStubImpl: , vri size:1080x2400
-12-09 04:40:15.574 20731 20731 D ViewRootImplStubImpl: , surfaceView:android.view.SurfaceView{4231cf7 V.E...... ......ID 0,0-1080,2400}, SurfaceView[com.poko.client/com.poko.client.PokoActivity]
-12-09 04:40:15.574 20731 20731 D ViewRootImplStubImpl: , surfaceView size:1080x2400
-12-09 04:40:15.574 20731 20731 D ViewRootImplStubImpl: , surfaceControl:Surface(name=4231cf7 SurfaceView[com.poko.client/com.poko.client.PokoActivity](BLAST)#46983)/@0x5e9eac8
-12-09 04:40:15.680 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.680 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.680 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.680 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.749 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.750 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.750 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
-12-09 04:40:15.750 20731 20731 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:54.730  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:54.730  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:54.730  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:54.731  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:54.735  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:54.735  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:54.736  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:54.736  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:54.736  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:54.736  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.784  5989  5989 D ActivityThread: Activity = com.poko.client.PokoActivity@e24eb76, onConfigurationChanged = {1.1 515mcc3mnc [en_GB] ldltr sw384dp w384dp h853dp 450dpi nrml long widecg port uimode=14 night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 0 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} s.4 fontWeightAdjustment=0/d/o themeChanged=0 themeChangedFlags=0 display=0 extraData = Bundle[{}] screenType=0/o}
+12-09 04:49:55.785  5989  5989 D VRI[PokoActivity]: updateConfiguration: {1.1 515mcc3mnc [en_GB] ldltr sw384dp w384dp h853dp 450dpi nrml long widecg port uimode=14 night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 0 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} s.2 fontWeightAdjustment=0/d/o themeChanged=0 themeChangedFlags=0 display=0 extraData = Bundle[{}] screenType=0/o}, ViewRootImpl: android.view.ViewRootImpl@a098dac, context: com.android.internal.policy.DecorContext@ff6f0ac
+12-09 04:49:55.789  5989  5989 D Activity: Activity = ActivityInfo{268a69e com.poko.client.PokoActivity}, Resume onConfigurationChanged = {1.1 515mcc3mnc [en_GB] ldltr sw384dp w384dp h853dp 450dpi nrml long widecg port uimode=14 night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 0 - 1080, 2400) mMaxBounds=Rect(0, 0 - 1080, 2400) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} s.2 fontWeightAdjustment=0/d/o themeChanged=0 themeChangedFlags=0 display=0 extraData = Bundle[{}] screenType=0/o}
+12-09 04:49:55.840  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.840  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.840  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.840  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.840  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.840  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.845  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.845  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.845  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.845  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.845  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.845  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.887  5989  5989 D ViewRootImplStubImpl: onSurfaceViewAttached:
+12-09 04:49:55.887  5989  5989 D ViewRootImplStubImpl: , vri:android.view.ViewRootImpl@a098dac, com.poko.client/com.poko.client.PokoActivity
+12-09 04:49:55.887  5989  5989 D ViewRootImplStubImpl: , vri size:1080x2400
+12-09 04:49:55.887  5989  5989 D ViewRootImplStubImpl: , surfaceView:android.view.SurfaceView{4231cf7 V.E...... ......ID 0,0-1080,2400}, SurfaceView[com.poko.client/com.poko.client.PokoActivity]
+12-09 04:49:55.887  5989  5989 D ViewRootImplStubImpl: , surfaceView size:1080x2400
+12-09 04:49:55.887  5989  5989 D ViewRootImplStubImpl: , surfaceControl:Surface(name=4231cf7 SurfaceView[com.poko.client/com.poko.client.PokoActivity](BLAST)#47444)/@0x716eb74
+12-09 04:49:55.970  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.970  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.970  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:55.970  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:56.124  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:56.125  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:56.125  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+12-09 04:49:56.125  5989  5989 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+--------- beginning of main
+12-09 04:49:56.818  5989  9172 W RenderInspector: DequeueBuffer time out on com.poko.client/com.poko.client.PokoActivity, count=1, avg=12 ms, max=12 ms.
