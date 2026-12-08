@@ -51,6 +51,9 @@ name: One-shot validation
 #           M33 single-pass ack bits and its test (c974065, cc6a106), M34
 #           per-datagram expiry removal and M36 resume_tick unit note
 #           (1647a7d), and M37 detach_endpoint (c974065).
+#   run 17 - IDN-85: validate M38 reconnect prune ids, H5 UTF-8 chat-report
+#           handling, and PMES fuzz corpus coverage after 964ad025 and
+#           049cb949.
 on:
   push:
     branches: [main]
