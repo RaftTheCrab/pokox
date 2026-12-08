@@ -46,6 +46,11 @@ name: One-shot validation
 #           rotation) and H19 peer-map insertion guard after c6a6fa8.
 #   run 15 - IDN-77: validate H20 reconnect-state pruning and H21 queued-peer
 #           index after 22ed2d2, bad464a and 6d1f67e.
+#   run 16 - IDN-79: validate H3 hostcall ABI window (1857f7e), H4
+#           classic-locale rate audit and its locale test (797b14d, c974065),
+#           M33 single-pass ack bits and its test (c974065, cc6a106), M34
+#           per-datagram expiry removal and M36 resume_tick unit note
+#           (1647a7d), and M37 detach_endpoint (c974065).
 on:
   push:
     branches: [main]
