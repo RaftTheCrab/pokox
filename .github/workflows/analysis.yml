@@ -1,5 +1,7 @@
 name: Full analysis (report-only)
 
+# No push trigger on purpose: adding or editing this file never starts a run.
+# ci-once.yml calls it when exactly one run is intended.
 on:
   workflow_dispatch:
   workflow_call:
@@ -8,6 +10,11 @@ permissions:
   contents: read
 
 env:
+  # CMAKE_CXX_SCAN_FOR_MODULES=OFF: no file in the tree uses "export module"
+  # or "import std", but Ninja + C++20 still makes CMake emit
+  # @CMakeFiles/....o.modmap response-file flags into compile_commands.json.
+  # Those files only exist after a build and clang-tidy cannot parse the flag,
+  # which is what broke the clang-tidy job in run 8.
   BASE_CONFIG: >-
     -G Ninja -DBUILD_TESTING=ON
     -DPOKO_IMGUI=OFF -DPOKO_DEBUG=OFF -DPOKO_D3D12=OFF
@@ -20,24 +27,71 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: {fetch-depth: 0, persist-credentials: false}
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
       - name: Configure
         continue-on-error: true
         run: >-
           cmake -S . -B build $BASE_CONFIG -DCMAKE_BUILD_TYPE=Debug
-          "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wformat=2 -Wundef"
+          "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Wpedantic -Wshadow -Wconversion
+          -Wsign-conversion -Wformat=2 -Wundef -Wcast-align=strict -Wcast-qual
+          -Wdouble-promotion -Wduplicated-cond -Wduplicated-branches -Wlogical-op
+          -Wnull-dereference -Wold-style-cast -Woverloaded-virtual -Wnon-virtual-dtor
+          -Wimplicit-fallthrough=5 -Wmissing-declarations -Wredundant-decls
+          -Wswitch-enum -Wuseless-cast"
           2>&1 | tee configure.log
-      - name: Build and test
+      - name: Build (all warnings, no -Werror)
         if: always()
         continue-on-error: true
+        run: cmake --build build --parallel 2 -- -k 0 2>&1 | tee build.log
+      - name: Summarise warnings
+        if: always()
         run: |
-          cmake --build build --parallel 2 -- -k 0 2>&1 | tee build.log
-          ctest --test-dir build --output-on-failure --schedule-random --repeat until-fail:3 --timeout 300 2>&1 | tee ctest.log
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: {name: strict-warnings, path: "configure.log\nbuild.log\nctest.log", retention-days: 14}
+          touch build.log
+          grep -E 'warning: .*\[-W' build.log | grep -v '/third_party/' | sort -u > warnings.txt || true
+          {
+            echo "## Strict warnings (project code, unique)"
+            echo "Total: $(wc -l < warnings.txt)"
+            echo; echo "| Flag | Count |"; echo "|---|---|"
+            grep -oE '\[-W[a-z0-9=-]+\]' warnings.txt | sort | uniq -c | sort -rn \
+              | awk '{printf "| %s | %s |\n", $2, $1}'
+            echo; echo "Top files:"; echo '```'
+            cut -d: -f1 warnings.txt | sed "s#^$GITHUB_WORKSPACE/##" | sort | uniq -c | sort -rn | head -40
+            echo '```'
+            echo "Compile errors: $(grep -c 'error:' build.log || true)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tests, random order, repeat until fail x3
+        if: always()
+        continue-on-error: true
+        run: >-
+          ctest --test-dir build --output-on-failure --schedule-random
+          --repeat until-fail:3 --timeout 300 2>&1 | tee ctest.log
+      - name: Summarise tests
+        if: always()
+        run: |
+          touch ctest.log
+          {
+            echo "## Tests (random order, repeat until-fail x3)"
+            grep -E 'tests passed|tests failed out of' ctest.log || echo 'no ctest summary line'
+            echo "Failed tests:"; echo '```'
+            grep -E '^\s*[0-9]+ - .*(Failed|Timeout)' ctest.log | head -60 || echo none
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: strict-warnings
+          path: |
+            configure.log
+            build.log
+            warnings.txt
+            ctest.log
+          retention-days: 14
 
   sanitizers:
     name: GCC ASan + UBSan
@@ -47,72 +101,196 @@ jobs:
       ASAN_OPTIONS: halt_on_error=0:detect_leaks=1:strict_string_checks=1:detect_stack_use_after_return=1
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=0
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: {fetch-depth: 0, persist-credentials: false}
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
-      - name: Configure, build and test
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      # Run 8 passed -fno-sanitize-recover=none here. "none" is not a sanitizer
+      # name, GCC rejected the flag, CMake's compiler check failed, and because
+      # this step was not continue-on-error the Build step never ran at all.
+      # halt_on_error=0 in ASAN_OPTIONS already keeps the run going after a
+      # finding, so recovery stays on and -fno-sanitize-recover is not used.
+      - name: Configure
         continue-on-error: true
+        run: >-
+          cmake -S . -B build $BASE_CONFIG -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -g"
+          "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined"
+          2>&1 | tee configure.log
+      - name: Build
+        if: always()
+        continue-on-error: true
+        run: cmake --build build --parallel 2 -- -k 0 2>&1 | tee build.log
+      - name: Tests under sanitizers
+        if: always()
+        continue-on-error: true
+        run: ctest --test-dir build --output-on-failure --timeout 600 2>&1 | tee ctest.log
+      - name: Summarise
+        if: always()
         run: |
-          cmake -S . -B build $BASE_CONFIG -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -g" \
-            "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined" 2>&1 | tee configure.log
-          cmake --build build --parallel 2 -- -k 0 2>&1 | tee build.log
-          ctest --test-dir build --output-on-failure --timeout 600 2>&1 | tee ctest.log
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: {name: sanitizers, path: "configure.log\nbuild.log\nctest.log", retention-days: 14}
+          touch configure.log build.log ctest.log
+          grep -E 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:' ctest.log | sort | uniq -c | sort -rn > findings.txt || true
+          {
+            echo "## Sanitizer findings"
+            echo "Configure errors: $(grep -c 'CMake Error' configure.log || true)"
+            echo "Build errors: $(grep -c 'error:' build.log || true)"
+            echo "ASan errors: $(grep -c 'ERROR: AddressSanitizer' ctest.log || true)"
+            echo "Leaks: $(grep -c 'ERROR: LeakSanitizer' ctest.log || true)"
+            echo "UBSan runtime errors: $(grep -c 'runtime error:' ctest.log || true)"
+            echo "Failed tests:"; echo '```'
+            grep -E '^\s*[0-9]+ - .*(Failed|Timeout)' ctest.log | head -60 || echo none
+            echo '```'
+            echo "Distinct findings:"; echo '```'; head -60 findings.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sanitizers
+          path: |
+            configure.log
+            build.log
+            ctest.log
+            findings.txt
+          retention-days: 14
 
   clang-tidy:
     name: clang-tidy
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: {persist-credentials: false}
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build clang-18 clang-tidy-18
-      - continue-on-error: true
-        run: cmake -S . -B build $BASE_CONFIG -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++-18 2>&1 | tee configure.log
-      - if: always()
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build clang-18 clang-tidy-18
+      - name: Configure (compile database only)
+        continue-on-error: true
+        run: >-
+          cmake -S . -B build $BASE_CONFIG -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_COMPILER=clang++-18
+          2>&1 | tee configure.log
+      # Generated headers (build_version.hpp and friends) must exist before any
+      # translation unit that includes them will parse.
+      - name: Generate headers the sources include
+        if: always()
         continue-on-error: true
         run: cmake --build build --parallel 2 --target poko_version_header 2>&1 | tee gen.log
-      - if: always()
+      - name: Run clang-tidy over project sources
+        if: always()
         continue-on-error: true
-        run: run-clang-tidy-18 -p build -j 2 -quiet '^(?!.*(/third_party/|/_deps/|/build/)).*\.cpp$' 2>&1 | tee tidy.log
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: {name: clang-tidy, path: "configure.log\ntidy.log", retention-days: 14}
+        run: >-
+          run-clang-tidy-18 -p build -j 2 -quiet
+          '^(?!.*(/third_party/|/_deps/|/build/)).*\.cpp$'
+          2>&1 | tee tidy.log
+      - name: Summarise
+        if: always()
+        run: |
+          touch tidy.log
+          grep -E 'warning: .*\[[a-z]' tidy.log | sort -u > tidy-findings.txt || true
+          # clang-diagnostic-error means the TU did not parse. Those are tooling
+          # failures, not code findings, and must not inflate the count.
+          grep -v 'clang-diagnostic-error' tidy-findings.txt > tidy-real.txt || true
+          grep -E "error: .*\[clang-diagnostic-error\]" tidy.log | sort -u > tidy-parse-errors.txt || true
+          {
+            echo "## clang-tidy"
+            echo "Real findings: $(wc -l < tidy-real.txt)"
+            echo "Translation units that failed to parse: $(wc -l < tidy-parse-errors.txt)"
+            echo; echo "| Check | Count |"; echo "|---|---|"
+            grep -oE '\[[a-z][a-z0-9.,-]+\]$' tidy-real.txt | sort | uniq -c | sort -rn | head -40 \
+              | awk '{printf "| %s | %s |\n", $2, $1}'
+            echo; echo "Parse-error sample:"; echo '```'
+            head -10 tidy-parse-errors.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clang-tidy
+          path: |
+            configure.log
+            tidy.log
+            tidy-findings.txt
+            tidy-real.txt
+            tidy-parse-errors.txt
+          retention-days: 14
 
   cppcheck:
     name: cppcheck
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: {persist-credentials: false}
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cppcheck
-      - continue-on-error: true
-        run: cppcheck --std=c++20 --language=c++ -j 2 --inline-suppr --enable=warning,performance,portability --suppress=missingIncludeSystem --suppress=unmatchedSuppression -i mute/third_party -i build -i _vcpkg --template='{file}:{line}: {severity}: {message} [{id}]' engine mute server client studio backend tools fuzz 2> cppcheck.log
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: {name: cppcheck, path: cppcheck.log, retention-days: 14}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install cppcheck
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cppcheck
+      - name: Run cppcheck
+        continue-on-error: true
+        run: >-
+          cppcheck --std=c++20 --language=c++ -j 2 --inline-suppr
+          --enable=warning,performance,portability
+          --suppress=missingIncludeSystem --suppress=unmatchedSuppression
+          -i mute/third_party -i build -i _vcpkg
+          --template='{file}:{line}: {severity}: {message} [{id}]'
+          engine mute server client studio backend tools fuzz 2> cppcheck.log
+      - name: Summarise
+        if: always()
+        run: |
+          touch cppcheck.log
+          {
+            echo "## cppcheck"
+            echo "Findings: $(grep -cE ': (error|warning|performance|portability):' cppcheck.log || true)"
+            echo "In non-test code: $(grep -E ': (error|warning|performance|portability):' cppcheck.log | grep -vc '/tests\?/' || true)"
+            echo; echo "| Id | Count |"; echo "|---|---|"
+            grep -oE '\[[A-Za-z0-9_]+\]$' cppcheck.log | sort | uniq -c | sort -rn \
+              | awk '{printf "| %s | %s |\n", $2, $1}'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cppcheck
+          path: cppcheck.log
+          retention-days: 14
 
   fuzz:
     name: libFuzzer (4 harnesses x 4 min)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: {persist-credentials: false}
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build clang-18
-      - name: Build target libraries
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build clang-18
+      # Run 8 had no continue-on-error here, so when this step failed the job
+      # stopped before fuzz.log existed and the upload (if-no-files-found:
+      # ignore) produced no artifact at all. fuzz.log is now created first and
+      # every step keeps going, so a failure is reported rather than silent.
+      - name: Build fuzz target libraries with ASan + fuzzer instrumentation
         continue-on-error: true
         run: |
           : > fuzz.log
           cmake -S . -B build -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DPOKO_IMGUI=OFF -DPOKO_DEBUG=OFF -DPOKO_D3D12=OFF -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
+            -DPOKO_IMGUI=OFF -DPOKO_DEBUG=OFF -DPOKO_D3D12=OFF \
+            -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
             -DCMAKE_CXX_COMPILER=clang++-18 \
-            "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined,fuzzer-no-link -fno-omit-frame-pointer -g" 2>&1 | tee -a fuzz.log
-          cmake --build build --parallel 2 -- -k 0 poko_mute_program poko_cbor poko_mute_lexer poko_resource poko_json 2>&1 | tail -60 | tee -a fuzz.log
+            "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined,fuzzer-no-link -fno-omit-frame-pointer -g" \
+            2>&1 | tee -a fuzz.log
+          cmake --build build --parallel 2 -- -k 0 \
+            poko_mute_program poko_cbor poko_mute_lexer poko_resource poko_json \
+            2>&1 | tail -60 | tee -a fuzz.log
+      # Structured binary formats (PMES) are almost impossible for libFuzzer to
+      # reach from an empty corpus: every mutation of random bytes fails the
+      # magic check in the first four bytes. The generator writes valid seeds
+      # so the harness spends its four minutes past the header.
+      - name: Generate corpus seeds
+        if: always()
+        continue-on-error: true
+        run: python3 fuzz/corpus/make_seeds.py
       - name: Link and run harnesses
         if: always()
         continue-on-error: true
@@ -120,15 +298,39 @@ jobs:
           mkdir -p crashes
           touch fuzz.log
           libs=$(find build -name 'libpoko_*.a' | tr '\n' ' ')
+          echo "=== libraries available ===" | tee -a fuzz.log
+          echo "$libs" | tr ' ' '\n' | tee -a fuzz.log
           inc="-Imute/include -Iengine/foundation/include -Iengine/resource/include"
           for h in bytecode cbor lexer pokomesh; do
             echo "=== fuzz_$h ===" | tee -a fuzz.log
-            if clang++-18 -std=c++20 -g -O1 -fsanitize=address,undefined,fuzzer $inc fuzz/fuzz_$h.cpp -Wl,--start-group $libs -Wl,--end-group -o fuzz_$h 2>>fuzz.log; then
+            if clang++-18 -std=c++20 -g -O1 -fsanitize=address,undefined,fuzzer $inc \
+                 fuzz/fuzz_$h.cpp -Wl,--start-group $libs -Wl,--end-group -o fuzz_$h 2>>fuzz.log; then
               mkdir -p corpus_$h
               if [ -d "fuzz/corpus/$h" ]; then cp -a "fuzz/corpus/$h/." "corpus_$h/"; fi
-              ./fuzz_$h corpus_$h -max_total_time=240 -rss_limit_mb=2048 -artifact_prefix=crashes/$h- -print_final_stats=1 2>&1 | tail -40 | tee -a fuzz.log || true
+              echo "seeds for $h: $(ls corpus_$h | wc -l)" | tee -a fuzz.log
+              ./fuzz_$h corpus_$h -max_total_time=240 -rss_limit_mb=2048 \
+                -artifact_prefix=crashes/$h- -print_final_stats=1 2>&1 | tail -40 | tee -a fuzz.log || true
+            else
+              echo "LINK/COMPILE FAILED for fuzz_$h" | tee -a fuzz.log
             fi
           done
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: {name: fuzz, path: "fuzz.log\ncrashes/", if-no-files-found: ignore, retention-days: 14}
+      - name: Summarise
+        if: always()
+        run: |
+          touch fuzz.log
+          {
+            echo "## Fuzzing"
+            echo "Crash/leak artifacts: $(ls crashes 2>/dev/null | wc -l)"
+            echo '```'; ls crashes 2>/dev/null || true; echo '```'
+            grep -E '^=== |SUMMARY:|LINK/COMPILE FAILED|seeds for |stat::number_of_executed_units' fuzz.log || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload crashes and log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz
+          path: |
+            fuzz.log
+            crashes/
+          if-no-files-found: ignore
+          retention-days: 14
