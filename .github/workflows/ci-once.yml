@@ -54,6 +54,8 @@ name: One-shot validation
 #   run 17 - IDN-85: validate M38 reconnect prune ids, H5 UTF-8 chat-report
 #           handling, and PMES fuzz corpus coverage after 964ad025 and
 #           049cb949.
+#   run 18 - IDN-92: validate the completed M38/H5/PMES repair after 74aac091
+#           plus cleanup of stale temporary repair workflows.
 on:
   push:
     branches: [main]
