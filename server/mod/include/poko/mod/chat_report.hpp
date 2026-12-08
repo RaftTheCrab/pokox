@@ -18,15 +18,8 @@ inline constexpr std::uint64_t kChatWindowSeconds = 10;
 inline constexpr std::size_t kChatBurst = 5;
 
 enum class ChatError : std::uint8_t {
-  none,
-  empty_body,
-  too_long,
-  control_char,
-  rate_limited,
-  unknown_message,
-  empty_reporter,
-  empty_reason,
-  already_reported,
+  none, empty_body, too_long, control_char, rate_limited,
+  unknown_message, empty_reporter, empty_reason, already_reported,
 };
 
 std::string_view name(ChatError error);
@@ -42,7 +35,6 @@ struct ChatMessage {
 struct ChatAppendResult {
   ChatError error = ChatError::none;
   ChatMessage message;
-
   [[nodiscard]] bool ok() const { return error == ChatError::none; }
 };
 
@@ -58,25 +50,20 @@ struct Report {
 struct ReportResult {
   ChatError error = ChatError::none;
   Report report;
-
   [[nodiscard]] bool ok() const { return error == ChatError::none; }
 };
 
 class ChatLog {
  public:
-  // Rejects an empty, oversized or control-character body and a sender who
-  // has already used kChatBurst messages inside kChatWindowSeconds.
+  // Rejects an empty, oversized, control-character or invalid UTF-8 body,
+  // and a sender who already used kChatBurst messages in the window.
   ChatAppendResult append(std::string_view session_id, std::string_view sender,
                           std::string_view body, std::uint64_t now);
 
-  // The report is bound to the message's session; the same message cannot be
-  // reported twice by one player.
   ReportResult report(std::string_view message_id, std::string_view reporter,
                       std::string_view reason, std::uint64_t now);
 
-  [[nodiscard]] const std::vector<ChatMessage>& messages() const {
-    return messages_;
-  }
+  [[nodiscard]] const std::vector<ChatMessage>& messages() const { return messages_; }
   [[nodiscard]] const std::vector<Report>& reports() const { return reports_; }
 
  private:
