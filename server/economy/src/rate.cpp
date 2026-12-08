@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <locale>
 #include <sstream>
 
 namespace poko::economy {
@@ -57,6 +58,10 @@ RateQuote compute_rate(const RateInputs& inputs) {
 
 std::string audit_json(const RateQuote& quote, std::string_view iso_week) {
   std::ostringstream out;
+  // H4: a default stream adopts the process-global locale, so a host that
+  // installs a comma-decimal locale would publish "rate":0,750 and break the
+  // audit record. The published JSON is defined in the classic locale.
+  out.imbue(std::locale::classic());
   out << std::fixed << std::setprecision(3);
   out << R"({"iso_week":")" << iso_week << R"(","rate":)" << quote.rate
       << R"(,"raw":)" << round3(quote.raw)
