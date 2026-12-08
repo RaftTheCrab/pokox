@@ -1,0 +1,169 @@
+    return it == sessions_.end() ? 0 : it->second.clients.size();
+  }
+  [[nodiscard]] std::uint32_t session_client_of(std::uint32_t session_id, const std::string& user) const {
+    const auto it = sessions_.find(session_id);
+    if (it == sessions_.end()) return 0;
+    const auto uit = it->second.user_clients.find(user);
+    return uit == it->second.user_clients.end() ? 0 : uit->second;
+  }
+  [[nodiscard]] std::uint32_t slot_players(std::uint32_t numeric_id) const {
+    const auto* s = registry_.find(slot_key(numeric_id));
+    return s ? s->players : 0;
+  }
+  [[nodiscard]] std::size_t queue_depth(std::uint64_t now_tick) {
+    return queue_.depth(kRealm, now_tick / std::max<std::uint32_t>(1, cfg_.tick_hz));
+  }
+  [[nodiscard]] const HostConfig& config() const { return cfg_; }
+
+  // A dropped socket (WsHost notices a close, a fault or a refused write):
+  // the endpoint leaves the session at once, so it stops counting in
+  // `session_clients` and stops receiving ticks, but the seat stays — the
+  // user's authority client waits for a RECONNECT that presents the ticket
+  // nonce, and `attach` hands back that same client. Before this hook the
+  // dead endpoint sat in the session until the host happened to evict it on
+  // that reconnect, or forever when the player never came back. An
+  // anonymous socket has no user to wait for, so its client goes too; a
+  // queued socket leaves the queue the same way LEAVE would.
+  void peer_disconnected(const std::string& peer_key) {
+    const auto pit = peers_.find(peer_key);
+    if (pit == peers_.end()) return;
+    if (pit->second.session_id != 0) {
+      const auto sit = sessions_.find(pit->second.session_id);
+      if (sit != sessions_.end()) {
+        sit->second.clients.erase(peer_key);
+        if (pit->second.user_id.empty() && pit->second.client_id != 0)
+          sit->second.game.authority().remove_client(pit->second.client_id);
+      }
+    }
+    if (!pit->second.queued_request_id.empty()) {
+      queued_peer_.erase(pit->second.queued_request_id);
+      [[maybe_unused]] const bool dequeued = queue_.remove(kRealm, pit->second.queued_request_id);
+    }
+    peers_.erase(pit);
+  }
+
+private:
+  struct Peer {
+    std::string user_id;          // set by SIGNIN
+    std::uint32_t session_id = 0; // 0 = not joined
+    std::uint32_t slot_id = 0;
+    std::uint32_t client_id = 0;
+    std::uint32_t version = 0;
+    std::uint64_t nonce = 0;      // from the issued ticket
+    std::vector<std::uint8_t> frame_key;
+    std::deque<std::uint32_t> seen_seqs;
+    std::uint32_t out_seq = 1;
+    std::string queued_request_id; // present while queued
+  };
+
+  // One session per occupied slot. PkbAuthority captures `this` in its hash
+  // hook, so it must never be copied or moved: sessions_ is a std::map and
+  // sessions are only ever constructed in place.
+  struct HostSession {
+    HostSession(std::uint32_t id, std::uint32_t slot, std::uint32_t version,
+                const authority::PkbSchema& schema)
+        : session_id(id), slot_id(slot), version(version),
+          game(schema, static_cast<std::uint64_t>(id) * 0x9E3779B97F4A7C15ULL) {}
+    std::uint32_t session_id;
+    std::uint32_t slot_id;
+    std::uint32_t version;
+    authority::PkbAuthority game;
+    std::map<std::string, std::uint32_t> clients; // peer key -> client id
+    std::map<std::string, std::uint32_t> user_clients; // user id -> client id
+  };
+
+  // ---- text (control plane) ----------------------------------------------
+
+  [[nodiscard]] std::vector<std::uint8_t> handle_text(const std::string& peer_key, std::string_view text,
+                                                      std::uint64_t now_sec) {
+    const auto tok = tokenize(text);
+    if (tok.empty()) return {};
+    const std::string_view verb = tok[0];
+
+    if (verb == "PING") return bytes_of("OK PONG");
+
+    if (verb == "SIGNIN") {
+      if (tok.size() < 2 || tok[1].empty()) return bytes_of("ERR missing-uid");
+      identity::FirebaseIdentity id;
+      id.uid.assign(tok[1]);
+      try {
+        const auto record = sign_in_.sign_in(id);
+        Peer& p = peers_[peer_key]; // signed-in peers get (or keep) a record
+        p.user_id = record.user_id;
+        return bytes_of("OK SIGNIN " + record.user_id);
+      } catch (const std::exception&) {
+        return bytes_of("ERR sign-in"); // generic; never echoes the claim
+      }
+    }
+
+    if (verb == "JOIN") {
+      auto pit = peers_.find(peer_key);
+      if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
+      Peer& p = pit->second;
+      if (tok.size() < 2 || tok[1].empty() || tok[1].size() > 64) return bytes_of("ERR request-id");
+      std::uint32_t version = cfg_.game_version;
+      if (tok.size() >= 3 && (!parse_u32(tok[2], version) || version == 0)) return bytes_of("ERR version");
+
+      // Idempotent: a JOIN from a peer already in a live session re-serves
+      // its ticket, and a queued retry re-serves its position.
+      if (p.session_id != 0 && sessions_.count(p.session_id) != 0) return join_reply(p);
+      if (!p.queued_request_id.empty()) return queued_reply(p, now_sec);
+
+      return join_new(p, peer_key, std::string(tok[1]), version, now_sec);
+    }
+
+    if (verb == "LEAVE") {
+      auto pit = peers_.find(peer_key);
+      if (pit == peers_.end() || (pit->second.session_id == 0 && pit->second.queued_request_id.empty()))
+        return bytes_of("ERR not-joined");
+      leave(pit->second, peer_key);
+      return bytes_of("OK LEAVE");
+    }
+
+    if (verb == "RECONNECT") {
+      const auto pit = peers_.find(peer_key);
+      if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
+      if (tok.size() < 3) return bytes_of("ERR reconnect");
+      std::uint32_t session_id = 0;
+      std::uint64_t nonce = 0;
+      if (!parse_u32(tok[1], session_id) || !parse_u64(tok[2], nonce)) return bytes_of("ERR reconnect");
+      return reconnect(peer_key, session_id, nonce, now_sec);
+    }
+
+    return bytes_of("ERR unknown-command");
+  }
+
+  // Allocation pipeline (spec 07): rank ready slots, else wake a cold one,
+  // else queue. The host owns every slot, so a wake completes on the next
+  // tick.
+  [[nodiscard]] std::vector<std::uint8_t> join_new(Peer& p, const std::string& peer_key,
+                                                   std::string&& request_id, std::uint32_t version,
+                                                   std::uint64_t now_sec) {
+    allocator_.set_platform_ccu(registry_.platform_ccu(now_sec));
+    std::vector<matchmaker::Slot> candidates;
+    for (const auto id : slot_ids_) {
+      const auto* s = registry_.find(slot_key(id));
+      if (!s) continue;
+      matchmaker::Slot c;
+      c.id = id;
+      switch (s->state) {
+        case matchmaker::SlotRegistry::State::cold: c.state = matchmaker::Slot::State::cold; break;
+        case matchmaker::SlotRegistry::State::waking: c.state = matchmaker::Slot::State::waking; break;
+        case matchmaker::SlotRegistry::State::ready: c.state = matchmaker::Slot::State::ready; break;
+        case matchmaker::SlotRegistry::State::full: c.state = matchmaker::Slot::State::full; break;
+        case matchmaker::SlotRegistry::State::draining: c.state = matchmaker::Slot::State::draining; break;
+        case matchmaker::SlotRegistry::State::dead: c.state = matchmaker::Slot::State::dead; break;
+      }
+      c.source = matchmaker::Slot::Source::platform;
+      c.player_count = s->players;
+      c.version = cfg_.game_version;
+      c.rtt_ms = 0.0; // the demo host has no latency probe; ties break by id
+      c.opted_in = true;
+      candidates.push_back(c);
+    }
+    // Fill before spreading: a slot that already hosts a live session with a
+    // free seat keeps its friends together, so two clients on one host land in
+    // the same game instead of two single-player sessions.
+    std::vector<std::uint32_t> affinity;
+    for (const auto& [id, session] : sessions_) {
+      if (session.version != version) continue;
