@@ -26,10 +26,9 @@ jobs:
           python3 .github/scripts/finish_run17.py
           rm -f .github/scripts/finish_run17.py
           rm -f .github/scripts/apply_run17.py .github/scripts/fix_run17_runner.py
-          rm -f .github/workflows/apply-run17.yml .github/workflows/finish-run17.yml
           rmdir .github/scripts 2>/dev/null || true
           git config user.name Jacob
           git config user.email galvion.ai@gmail.com
           git add -A
-          git commit -s -m "IDN-88: finish M38, H5 and PMES corpus coverage"
+          git commit -s -m "IDN-89: finish M38, H5 and PMES corpus coverage"
           git push origin HEAD:main
