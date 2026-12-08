@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -241,6 +242,9 @@ fun PokoShellScreen(nativeHandle: Long) {
             ) {
                 Text(
                     text = "Tab: ${tabs[selectedTab]} | Handle: 0x${nativeHandle.toULong().toString(16)}",
+                    modifier = Modifier.clearAndSetSemantics {
+                        // Hide the raw native handle from TalkBack/release accessibility.
+                    },
                     color = chromeText,
                     fontSize = 12.sp,
                 )
