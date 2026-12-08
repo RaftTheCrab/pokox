@@ -100,6 +100,18 @@ def node_center(xml: str, label: str) -> tuple[int, int] | None:
     return None
 
 
+def selected_tab(xml: str) -> str | None:
+    """Label of the tab Android reports as selected.
+
+    The debug HUD no longer publishes "Tab: <name>" to accessibility, so the
+    selection state on the tab itself is the only honest source. A selected tab
+    is a container node carrying selected="true" whose first child holds the
+    label, which is exactly what a screen reader reads out.
+    """
+    m = re.search(r'selected="true"[^>]*>\s*<node[^>]*?\stext="([^"]+)"', xml)
+    return m.group(1) if m else None
+
+
 def hud(xml: str, field: str) -> int | None:
     m = re.search(rf"{field}:\s*(\d+)", xml)
     return int(m.group(1)) if m else None
@@ -170,10 +182,13 @@ def main(argv: list[str]) -> int:
         print("input")
         store = node_center(xml, "Store")
         if store:
+            before_tab = selected_tab(xml)
             dev.sh("input", "tap", str(store[0]), str(store[1]))
             time.sleep(1)
             xml = dev.ui()
-            check("Tab: Store" in " ".join(texts(xml)), "tab tap switches the tab")
+            after_tab = selected_tab(xml)
+            check(after_tab == "Store", "tab tap switches the tab",
+                  f"{before_tab} -> {after_tab}")
         else:
             check(False, "Store tab is reachable")
 
