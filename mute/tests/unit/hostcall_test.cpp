@@ -35,6 +35,8 @@ int main() {
   check(table.add(def(10,{},{HostType::unit},0xFFFF))==HostcallTable::AddError::unknown_capability,"unknown capability bits rejected");
   HostcallDef v0=def(11,{},{HostType::unit}); v0.version=0;
   check(table.add(v0)==HostcallTable::AddError::invalid_signature,"version 0 rejected");
+  check(table.add(def(12,std::vector<HostType>(call_arg_window,HostType::integer),HostType::unit))==HostcallTable::AddError::ok,"32-param ABI boundary accepted");
+  check(table.add(def(13,std::vector<HostType>(call_arg_window+1,HostType::integer),HostType::unit))==HostcallTable::AddError::invalid_signature,"33-param definition exceeds ABI window");
   check(table.find(7)!=nullptr && table.find(8)==nullptr,"find by id");
 
   // --- Valid dispatch ---

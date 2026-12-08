@@ -1,4 +1,5 @@
 #include "poko/mute/hostcall.hpp"
+#include "poko/mute/bytecode.hpp"
 
 namespace poko::mute {
 namespace {
@@ -9,7 +10,10 @@ bool host_type(std::uint8_t t) {
 
 HostcallTable::AddError HostcallTable::add(const HostcallDef& def) {
   if (def.id > 255) return AddError::invalid_id;
-  if (def.version == 0 || def.params.size() > 256 ||
+  // call_host stages arguments in the fixed register window documented by
+  // bytecode.hpp. A definition larger than that can never be called through
+  // the ABI and must be refused before it reaches dispatch.
+  if (def.version == 0 || def.params.size() > call_arg_window ||
       !host_type(static_cast<std::uint8_t>(def.result)))
     return AddError::invalid_signature;
   for (const auto p : def.params) {
