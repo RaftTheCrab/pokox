@@ -210,9 +210,8 @@ public:
     if (pit->second.session_id != 0) {
       const auto sit = sessions_.find(pit->second.session_id);
       if (sit != sessions_.end()) {
-        sit->second.clients.erase(peer_key);
-        if (pit->second.user_id.empty() && pit->second.client_id != 0)
-          sit->second.game.authority().remove_client(pit->second.client_id);
+        detach_endpoint(sit->second, peer_key, pit->second.user_id, pit->second.client_id,
+                        /*keep_seat=*/true);
       }
     }
     if (!pit->second.queued_request_id.empty()) {
@@ -463,10 +462,13 @@ private:
   }
 
   [[nodiscard]] static std::uint32_t ack_bits_of(const std::deque<std::uint32_t>& seen, std::uint32_t ack) {
+    // M33: one pass over the window (up to 1,024 entries) instead of 32
+    // std::find scans of it. Bit i means seq ack-1-i was seen; the unsigned
+    // distance wraps exactly like the old ack-1-i did, and 0 is never a seq.
     std::uint32_t bits = 0;
-    for (std::uint32_t i = 0; i < 32; ++i) {
-      const std::uint32_t s = ack - 1 - i; // wraps naturally; 0 is never a seq
-      if (s != 0 && std::find(seen.begin(), seen.end(), s) != seen.end()) bits |= (1u << i);
+    for (const std::uint32_t s : seen) {
+      const std::uint32_t distance = ack - s;
+      if (s != 0 && distance >= 1 && distance <= 32) bits |= (1u << (distance - 1));
     }
     return bits;
   }
@@ -549,15 +551,25 @@ private:
     return key;
   }
 
+  // M37: the one place an endpoint leaves a session. keep_seat drops only
+  // the socket for a signed-in user, so a RECONNECT gets the same authority
+  // client back; an anonymous endpoint has no user to wait for, so it always
+  // gives its client up. keep_seat=false is a real LEAVE.
+  static void detach_endpoint(HostSession& s, const std::string& peer_key, const std::string& user_id,
+                              std::uint32_t client_id, bool keep_seat) {
+    s.clients.erase(peer_key);
+    if (keep_seat && !user_id.empty()) return;
+    if (client_id != 0) s.game.authority().remove_client(client_id);
+    if (!user_id.empty()) s.user_clients.erase(user_id);
+  }
+
   void leave(Peer& p, const std::string& peer_key) {
     const std::string user_id = p.user_id;
     if (p.session_id != 0) {
       bool last_client = true;
       auto sit = sessions_.find(p.session_id);
       if (sit != sessions_.end()) {
-        if (p.client_id != 0) sit->second.game.authority().remove_client(p.client_id);
-        sit->second.clients.erase(peer_key);
-        sit->second.user_clients.erase(user_id);
+        detach_endpoint(sit->second, peer_key, user_id, p.client_id, /*keep_seat=*/false);
         if (sit->second.clients.empty()) {
           reconnect_.end_session(sit->first);
           sessions_.erase(sit);
@@ -603,7 +615,8 @@ private:
     for (auto it = peers_.begin(); it != peers_.end();) {
       if (it->first != peer_key && it->second.session_id == session_id && it->second.user_id == user) {
         auto session_it = sessions_.find(session_id);
-        if (session_it != sessions_.end()) session_it->second.clients.erase(it->first);
+        if (session_it != sessions_.end())
+          detach_endpoint(session_it->second, it->first, user, it->second.client_id, /*keep_seat=*/true);
         it = peers_.erase(it);
       } else {
         ++it;
