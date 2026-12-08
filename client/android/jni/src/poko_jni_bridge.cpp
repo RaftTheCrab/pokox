@@ -89,7 +89,7 @@ poko::studio::Node default_native_ui_tree() {
   status_label.type = NodeType::Label;
   status_label.text = "PokoX engine ready";
   status_label.layout.anchor = Anchor::Bottom;
-  status_label.layout.offset.y = Size{SizeKind::Fixed, -160, 0};
+  status_label.layout.offset.y = Size{SizeKind::Fixed, 160, 0};
   status_label.layout.width = Size{SizeKind::Fixed, 420, 0};
   status_label.layout.height = Size{SizeKind::Fixed, 64, 0};
 
