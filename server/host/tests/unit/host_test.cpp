@@ -9,6 +9,7 @@
 
 #include "poko/net/frame.hpp"
 
+#include <deque>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -288,6 +289,42 @@ void test_reconnect() {
      "ended session refuses reconnect");
 }
 
+// M33: the reply header acks the highest seq seen and sets bit i for seq
+// ack-1-i. Pinned here because ack_bits_of was rewritten from 32 scans of
+// the window to one pass, and nothing else checks the header bits.
+void test_ack_bits() {
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  send(host, "a:1", "SIGNIN alice-fb", 0);
+  Client a;
+  a.peer = "a:1";
+  a.adopt_ticket(words(send(host, "a:1", "JOIN req-a-1", 1)));
+
+  auto header_of = [&](const Bytes& frame_bytes) {
+    const auto reply = host.handle_datagram(a.peer, frame_bytes.data(), frame_bytes.size(), 1);
+    std::deque<std::uint32_t> scratch;
+    const auto parsed = poko::net::unpack_frame(reply, a.key, scratch);
+    check(parsed.ok, "ack-bits: reply frame parses");
+    return parsed.header;
+  };
+
+  (void)header_of(a.frame("INPUT 1 1")); // seq 1
+  (void)header_of(a.frame("INPUT 1 2")); // seq 2
+  (void)header_of(a.frame("INPUT 1 3")); // seq 3
+  const auto h4 = header_of(a.frame("INPUT 1 4")); // seq 4
+  check(h4.ack == 4, "ack is the highest seq seen");
+  check(h4.ack_bits == 0x7u, "bits 0..2 mark seqs 3, 2, 1 behind ack 4");
+
+  a.next_seq = 6; // skip seq 5 entirely
+  const auto h6 = header_of(a.frame("INPUT 1 6"));
+  check(h6.ack == 6, "ack advances to 6");
+  check(h6.ack_bits == 0x1Eu, "bit 0 (seq 5) clear, bits 1..4 mark seqs 4, 3, 2, 1");
+
+  a.next_seq = 40; // everything earlier falls outside the 32-bit ack window
+  const auto h40 = header_of(a.frame("INPUT 1 40"));
+  check(h40.ack == 40 && h40.ack_bits == 0, "seqs more than 32 behind ack are not acked");
+}
+
 } // namespace
 
 int main() {
@@ -297,6 +334,7 @@ int main() {
   test_leave_and_seat_release();
   test_queue_then_drain();
   test_reconnect();
+  test_ack_bits();
   if (errors == 0) std::cout << "host_test: all checks passed\n";
   return errors == 0 ? 0 : 1;
 }
