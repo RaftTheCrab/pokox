@@ -1,8 +1,10 @@
 package com.poko.client
 
+import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +36,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
- * SHL-16: Jetpack Compose chrome layered over the embedded SDL3/GLES game surface.
+ * SHL-16/LOC-10: Compose chrome over the embedded SDL3/GLES game surface,
+ * with virtual accessibility descendants for the native content.
  */
 @Composable
 fun PokoShellScreen(nativeHandle: Long) {
@@ -103,6 +106,50 @@ fun PokoShellScreen(nativeHandle: Long) {
                         )
                         true
                     }
+
+                    // The native A11yTree feed replaces this deterministic seed
+                    // once a game document is loaded. The provider contract is
+                    // live now, so TalkBack can discover and operate the surface.
+                    val seedNodes = listOf(
+                        PokoAccessibilityNode(
+                            virtualId = 0,
+                            className = "android.view.ViewGroup",
+                            text = "PokoX game",
+                            contentDescription = "Embedded PokoX game surface",
+                            bounds = Rect(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1)),
+                            children = listOf(1),
+                        ),
+                        PokoAccessibilityNode(
+                            virtualId = 1,
+                            parentVirtualId = 0,
+                            className = "android.widget.Button",
+                            text = "Game surface",
+                            contentDescription = "Activate the current game",
+                            bounds = Rect(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1)),
+                            focusable = true,
+                            clickable = true,
+                            actions = setOf(AccessibilityNodeInfo.ACTION_CLICK),
+                        ),
+                    )
+                    accessibilityDelegate = PokoAccessibilityDelegate(
+                        host = this,
+                        nodeSource = { seedNodes },
+                        actionSink = { _, action, _ ->
+                            if (action == AccessibilityNodeInfo.ACTION_CLICK) {
+                                PokoNativeBridge.nativeInput(
+                                    nativeHandle,
+                                    MotionEvent.ACTION_UP,
+                                    width / 2f,
+                                    height / 2f,
+                                    0,
+                                    0,
+                                ) == 0
+                            } else {
+                                true
+                            }
+                        },
+                    )
+                    importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 }
             },
         )
