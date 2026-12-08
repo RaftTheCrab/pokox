@@ -124,7 +124,10 @@ public:
                                                           std::uint64_t now_tick) {
     if (peer_key.empty() || data == nullptr || len == 0 || len > net::kMaxDatagramBytes) return {};
     const auto now_sec = now_tick / std::max<std::uint32_t>(1, cfg_.tick_hz);
-    registry_.expire(now_sec);
+    // M34: no expiry sweep here. Expiry is time-driven, not traffic-driven:
+    // tick() sweeps once per tick through heartbeat, and admit(),
+    // platform_ccu() and ready_slots() each sweep before they decide. A
+    // sweep per datagram made expiry cost scale with packet rate.
     if (static_cast<std::size_t>(data[0]) ==
         (static_cast<std::size_t>(net::kFrameVersion) << 4 | net::kFrameMagic)) {
       return handle_game_frame(peer_key, data, len);
