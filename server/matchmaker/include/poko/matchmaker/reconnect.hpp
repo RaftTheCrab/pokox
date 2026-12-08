@@ -56,7 +56,11 @@ public:
     };
     Kind kind = Kind::unknown_session;
     TicketSigner::Ticket ticket{};      // valid when kind == reconnected
-    std::uint64_t resume_tick = 0;      // the game plane's resume point
+    // M36: this is whatever unit the caller passed to advance() and
+    // register_session() — server/host passes SECONDS, while the game
+    // plane counts authority ticks at tick_hz. Convert before using it as
+    // a game-plane tick.
+    std::uint64_t resume_tick = 0;      // same unit as last_accepted_tick
   };
 
   ReconnectFlow(SlotRegistry& registry, const TicketSigner& signer)
