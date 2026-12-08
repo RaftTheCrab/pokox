@@ -1,0 +1,216 @@
+-- The CXX compiler identification is Clang 18.1.3
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/clang++-18 - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (1.4s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/runner/work/pokox/pokox/build
+[1/27] Building CXX object CMakeFiles/poko_mute_lexer.dir/mute/src/lexer/lexer.cpp.o
+[2/27] Linking CXX static library libpoko_mute_lexer.a
+[3/27] Building CXX object CMakeFiles/poko_mute_parser.dir/mute/src/parser/parser.cpp.o
+[4/27] Building CXX object CMakeFiles/poko_mute_parser.dir/mute/src/parser/statement.cpp.o
+[5/27] Building CXX object CMakeFiles/poko_mute_evaluator.dir/mute/src/evaluator/evaluator.cpp.o
+[6/27] Building CXX object CMakeFiles/poko_mute_parser.dir/mute/src/parser/declaration.cpp.o
+[7/27] Linking CXX static library libpoko_mute_parser.a
+[8/27] Linking CXX static library libpoko_mute_evaluator.a
+[9/27] Building CXX object CMakeFiles/poko_json.dir/engine/foundation/src/json.cpp.o
+[10/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/bytecode/bytecode.cpp.o
+[11/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/vm/register_vm.cpp.o
+[12/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/vm/vm_core.cpp.o
+[13/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/vm/debugger.cpp.o
+[14/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/vm/hostcall.cpp.o
+[15/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/state/state.cpp.o
+[16/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/program/program.cpp.o
+[17/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/pkb/pkb_draft.cpp.o
+[18/27] Linking CXX static library libpoko_json.a
+[19/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/state/state_snapshot.cpp.o
+[20/27] Building CXX object CMakeFiles/poko_resource.dir/engine/resource/src/asset_store.cpp.o
+[21/27] Building CXX object CMakeFiles/poko_resource.dir/engine/resource/src/gltf_import.cpp.o
+[22/27] Building CXX object CMakeFiles/poko_resource.dir/engine/resource/src/ktx2.cpp.o
+[23/27] Building CXX object CMakeFiles/poko_resource.dir/engine/resource/src/pokomesh.cpp.o
+[24/27] Building CXX object CMakeFiles/poko_cbor.dir/engine/foundation/src/cbor.cpp.o
+[25/27] Linking CXX static library libpoko_mute_program.a
+[26/27] Linking CXX static library libpoko_resource.a
+[27/27] Linking CXX static library libpoko_cbor.a
+=== libraries available ===
+build/libpoko_mute_parser.a
+build/libpoko_json.a
+build/libpoko_mute_evaluator.a
+build/libpoko_cbor.a
+build/libpoko_mute_lexer.a
+build/libpoko_resource.a
+build/libpoko_mute_program.a
+
+=== fuzz_bytecode ===
+seeds for bytecode: 0
+"br_false" # Uses: 210849
+"neg" # Uses: 218074
+"call_host" # Uses: 208565
+"=\353\012\000\300P\000\000" # Uses: 209961
+"halt" # Uses: 215598
+"call" # Uses: 215014
+"sub" # Uses: 217106
+", " # Uses: 220416
+"br_true_long" # Uses: 189134
+"add" # Uses: 216538
+"br_false_long" # Uses: 184620
+"\012\000\000\000" # Uses: 213990
+"hblt" # Uses: 215358
+"ret" # Uses: 216064
+"jmp" # Uses: 215711
+"\001\000" # Uses: 218987
+"jmp_long" # Uses: 209100
+"li" # Uses: 217907
+"div" # Uses: 214017
+",\"" # Uses: 219075
+"le" # Uses: 218148
+"mul" # Uses: 208562
+"\000\000P@\000\345\334\220" # Uses: 199733
+"\377\377~\256\205\371\245\362" # Uses: 186001
+"110" # Uses: 191693
+":." # Uses: 193877
+"\025\000\000\000\000\000\000\000" # Uses: 181036
+"\001\000\000\000\000\000\000\000" # Uses: 126018
+"\000\000\000\347" # Uses: 128276
+"\000\000\000\000" # Uses: 119452
+"\000\000\000\013" # Uses: 120469
+"\377\377" # Uses: 69155
+"\004\000\000\000\000\000\000\000" # Uses: 27701
+###### End of recommended dictionary. ######
+Done 88390237 runs in 241 second(s)
+stat::number_of_executed_units: 88390237
+stat::average_exec_per_sec:     366764
+stat::new_units_added:          914
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              594
+=== fuzz_cbor ===
+seeds for cbor: 0
+"\001\032" # Uses: 9909
+"\001\000\000\030" # Uses: 9986
+"\001\000\000\000\000\000\000\000" # Uses: 9439
+"\001\034" # Uses: 9554
+"\275\002\000\000\000\000\000\000" # Uses: 9461
+"t\011\000\000 P\000\000" # Uses: 9468
+"\377\377O \000\013\312P" # Uses: 9499
+"\033\000\000\000" # Uses: 9496
+"\001\000\000\025" # Uses: 9537
+"\001\000P\320\000\000\351\320" # Uses: 9236
+"\000 " # Uses: 8898
+"\000\000\000\000\000\000\000\000" # Uses: 8840
+"\024\000\000\000" # Uses: 8621
+"\001\002" # Uses: 8680
+"\006\000" # Uses: 8652
+"\001\000\000\021" # Uses: 8565
+"\201\000" # Uses: 8558
+"\000\000\000\000\000\000\000%" # Uses: 8135
+"\015\000\000\000\000\000\000\000" # Uses: 8000
+"\016\000\000\000" # Uses: 7816
+"\000\033" # Uses: 7582
+"3\001\000\000\000\000\000\000" # Uses: 7119
+"\001\000Q\000\000\001\347@" # Uses: 6983
+"\003\000\000\000\000\000\000\000" # Uses: 7032
+"\014\000\000\000" # Uses: 6967
+"\001\017" # Uses: 7022
+"\026\000" # Uses: 6930
+"\377\377\377\377\377\377\377t" # Uses: 5962
+"\001\000\000\000\000\000\000\005" # Uses: 5599
+"\000\032" # Uses: 2770
+"\001\013" # Uses: 1918
+"7zA\000PQ\000\000" # Uses: 969
+"\001\000P\260\000\000r\004" # Uses: 513
+###### End of recommended dictionary. ######
+Done 6714802 runs in 241 second(s)
+stat::number_of_executed_units: 6714802
+stat::average_exec_per_sec:     27862
+stat::new_units_added:          2327
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              1498
+=== fuzz_lexer ===
+seeds for lexer: 0
+"\001\000\000\015" # Uses: 2731
+"+=" # Uses: 2706
+"\001\015" # Uses: 2528
+"\001\000\0009" # Uses: 2491
+"pz" # Uses: 2650
+"!v" # Uses: 2553
+"\000\000\000\000" # Uses: 2272
+"0\000" # Uses: 2471
+"\367\000\000\000\000\000\000\000" # Uses: 2030
+"\001\000\000\000\000\000\002S" # Uses: 2051
+"\240\206\025\000@P\000\000" # Uses: 1840
+"*=" # Uses: 1904
+"!=" # Uses: 1782
+"\005\000\000\000\000\000\000\000" # Uses: 1579
+"\000\012" # Uses: 1717
+"let" # Uses: 1748
+"\000\"" # Uses: 1721
+"\335T)\000\340P\000\000" # Uses: 1195
+"\000\000\000\012" # Uses: 1183
+"]\006\000\000\000\000\000\000" # Uses: 1176
+"\016\000\000\000" # Uses: 1184
+"^g" # Uses: 1134
+"z\000\000\000" # Uses: 858
+"[0" # Uses: 788
+"xd0B" # Uses: 639
+"|\000\000\000" # Uses: 507
+"\377\377\3773" # Uses: 443
+"version" # Uses: 143
+"\377\014" # Uses: 145
+"..s" # Uses: 117
+"\037\000" # Uses: 48
+"//\015" # Uses: 27
+"\001\000\000\000\000\000\002'" # Uses: 31
+###### End of recommended dictionary. ######
+Done 3429222 runs in 241 second(s)
+stat::number_of_executed_units: 3429222
+stat::average_exec_per_sec:     14229
+stat::new_units_added:          3903
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              493
+=== fuzz_pokomesh ===
+seeds for pokomesh: 1
+#99539355	REDUCE cov: 196 ft: 451 corp: 82/10634b lim: 4096 exec/s: 469525 rss: 526Mb L: 176/417 MS: 3 ChangeASCIIInt-ChangeByte-EraseBytes-
+#101811990	REDUCE cov: 196 ft: 451 corp: 82/10610b lim: 4096 exec/s: 471351 rss: 526Mb L: 80/417 MS: 5 ChangeBit-InsertByte-InsertByte-InsertByte-EraseBytes-
+#105104954	REDUCE cov: 196 ft: 451 corp: 82/10574b lim: 4096 exec/s: 471322 rss: 526Mb L: 140/417 MS: 4 EraseBytes-EraseBytes-PersAutoDict-CMP- DE: "\377\377\377\377\377\377\000\241"-"$\000\000\000"-
+#106570887	REDUCE cov: 196 ft: 451 corp: 82/10538b lim: 4096 exec/s: 471552 rss: 526Mb L: 152/417 MS: 3 EraseBytes-CMP-PersAutoDict- DE: "\273\000"-"$\000\000\000"-
+#107888550	REDUCE cov: 196 ft: 451 corp: 82/10537b lim: 4096 exec/s: 471129 rss: 526Mb L: 85/417 MS: 3 EraseBytes-CMP-ChangeASCIIInt- DE: "\000\000\000\000\000\000\000@"-
+#108497143	REDUCE cov: 196 ft: 451 corp: 82/10501b lim: 4096 exec/s: 471726 rss: 526Mb L: 140/417 MS: 3 EraseBytes-ChangeBit-PersAutoDict- DE: "$\000\000\000"-
+#111059715	REDUCE cov: 196 ft: 451 corp: 82/10485b lim: 4096 exec/s: 472594 rss: 526Mb L: 69/417 MS: 2 EraseBytes-ChangeBit-
+#112365838	REDUCE cov: 196 ft: 451 corp: 82/10467b lim: 4096 exec/s: 472125 rss: 526Mb L: 356/417 MS: 3 ChangeBit-EraseBytes-PersAutoDict- DE: "$\000\000\000"-
+#113070893	REDUCE cov: 196 ft: 451 corp: 82/10443b lim: 4096 exec/s: 471128 rss: 526Mb L: 104/417 MS: 5 PersAutoDict-ShuffleBytes-ChangeBit-EraseBytes-PersAutoDict- DE: "g\000\000\000\000\000\000\000"-"$\000\000\000"-
+#113510653	DONE   cov: 196 ft: 451 corp: 82/10443b lim: 4096 exec/s: 470998 rss: 526Mb
+###### Recommended dictionary. ######
+"4\000\000\000 P\000\000" # Uses: 621522
+"\377\377\377\377\377\377\3777" # Uses: 619996
+"\000\000" # Uses: 620611
+" \377\377\377\377\377\377\377" # Uses: 620152
+"\001\000\000\000\000\000\000\000" # Uses: 622069
+"M\000\000\000\000\000\000\000" # Uses: 620414
+"\001\000\000\000\000\000\000\024" # Uses: 620747
+"P\000\000\023" # Uses: 621247
+"\377\377\377\377\377\377\377\023" # Uses: 619412
+"g\000\000\000\000\000\000\000" # Uses: 621251
+"\000\000\000\000" # Uses: 612658
+"6\377" # Uses: 612574
+"3\000\000\000" # Uses: 509528
+"\377\377\377\377\377\377\000\241" # Uses: 499370
+"#\000\000\000" # Uses: 480475
+"\014\000\000\000" # Uses: 403934
+"\000\000Q@\001<\230\316" # Uses: 402626
+"\377\377\377\377" # Uses: 327503
+"\023\000\000\000\000\000\000\000" # Uses: 160890
+"$\000\000\000" # Uses: 124532
+"\273\000" # Uses: 29219
+"\000\000\000\000\000\000\000@" # Uses: 23450
+###### End of recommended dictionary. ######
+Done 113510653 runs in 241 second(s)
+stat::number_of_executed_units: 113510653
+stat::average_exec_per_sec:     470998
+stat::new_units_added:          347
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              526
