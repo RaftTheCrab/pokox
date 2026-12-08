@@ -1,0 +1,51 @@
+﻿--------- beginning of main
+12-09 04:22:43.519  1192 31394 D libcomposer_ext: DeviceImplAidl::ParseGetDispDump(), dpy 1, dst (360, 180), dump_point 1
+12-09 04:22:43.519  1192 31394 I hwcomposer: [HWC] getDispDump(), client(2), dpy 1, (611,0,971,180), (360, 180), (1, 2), (-1), (-1), (0xb4000073ec615c70)  
+12-09 04:22:43.519  1192 31394 I hwcomposer: [DRMDEV] isSupportWbParams(), id_crtc 115, id_connector 33, dump_point 1, src(611, 0, 360, 180), dst(360, 180), config 1  
+12-09 04:22:43.519  1192 31394 I hwcomposer: [DISP_DUMP] (0 c:2 setDumpBuf():176), client(2), src(611, 0, 971, 180), dst(360, 180), (1, 2), -1, (-1), (0xb4000073ec615c70)  
+12-09 04:22:43.520  1192 31394 I hwcomposer: [HWC] (0)fire a callback of refresh to SF[9]  
+12-09 04:22:43.521  1192  1693 W hwcomposer: [DRMDEV] 0xcccccccc[115] property[OUTPUT_SCENARIO] does not do initialize, so ignore adding property  
+12-09 04:22:43.525  1192 31394 I hwcomposer: [HWCDisplay] (0 setWdmaStatusForJob():5418), wdma hrt target changed 4, force validate  
+12-09 04:22:43.525  1192 31394 I hwcomposer: [HRT] only_has_blit_dev_job:0, run simpleLayeringRule.  
+12-09 04:22:43.526  1286  1286 E HwcComposer: presentOrValidateDisplay 0 presentFence:-1
+12-09 04:22:43.527  1192 31394 D libcomposer_ext: DeviceImplAidl::DeviceClientContextAidl::NotifyDispDumpReady(), client_handle:2, buffer:0xb4000073ec6145f0, fence:163, period8333333
+12-09 04:22:43.528  1626  1650 D libcomposer_ext: ClientCallbackAidl::asyncPerform(15)
+12-09 04:22:43.528  1626  1650 D libcomposer_ext: ClientImplAidl::ParseNotifyDispDumpReady()
+12-09 04:22:43.529  1192  1693 W hwcomposer: [DRMDEV] 0xcccccccc[115] property[OUTPUT_SCENARIO] does not do initialize, so ignore adding property  
+12-09 04:22:43.534  1192 31394 I hwcomposer: [HRT] only_has_blit_dev_job:0, run simpleLayeringRule.  
+12-09 04:22:43.537  1192  1693 W hwcomposer: [DRMDEV] 0xcccccccc[115] property[OUTPUT_SCENARIO] does not do initialize, so ignore adding property  
+12-09 04:22:43.542  1192 31394 I hwcomposer: [HRT] only_has_blit_dev_job:0, run simpleLayeringRule.  
+12-09 04:22:43.546  1192  1693 W hwcomposer: [DRMDEV] 0xcccccccc[115] property[OUTPUT_SCENARIO] does not do initialize, so ignore adding property  
+12-09 04:22:43.546  1626  1650 D libcomposer_ext: ClientImplAidl::getDispDumpEnable()
+12-09 04:22:43.546  1192 31394 D libcomposer_ext: DeviceImplAidl::syncPerform(13), client_handle: 2
+12-09 04:22:43.546  1192 31394 I hwcomposer: [HWC] getDispDumpEnable(), client(2), dpy 1, enable 0, (0,0,360,180), (360, 180), 3  
+12-09 04:22:43.546  1192 31394 I hwcomposer: [DISP_DUMP] (0 c:2 setEnable():76), client(2), enable 0/1, src(0, 0, 360, 180), dst(360, 180), fmt 0x3, kick_user 0  
+12-09 04:22:43.546  1192 31394 I hwcomposer: [HWC] getDispDumpEnable(), register disp dump client callback with client(2), disp(0)  
+12-09 04:22:43.546  1626  1650 E libsensor-frameBufferManager: frameBufferManager_sensor_debug : getDispDump_Disable ret = 0
+12-09 04:22:43.548  1626  2260 D libsensor-parseRGB: the value of RGB [19.486981 32.216243 36.215984], powPara: 1.900000
+12-09 04:22:43.550  1192 31394 I hwcomposer: [HRT] only_has_blit_dev_job:0, run simpleLayeringRule.  
+12-09 04:22:43.554  1192  1693 W hwcomposer: [DRMDEV] 0xcccccccc[115] property[OUTPUT_SCENARIO] does not do initialize, so ignore adding property  
+12-09 04:22:43.559  1192 31394 I hwcomposer: [HRT] only_has_blit_dev_job:0, run simpleLayeringRule.  
+12-09 04:22:43.562  1204  1248 I HfLooper: sensor 33171111 = 2.000000 0.000000 0.000000 0.000000 0.000000 0.000000
+12-09 04:22:43.562  1192  1693 W hwcomposer: [DRMDEV] 0xcccccccc[115] property[OUTPUT_SCENARIO] does not do initialize, so ignore adding property  
+12-09 04:22:43.563  1626  2264 I libsensor-displayalgo: CWB_ALS: Bightness:8.000000, flat_model = 0.000000 
+12-09 04:22:43.563  1626  2264 I libsensor-displayalgo: CWB_ALS: RGB1: 282.172476 733.402350 916.031796
+12-09 04:22:43.563  1626  2264 I libsensor-displayalgo: CWB_ALS: RGB2: 2286.232057 2218.688838 1849.759096
+12-09 04:22:43.564  1626  2264 I libsensor-displayalgo: CWB_ALS: RGB3: 1165.448766 1351.833724 1279.493569
+12-09 04:22:43.564  1626  2264 I libsensor-displayalgo: CWB_ALS: RGB4: 279.500978 732.462384 914.905752
+12-09 04:22:43.564  1626  2264 I libsensor-displayalgo: CWB_ALS: getMaxBrightness: 2047.000000, Bightness calibrated :8.000000
+12-09 04:22:43.565  1626  2264 I libsensor-displayalgo: CWB_ALS: model output raw: 1.720763 0.000000 
+12-09 04:22:43.565  1626  2264 I libsensor-displayalgo: CWB_ALS: model output calibrated: 1.720763 nan scales:1.000000
+12-09 04:22:43.566  1626  2264 I libsensor-displayalgo: CWB_ALS: inputSensorData : 2.000000 0.000000 
+12-09 04:22:43.566  1626  2264 I libsensor-displayalgo: CWB_ALS: inputSensorData channelcali : 0.279237 nan
+12-09 04:22:43.566  1626  2264 D libsensor-displayalgo: O7 mCoef 0.162000 0.530000 1.056000 12752.105000 11309.479000 8713.002000 6987.243000
+12-09 04:22:43.566  1626  2264 D libsensor-displayalgo: brightness:8.000000,flat_mode:0.000000,R1:282.172476,G1:733.402350,B1:916.031796,R2:2286.232057,G2:2218.688838,B2:1849.759096,R3:1165.448766,G3:1351.833724,B3:1279.493569,R4:279.500978,G4:732.462384,B4:914.905752,EVENT ALS:2.000000,IR:0.000000, lux: 0.038107 
+12-09 04:22:43.568  1192 31394 I hwcomposer: [HRT] only_has_blit_dev_job:0, run simpleLayeringRule.  
+12-09 04:22:43.571  1192  1693 W hwcomposer: [DRMDEV] 0xcccccccc[115] property[OUTPUT_SCENARIO] does not do initialize, so ignore adding property  
+12-09 04:22:43.575  1192 31394 I hwcomposer: [HRT] only_has_blit_dev_job:0, run simpleLayeringRule.  
+12-09 04:22:43.578  1638  1638 I adbd    : adbd service requested 'shell,v2,TERM=dumb:export ANDROID_LOG_TAGS=''; exec logcat '-d' '-t' '50''
+12-09 04:22:43.579  1192  1693 W hwcomposer: [DRMDEV] 0xcccccccc[115] property[OUTPUT_SCENARIO] does not do initialize, so ignore adding property  
+12-09 04:22:43.583  1192 31394 I hwcomposer: [HRT] only_has_blit_dev_job:0, run simpleLayeringRule.  
+12-09 04:22:43.587  1192  1693 W hwcomposer: [DRMDEV] 0xcccccccc[115] property[OUTPUT_SCENARIO] does not do initialize, so ignore adding property  
+12-09 04:22:43.597  1286  1286 I BufferQueueProducer: [com.poko.client/com.poko.client.PokoActivity#46238](this:0xb400007a846803f0,id:-1,api:0,p:-1,c:1286) queueBuffer: fps=4.00 dur=1249.13 max=258.96 min=241.47
+12-09 04:22:43.600  1192 31394 I hwcomposer: [HRT] only_has_blit_dev_job:0, run simpleLayeringRule.  
