@@ -2,6 +2,7 @@
 #pragma once
 
 #include "poko/android/jni_compat.hpp"
+#include "poko/studio/ui_document.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -40,6 +41,7 @@ struct NativeEngineHandle {
   float last_input_x = 0.0f;
   float last_input_y = 0.0f;
   std::string auth_token;
+  poko::studio::Node ui_root;
 };
 
 [[nodiscard]] jlong create_native_handle(const std::uint8_t* config_bytes,
@@ -48,6 +50,7 @@ struct NativeEngineHandle {
 void destroy_native_handle(jlong handle) noexcept;
 [[nodiscard]] NativeEngineHandle* from_jlong(jlong handle) noexcept;
 [[nodiscard]] std::int32_t last_jni_error() noexcept;
+void set_native_ui_tree(jlong handle, poko::studio::Node root) noexcept;
 
 // Tears down the EGL context/surface and releases the ANativeWindow held by
 // `handle`, leaving it surfaceless. Called by nativeSetSurface before a new
@@ -99,6 +102,9 @@ JNIEXPORT jint JNICALL Java_com_poko_client_PokoNativeBridge_nativeResume(
     JNIEnv* env, jclass clazz, jlong handle);
 
 JNIEXPORT jboolean JNICALL Java_com_poko_client_PokoNativeBridge_nativeIsPaused(
+    JNIEnv* env, jclass clazz, jlong handle);
+
+JNIEXPORT jbyteArray JNICALL Java_com_poko_client_PokoNativeBridge_nativeAccessibilityTree(
     JNIEnv* env, jclass clazz, jlong handle);
 
 }  // extern "C"

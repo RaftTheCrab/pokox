@@ -112,39 +112,51 @@ fun PokoShellScreen(nativeHandle: Long) {
                         true
                     }
 
-                    // The native A11yTree feed replaces this deterministic seed
-                    // once a game document is loaded. The provider contract is
-                    // live now, so TalkBack can discover and operate the surface.
-                    // Compute bounds inside nodeSource so post-layout width/height are used.
+                    // Live native A11yTree feed mapped from studio/shared/ui_document
+                    // via PokoNativeBridge.nativeAccessibilityTree; falls back to a
+                    // minimal surface node only before a native handle is ready.
+                    fun currentA11yNodes(): List<PokoAccessibilityNode> {
+                        val nativeNodes = if (nativeHandle != 0L) {
+                            PokoNativeBridge.decodeAccessibilityTree(
+                                PokoNativeBridge.nativeAccessibilityTree(nativeHandle),
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        if (nativeNodes.isNotEmpty()) return nativeNodes
+                        val surfaceBounds = Rect(
+                            0,
+                            0,
+                            width.coerceAtLeast(1),
+                            height.coerceAtLeast(1),
+                        )
+                        return listOf(
+                            PokoAccessibilityNode(
+                                virtualId = 0,
+                                className = "android.widget.Button",
+                                text = "Game surface",
+                                contentDescription = "Activate the current game",
+                                bounds = surfaceBounds,
+                                focusable = true,
+                                clickable = true,
+                                actions = setOf(AccessibilityNodeInfo.ACTION_CLICK),
+                            ),
+                        )
+                    }
+
                     accessibilityDelegate = PokoAccessibilityDelegate(
                         host = this,
-                        nodeSource = {
-                            val surfaceBounds = Rect(
-                                0,
-                                0,
-                                width.coerceAtLeast(1),
-                                height.coerceAtLeast(1),
-                            )
-                            listOf(
-                                PokoAccessibilityNode(
-                                    virtualId = 0,
-                                    className = "android.widget.Button",
-                                    text = "Game surface",
-                                    contentDescription = "Activate the current game",
-                                    bounds = surfaceBounds,
-                                    focusable = true,
-                                    clickable = true,
-                                    actions = setOf(AccessibilityNodeInfo.ACTION_CLICK),
-                                ),
-                            )
-                        },
-                        actionSink = { _, action, _ ->
+                        nodeSource = ::currentA11yNodes,
+                        actionSink = { virtualId, action, _ ->
                             if (action == AccessibilityNodeInfo.ACTION_CLICK) {
+                                val target = currentA11yNodes().firstOrNull { it.virtualId == virtualId }
+                                val cx = target?.bounds?.exactCenterX() ?: (width / 2f)
+                                val cy = target?.bounds?.exactCenterY() ?: (height / 2f)
                                 PokoNativeBridge.nativeInput(
                                     nativeHandle,
                                     MotionEvent.ACTION_UP,
-                                    width / 2f,
-                                    height / 2f,
+                                    cx,
+                                    cy,
                                     0,
                                     0,
                                 ) == 0
