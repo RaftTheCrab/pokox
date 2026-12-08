@@ -113,10 +113,14 @@ class PokoAccessibilityDelegate(
         host.onInitializeAccessibilityNodeInfo(info)
         info.className = "android.view.ViewGroup"
         info.packageName = host.context.packageName
-        info.contentDescription = "PokoX game surface"
-        nodesById().values
+        val roots = nodesById().values
             .filter { it.parentVirtualId == PokoAccessibilityNode.HOST_VIEW_ID }
-            .forEach { info.addChild(host, it.virtualId) }
+        if (roots.isEmpty()) {
+            info.contentDescription = "PokoX game surface"
+        } else {
+            info.isImportantForAccessibility = false
+            roots.forEach { info.addChild(host, it.virtualId) }
+        }
         return info
     }
 
@@ -132,8 +136,15 @@ class PokoAccessibilityDelegate(
         } else {
             info.setParent(host, node.parentVirtualId)
         }
-        info.text = node.text.ifEmpty { null }
-        info.contentDescription = node.contentDescription.ifEmpty { null }
+        val primaryLabel = node.text.ifEmpty { node.contentDescription }.ifEmpty { null }
+        if (node.text.isNotEmpty()) {
+            info.text = node.text
+            if (node.contentDescription.isNotEmpty() && node.contentDescription != node.text) {
+                info.hintText = node.contentDescription
+            }
+        } else {
+            info.contentDescription = primaryLabel
+        }
         info.setBoundsInParent(node.bounds)
         val screenBounds = Rect(node.bounds)
         val location = IntArray(2)

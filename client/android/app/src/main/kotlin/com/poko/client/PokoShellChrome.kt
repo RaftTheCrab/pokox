@@ -7,7 +7,6 @@ import android.view.SurfaceView
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +32,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,15 +128,6 @@ fun PokoShellScreen(nativeHandle: Long) {
                             listOf(
                                 PokoAccessibilityNode(
                                     virtualId = 0,
-                                    className = "android.view.ViewGroup",
-                                    text = "PokoX game",
-                                    contentDescription = "Embedded PokoX game surface",
-                                    bounds = surfaceBounds,
-                                    children = listOf(1),
-                                ),
-                                PokoAccessibilityNode(
-                                    virtualId = 1,
-                                    parentVirtualId = 0,
                                     className = "android.widget.Button",
                                     text = "Game surface",
                                     contentDescription = "Activate the current game",
@@ -184,28 +180,35 @@ fun PokoShellScreen(nativeHandle: Long) {
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(modifier = Modifier.width(12.dp))
-                tabs.forEachIndexed { idx, title ->
-                    val active = idx == selectedTab
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .border(1.dp, if (active) accent else borderDark)
-                            .background(if (active) accent else chromeBg)
-                            .clickable { selectedTab = idx }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = title,
-                            color = if (active) Color.White else chromeText,
-                            fontSize = 13.sp,
-                        )
+                Row(modifier = Modifier.selectableGroup()) {
+                    tabs.forEachIndexed { idx, title ->
+                        val active = idx == selectedTab
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .border(1.dp, if (active) accent else borderDark)
+                                .background(if (active) accent else chromeBg)
+                                .selectable(selected = active, role = Role.Tab) { selectedTab = idx }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = title,
+                                color = if (active) Color.White else chromeText,
+                                fontSize = 13.sp,
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 Box(
                     modifier = Modifier
                         .border(1.dp, borderDark)
-                        .clickable { classicTheme = !classicTheme }
+                        .semantics {
+                            stateDescription = if (classicTheme) "Classic" else "Flat"
+                        }
+                        .toggleable(value = classicTheme, role = Role.Switch) {
+                            classicTheme = !classicTheme
+                        }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
                     Text(
