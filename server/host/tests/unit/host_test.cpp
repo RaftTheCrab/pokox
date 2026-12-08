@@ -241,6 +241,22 @@ void test_queue_then_drain() {
   check(host.queue_depth(2) == 0 && host.session_count() == 1, "drained into a live session");
 }
 
+void test_disconnected_session_expiry_releases_seat() {
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  send(host, "a:1", "SIGNIN alice-fb", 0);
+  starts_with(send(host, "a:1", "JOIN req-a-1", 1), "OK JOIN 1 ", "joined reserved session");
+  host.peer_disconnected("a:1");
+  check(host.session_clients(1) == 0, "dropped endpoint leaves no live session client");
+  check(host.slot_players(1) == 1, "seat stays reserved during the reconnect window");
+
+  (void)host.tick(31);
+  check(host.slot_players(1) == 1, "seat remains reserved at the reconnect boundary");
+  (void)host.tick(32);
+  check(host.slot_players(1) == 0, "expired reconnect reservation releases the seat");
+  check(host.session_count() == 0, "expired disconnected session is removed");
+}
+
 void test_reconnect() {
   auto host_up = make_host(1);
   auto& host = *host_up;
@@ -333,6 +349,7 @@ int main() {
   test_authority_policy_over_frames();
   test_leave_and_seat_release();
   test_queue_then_drain();
+  test_disconnected_session_expiry_releases_seat();
   test_reconnect();
   test_ack_bits();
   if (errors == 0) std::cout << "host_test: all checks passed\n";

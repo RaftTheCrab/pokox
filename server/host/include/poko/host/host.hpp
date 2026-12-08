@@ -155,7 +155,6 @@ public:
       ++it;
     }
 
-    [[maybe_unused]] const auto pruned_reconnect_sessions = reconnect_.prune(now_sec);
     drain_queue(out, now_sec);
 
     for (auto& [id, session] : sessions_) {
@@ -169,6 +168,16 @@ public:
         if (pit == peers_.end()) continue;
         out.push_back({peer_key, make_frame(pit->second, id, payload)});
       }
+    }
+    // Active sessions were advanced above, so only disconnected sessions
+    // can expire here. Their reserved platform seat must be released or
+    // silent disconnects eventually exhaust platform CCU.
+    for (const std::uint32_t session_id : reconnect_.prune(now_sec)) {
+      const auto sit = sessions_.find(session_id);
+      if (sit == sessions_.end() || !sit->second.clients.empty()) continue;
+      const std::uint32_t slot_id = sit->second.slot_id;
+      sessions_.erase(sit);
+      [[maybe_unused]] const bool released = registry_.release(slot_key(slot_id));
     }
     return out;
   }

@@ -1489,6 +1489,14 @@ int main() {
           "an oversized message is refused");
     check(chat.append("s1", "p1", "a\nb", 100).error == ChatError::control_char,
           "control characters are refused");
+    check(chat.append("s1", "utf8", std::string("\xff", 1), 100).error == ChatError::control_char,
+          "a lone invalid UTF-8 byte is refused");
+    check(chat.append("s1", "utf8", std::string("\xc0\xaf", 2), 100).error == ChatError::control_char,
+          "an overlong UTF-8 sequence is refused");
+    check(chat.append("s1", "utf8", std::string("\xed\xa0\x80", 3), 100).error == ChatError::control_char,
+          "a UTF-8 encoded surrogate is refused");
+    check(chat.append("s1", "utf8", std::string("caf\xc3\xa9", 5), 100).ok(),
+          "well-formed multi-byte UTF-8 is accepted");
 
     for (int i = 0; i < 4; ++i) {
       check(chat.append("s1", "p1", "spam", 100).ok(),
