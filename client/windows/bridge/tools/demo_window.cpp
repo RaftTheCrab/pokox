@@ -14,6 +14,7 @@
 
 #include "poko/mute/stdlib_camera.hpp"
 #include "poko/mute/stdlib_world.hpp"
+#include "poko/physics/soft_body.hpp"
 #include "poko/render/camera.hpp"
 #include "poko/resource/pokomesh.hpp"
 #include "poko/shell/demo_loop.hpp"
@@ -118,6 +119,19 @@ void draw_box(SDL_Renderer* renderer, const std::array<float, 16>& m, float widt
     draw_line(renderer, m, width, height, xs[1], ys[yi], zs[0], xs[1], ys[yi], zs[1]);
   }
 }
+
+#if POKO_SOFT_BODY
+void draw_cloth(SDL_Renderer* renderer, const std::array<float, 16>& m, float width,
+                float height, const poko::physics::ClothGrid& cloth) {
+  const auto& nodes = cloth.body().nodes();
+  SDL_SetRenderDrawColor(renderer, 224, 74, 112, 255);
+  for (const poko::physics::SpringConstraint& spring : cloth.body().springs()) {
+    const poko::math::Vec3f& a = nodes[spring.a].position;
+    const poko::math::Vec3f& b = nodes[spring.b].position;
+    draw_line(renderer, m, width, height, a.x, a.y, a.z, b.x, b.y, b.z);
+  }
+}
+#endif
 
 struct SceneMesh {
   std::shared_ptr<const poko::resource::PokoMesh> mesh;
@@ -386,6 +400,19 @@ int main(int argc, char** argv) {
   std::vector<SceneMesh> scene_meshes;
   load_scene_meshes(loop, &scene_meshes);
 
+#if POKO_SOFT_BODY
+  auto cloth = poko::physics::ClothGrid::create(
+      poko::math::Vec3f{-0.60f, 2.20f, -5.35f}, 7, 6, 0.20f, 0.82f);
+  if (!cloth.has_value()) {
+    std::fprintf(stderr, "demo window: soft-body banner failed to initialize\n");
+    return 1;
+  }
+  for (std::uint32_t col = 1; col + 1 < cloth->cols(); ++col) {
+    cloth->pin_node(col, 0, false);
+  }
+  cloth->body().set_damping(0.992f);
+#endif
+
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     std::fprintf(stderr, "demo window: SDL video init failed: %s\n", SDL_GetError());
     return 1;
@@ -491,6 +518,11 @@ int main(int argc, char** argv) {
         running = false;
         break;
       }
+#if POKO_SOFT_BODY
+      cloth->step(static_cast<float>(kTickSeconds), static_cast<float>(ticks) / 60.0f,
+                  poko::math::Vec3f{0.25f, 0.0f, 1.0f}, 3.5f);
+      cloth->body().collide_plane_y(0.03f);
+#endif
       ++ticks;
       accumulator -= kTickSeconds;
       ++steps;
@@ -561,6 +593,9 @@ int main(int argc, char** argv) {
         {std::sin(yaw) * std::cos(pitch) * 0.55f, 0.90f,
          std::cos(yaw) * std::cos(pitch) * 0.55f});
     draw_scene_meshes(renderer, view_proj, screen_w, screen_h, eye, light, scene_meshes);
+#if POKO_SOFT_BODY
+    draw_cloth(renderer, view_proj, screen_w, screen_h, *cloth);
+#endif
 
     for (const std::uint32_t handle : poko::mute::world_query(loop.world(), kPlayerTag)) {
       const auto* entity = poko::mute::world_find(loop.world(), handle);
@@ -579,8 +614,9 @@ int main(int argc, char** argv) {
     SDL_SetRenderScale(renderer, 2.0f, 2.0f);
     SDL_SetRenderDrawColor(renderer, 230, 232, 238, 255);
     char hud[256];
-    std::snprintf(hud, sizeof(hud), "tick %llu   score %d   frames %d",
-                  static_cast<unsigned long long>(ticks), loop.score(), frames + 1);
+    std::snprintf(hud, sizeof(hud), "tick %llu   score %d   frames %d   soft body %s",
+                  static_cast<unsigned long long>(ticks), loop.score(), frames + 1,
+                  poko::build::soft_body ? "on" : "off");
     SDL_RenderDebugText(renderer, 8.0f, 8.0f, hud);
     std::snprintf(hud, sizeof(hud), "track %s   target %+.2f %+.2f   yaw %.2f pitch %.2f dist %.2f",
                   tracking ? "on" : "off", target_x, target_z, yaw, pitch, distance);

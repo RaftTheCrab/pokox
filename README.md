@@ -43,6 +43,8 @@ The first attempt failed miserably—the scope was huge, the architecture wasn't
 
 ## Platform Rules, Legal & Pokoins Policy
 
+![Pokoin](Pokoin.png)
+
 > **v1.0 Policy Notice:** The legal documents under [`docs/legal/`](docs/legal/README.md) (version `1.0`, effective `2026-12-03`) are primarily governed by the laws of the **Republic of the Philippines** while incorporating regional protections for the **EU/EEA, UK, United States, Brazil, Canada, Australia, Japan, South Korea, ASEAN, and PRC**. For v1, online accounts are **13+ only** (under-13 users may use offline Guest Mode only) and the **Exchange** is disabled. See [`docs/plan/20-legal-privacy.md`](docs/plan/20-legal-privacy.md) for the compliance checklist and data-retention map.
 
 - **Pokoins are not real money**: Pokoins have **zero cash value**. They **cannot be bought, sold, or traded for real currency**, and they are **non-transferable outside PokoX**.
