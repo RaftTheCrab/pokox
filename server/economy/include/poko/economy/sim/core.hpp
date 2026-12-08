@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -22,6 +23,7 @@ struct LedgerTotals {
   std::int64_t circulating_supply = 0;
   std::int64_t conservation_total = 0;
   std::size_t transactions = 0;
+  bool operator==(const LedgerTotals&) const = default;
 };
 
 [[nodiscard]] inline bool starts_with(std::string_view value,
@@ -30,24 +32,28 @@ struct LedgerTotals {
          value.substr(0, prefix.size()) == prefix;
 }
 
-[[nodiscard]] inline LedgerTotals totals_for(const Ledger& ledger) {
-  LedgerTotals totals;
-  totals.transactions = ledger.size();
-  for (const Transaction& tx : ledger.transactions()) {
-    for (const LedgerRow& row : tx.rows) {
-      if (row.account == "system:mint" && row.delta < 0) {
-        totals.minted += -row.delta;
-      }
-      if (row.account == "void" && row.delta > 0) {
-        totals.sunk += row.delta;
-      }
-      if (starts_with(row.account, "player:") && row.delta < 0) {
-        totals.spent += -row.delta;
-      }
+// Adds one posted transaction's rows to the running mint/spend/sink totals.
+inline void accumulate(LedgerTotals& totals, const Transaction& tx) {
+  for (const LedgerRow& row : tx.rows) {
+    if (row.account == "system:mint" && row.delta < 0) {
+      totals.minted += -row.delta;
     }
+    if (row.account == "void" && row.delta > 0) {
+      totals.sunk += row.delta;
+    }
+    if (starts_with(row.account, "player:") && row.delta < 0) {
+      totals.spent += -row.delta;
+    }
+    totals.conservation_total += row.delta;
   }
   totals.circulating_supply = totals.minted - totals.sunk;
-  totals.conservation_total = ledger.total();
+  ++totals.transactions;
+}
+
+// Full scan of the ledger; the independent cross-check for the running totals.
+[[nodiscard]] inline LedgerTotals totals_for(const Ledger& ledger) {
+  LedgerTotals totals;
+  for (const Transaction& tx : ledger.transactions()) accumulate(totals, tx);
   return totals;
 }
 
@@ -79,17 +85,27 @@ struct LedgerTotals {
 
 class SharedLedgerCore {
  public:
-  [[nodiscard]] LedgerError post(const Transaction& tx) { return ledger_.post(tx); }
+  [[nodiscard]] LedgerError post(const Transaction& tx) {
+    const LedgerError error = ledger_.post(tx);
+    if (error == LedgerError::none) accumulate(running_, tx);
+    return error;
+  }
 
   [[nodiscard]] bool post_or_reject(const Transaction& tx) {
-    return ledger_.post(tx) == LedgerError::none;
+    return post(tx) == LedgerError::none;
   }
 
   [[nodiscard]] std::int64_t balance(std::string_view account) const {
     return ledger_.balance(account);
   }
 
-  [[nodiscard]] LedgerTotals totals() const { return totals_for(ledger_); }
+  // O(1): the running totals maintained as transactions post.
+  [[nodiscard]] const LedgerTotals& totals() const { return running_; }
+
+  // O(n): rescans the ledger and compares with the running totals.
+  [[nodiscard]] bool totals_consistent() const {
+    return totals_for(ledger_) == running_;
+  }
 
   [[nodiscard]] bool conserved() const { return ledger_.total() == 0; }
 
@@ -97,6 +113,7 @@ class SharedLedgerCore {
 
  private:
   Ledger ledger_;
+  LedgerTotals running_;
 };
 
 [[nodiscard]] inline RateInputs rate_inputs_from(LedgerTotals weekly,
