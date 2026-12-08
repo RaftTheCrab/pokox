@@ -134,8 +134,14 @@ LedgerError Ledger::post(const Transaction& tx) {
   }
   if (tx.rows.size() < 2) return LedgerError::empty_tx;
   if (sum_rows(tx) != 0) return LedgerError::unbalanced;
-  if (verify(tx.tx_id)) return LedgerError::duplicate_tx;
-  transactions_.push_back(tx);
+  const auto [id_it, inserted] = transaction_ids_.insert(tx.tx_id);
+  if (!inserted) return LedgerError::duplicate_tx;
+  try {
+    transactions_.push_back(tx);
+  } catch (...) {
+    transaction_ids_.erase(id_it);
+    throw;
+  }
   return LedgerError::none;
 }
 
@@ -156,10 +162,7 @@ std::int64_t Ledger::total() const {
 }
 
 bool Ledger::verify(std::string_view tx_id) const {
-  for (const Transaction& tx : transactions_) {
-    if (tx.tx_id == tx_id) return sum_rows(tx) == 0;
-  }
-  return false;
+  return transaction_ids_.find(std::string(tx_id)) != transaction_ids_.end();
 }
 
 std::int64_t round_ratio(std::int64_t amount, std::int64_t numerator,
