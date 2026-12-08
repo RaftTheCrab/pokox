@@ -33,3 +33,5 @@ jobs:
           git diff --cached --stat
           git commit -s -m "IDN-90: finish M38, H5 and PMES corpus coverage"
           git push origin HEAD:main
+
+# rerun: raw anchors fixed
