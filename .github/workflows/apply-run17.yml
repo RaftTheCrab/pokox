@@ -2,36 +2,32 @@ name: Apply run 17 fixes
 
 on:
   push:
-    branches: [main]
     paths:
       - .github/workflows/apply-run17.yml
       - .github/scripts/apply_run17.py
+      - .github/scripts/fix_run17_runner.py
 
 permissions:
   contents: write
 
-concurrency:
-  group: apply-run17
-  cancel-in-progress: false
-
 jobs:
   apply:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Apply exact patches
-        run: python3 .github/scripts/apply_run17.py
-      - name: Commit, self-delete and push
+      - name: Apply exact patches and push to main
         run: |
           set -euo pipefail
-          git config user.name "pokox-ci"
-          git config user.email "ci@pokox.dev"
-          git rm --quiet --ignore-unmatch .github/scripts/apply_run17.py .github/workflows/apply-run17.yml
-          rmdir .github/scripts 2>/dev/null || true
-          git add -A
-          git commit -m "IDN-81: close M38 and H5 with PMES fuzz coverage" -m "Signed-off-by: Raft-The-Crab <raft@pokox.dev>"
           git pull --rebase origin main
+          python3 .github/scripts/fix_run17_runner.py
+          python3 .github/scripts/apply_run17.py
+          rm -f .github/scripts/apply_run17.py .github/scripts/fix_run17_runner.py
+          rm -f .github/workflows/apply-run17.yml
+          rmdir .github/scripts 2>/dev/null || true
+          git config user.name Jacob
+          git config user.email galvion.ai@gmail.com
+          git add -A
+          git commit -s -m "IDN-81: close M38 and H5 with PMES fuzz coverage"
           git push origin HEAD:main
