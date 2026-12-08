@@ -110,30 +110,38 @@ fun PokoShellScreen(nativeHandle: Long) {
                     // The native A11yTree feed replaces this deterministic seed
                     // once a game document is loaded. The provider contract is
                     // live now, so TalkBack can discover and operate the surface.
-                    val seedNodes = listOf(
-                        PokoAccessibilityNode(
-                            virtualId = 0,
-                            className = "android.view.ViewGroup",
-                            text = "PokoX game",
-                            contentDescription = "Embedded PokoX game surface",
-                            bounds = Rect(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1)),
-                            children = listOf(1),
-                        ),
-                        PokoAccessibilityNode(
-                            virtualId = 1,
-                            parentVirtualId = 0,
-                            className = "android.widget.Button",
-                            text = "Game surface",
-                            contentDescription = "Activate the current game",
-                            bounds = Rect(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1)),
-                            focusable = true,
-                            clickable = true,
-                            actions = setOf(AccessibilityNodeInfo.ACTION_CLICK),
-                        ),
-                    )
+                    // Compute bounds inside nodeSource so post-layout width/height are used.
                     accessibilityDelegate = PokoAccessibilityDelegate(
                         host = this,
-                        nodeSource = { seedNodes },
+                        nodeSource = {
+                            val surfaceBounds = Rect(
+                                0,
+                                0,
+                                width.coerceAtLeast(1),
+                                height.coerceAtLeast(1),
+                            )
+                            listOf(
+                                PokoAccessibilityNode(
+                                    virtualId = 0,
+                                    className = "android.view.ViewGroup",
+                                    text = "PokoX game",
+                                    contentDescription = "Embedded PokoX game surface",
+                                    bounds = surfaceBounds,
+                                    children = listOf(1),
+                                ),
+                                PokoAccessibilityNode(
+                                    virtualId = 1,
+                                    parentVirtualId = 0,
+                                    className = "android.widget.Button",
+                                    text = "Game surface",
+                                    contentDescription = "Activate the current game",
+                                    bounds = surfaceBounds,
+                                    focusable = true,
+                                    clickable = true,
+                                    actions = setOf(AccessibilityNodeInfo.ACTION_CLICK),
+                                ),
+                            )
+                        },
                         actionSink = { _, action, _ ->
                             if (action == AccessibilityNodeInfo.ACTION_CLICK) {
                                 PokoNativeBridge.nativeInput(
