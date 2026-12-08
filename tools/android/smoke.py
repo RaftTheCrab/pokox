@@ -6,9 +6,10 @@
     python tools/android/smoke.py --apk path.apk  # install before checking
 
 Checks, in order: the device answers, the app installs and cold-starts, the
-chrome renders with a sane debug HUD, tab taps and the theme toggle react, a
-tap on the native surface reaches the engine's own input counter, rotation and
-Home/resume keep the process, and logcat holds no FATAL or ANR.
+chrome renders without exposing its private native handle to accessibility,
+tab taps and the theme toggle react, a tap on the native surface reaches the
+engine's own input counter, rotation and Home/resume keep the process, and
+logcat holds no FATAL or ANR.
 
 Exit codes: 0 all checks passed, 1 a check failed, 2 no usable device/adb.
 Stdlib only; the adb path comes from --adb, $ADB, or the usual SDK locations.
@@ -157,9 +158,12 @@ def main(argv: list[str]) -> int:
         for want in ("PokoX", "Library", "Store", "Social"):
             check(want in labels, f"chrome shows {want}")
         combined = " ".join(labels)
-        handle = re.search(r"Handle: (0x[0-9a-fA-F-]+)", combined)
-        check(bool(handle) and "-" not in handle.group(1), "debug HUD shows an unsigned handle",
-              handle.group(1) if handle else "no handle in HUD")
+        leaked_handle = re.search(r"Handle:\s*0x[0-9a-fA-F-]+", xml)
+        check(
+            leaked_handle is None,
+            "accessibility tree hides the native handle",
+            leaked_handle.group(0) if leaked_handle else "",
+        )
         frames_before = hud(combined, "Frames")
         check((frames_before or 0) > 0, "frame loop is running", str(frames_before))
 
