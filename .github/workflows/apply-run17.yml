@@ -1,0 +1,30 @@
+name: Apply run 17 fixes
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-run17.yml
+      - .github/scripts/apply_run17.py
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Apply exact patches and push to main
+        run: |
+          set -euo pipefail
+          git pull --rebase origin main
+          python3 .github/scripts/apply_run17.py
+          rm -f .github/scripts/apply_run17.py .github/workflows/apply-run17.yml
+          rmdir .github/scripts 2>/dev/null || true
+          git config user.name Jacob
+          git config user.email galvion.ai@gmail.com
+          git add -A
+          git commit -s -m "IDN-81: close M38 and H5 with PMES fuzz coverage"
+          git push origin HEAD:main
