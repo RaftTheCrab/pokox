@@ -33,6 +33,7 @@
 #include "poko/economy/wash_trade.hpp"
 #include "poko/mod/hash_key.hpp"
 
+#include <locale>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -914,6 +915,20 @@ int main() {
     check(!compute_rate(under_cap).near_cap,
           "below the mark the cap does not bite");
 
+    {
+      // H4: the audit JSON is defined in the classic locale. Install a
+      // comma-decimal global locale (no system locale needed) and the
+      // published line must be byte-identical.
+      struct CommaDecimal : std::numpunct<char> {
+        char do_decimal_point() const override { return ','; }
+      };
+      const std::string baseline = audit_json(at_target, "2026-W49");
+      const std::locale previous =
+          std::locale::global(std::locale(std::locale::classic(), new CommaDecimal));
+      const std::string localized = audit_json(at_target, "2026-W49");
+      std::locale::global(previous);
+      check(localized == baseline, "H4: a comma-decimal global locale does not change the audit JSON");
+    }
     const std::string week = audit_json(at_target, "2026-W49");
     check(week.find("\"iso_week\":\"2026-W49\"") != std::string::npos &&
               week.find("\"rate\":1.000") != std::string::npos &&
