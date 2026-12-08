@@ -1,0 +1,158 @@
+      if (client_id == 0) client_id = session->game.authority().add_client();
+      if (!p.user_id.empty()) session->user_clients[p.user_id] = client_id;
+      cit = session->clients.emplace(peer_key, client_id).first;
+    }
+    p.client_id = cit->second;
+    p.session_id = session->session_id;
+    p.slot_id = slot_num;
+    p.version = version;
+    if (!p.queued_request_id.empty()) queued_peer_.erase(p.queued_request_id);
+    p.queued_request_id.clear();
+    p.seen_seqs.clear();
+    p.out_seq = 1;
+    const auto ticket = signer_.issue(session->session_id, slot_num, version, now_sec, p.client_id);
+    p.nonce = ticket.nonce;
+    [[maybe_unused]] const bool nonce_recorded =
+        reconnect_.record_issued_nonce(session->session_id, p.client_id, ticket.nonce);
+    // The ticket MAC is per session (same second, same slot -> same MAC),
+    // so each client's frame key mixes in its own client id: two clients
+    // can never share a key, and a reconnecting client gets a fresh one.
+    p.frame_key = derive_frame_key(ticket.mac, session->session_id, p.client_id, ticket.nonce);
+  }
+
+  [[nodiscard]] static std::vector<std::uint8_t> derive_frame_key(const std::array<std::uint8_t, 16>& mac,
+                                                                  std::uint32_t session_id,
+                                                                  std::uint32_t client_id,
+                                                                  std::uint64_t nonce) {
+    std::array<std::uint8_t, 16> material{};
+    for (int i = 0; i < 4; ++i) material[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(session_id >> (8 * i));
+    for (int i = 0; i < 4; ++i) material[4 + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(client_id >> (8 * i));
+    for (int i = 0; i < 8; ++i) material[8 + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(nonce >> (8 * i));
+    const std::vector<std::uint8_t> key_material(material.begin(), material.end());
+    auto key = net::hmac_sha256(std::vector<std::uint8_t>(mac.begin(), mac.end()), key_material.data(),
+                                key_material.size());
+    key.resize(16);
+    return key;
+  }
+
+  void leave(Peer& p, const std::string& peer_key) {
+    const std::string user_id = p.user_id;
+    if (p.session_id != 0) {
+      bool last_client = true;
+      auto sit = sessions_.find(p.session_id);
+      if (sit != sessions_.end()) {
+        if (p.client_id != 0) sit->second.game.authority().remove_client(p.client_id);
+        sit->second.clients.erase(peer_key);
+        sit->second.user_clients.erase(user_id);
+        if (sit->second.clients.empty()) {
+          reconnect_.end_session(sit->first);
+          sessions_.erase(sit);
+        } else {
+          last_client = false;  // another client still occupies the seat
+        }
+      }
+      // Release only when the session died: a second client leaving must not
+      // free a seat the remaining client is still using.
+      if (last_client) {
+        [[maybe_unused]] const bool released = registry_.release(slot_key(p.slot_id)); // false = already free
+      }
+    }
+    if (!p.queued_request_id.empty()) {
+      queued_peer_.erase(p.queued_request_id);
+      [[maybe_unused]] const bool dequeued = queue_.remove(kRealm, p.queued_request_id);
+    }
+    p = Peer{};
+    p.user_id = user_id; // keep the signed-in record, drop the session
+  }
+
+  // Reconnect requires an authenticated user, that user's authority
+  // client in the session, and the exact outstanding nonce for that client.
+  [[nodiscard]] std::vector<std::uint8_t> reconnect(const std::string& peer_key, std::uint32_t session_id,
+                                                    std::uint64_t nonce, std::uint64_t now_sec) {
+    const auto peer_it = peers_.find(peer_key);
+    if (peer_it == peers_.end() || peer_it->second.user_id.empty()) return bytes_of("ERR reconnect");
+    const std::string user = peer_it->second.user_id;
+
+    std::uint32_t seat = 0;
+    const auto sit = sessions_.find(session_id);
+    if (sit != sessions_.end()) {
+      const auto uit = sit->second.user_clients.find(user);
+      if (uit != sit->second.user_clients.end()) seat = uit->second;
+    }
+    if (seat == 0) return bytes_of("ERR reconnect");
+
+    const auto r = reconnect_.reconnect(session_id, nonce, now_sec, seat);
+    if (r.kind != matchmaker::ReconnectFlow::Result::Kind::reconnected) return bytes_of("ERR reconnect");
+
+    // Only this user's earlier endpoint loses the session (the client moved
+    // devices); other players and their authority clients keep their seats.
+    for (auto it = peers_.begin(); it != peers_.end();) {
+      if (it->first != peer_key && it->second.session_id == session_id && it->second.user_id == user) {
+        auto session_it = sessions_.find(session_id);
+        if (session_it != sessions_.end()) session_it->second.clients.erase(it->first);
+        it = peers_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+
+    const std::uint32_t slot_num = r.ticket.slot_id;
+    const std::uint32_t version = r.ticket.version;
+    if (sessions_.count(session_id) == 0) {
+      // The host restarted since the drop: rebuild the session from the
+      // schema at the reconnect flow's slot, keeping the same session id.
+      next_session_id_ = std::max<std::uint64_t>(next_session_id_, session_id + 1);
+      sessions_.try_emplace(session_id, session_id, slot_num, version, cfg_.schema);
+    }
+    Peer& p = peer_it->second;
+    attach(p, peer_key, slot_num, version, now_sec);
+    const auto it = sessions_.find(session_id);
+    const auto resume = it == sessions_.end() ? 0 : it->second.game.authority().tick_number();
+    return bytes_of("OK RECONNECT " + std::to_string(session_id) + " " + std::to_string(slot_num) + " " +
+                    std::to_string(version) + " " + std::to_string(p.nonce) + " " + to_hex(p.frame_key) + " " +
+                    std::to_string(resume));
+  }
+
+  // Capacity wake pulls the next queue entries (BAK-10): seats freed by a
+  // departure (or a newly added slot) admit queued players and push their
+  // JOIN reply from the tick, so the client never re-polls.
+  void drain_queue(std::vector<Outgoing>& out, std::uint64_t now_sec) {
+    std::uint32_t free_seats = 0;
+    for (const auto id : slot_ids_) {
+      const auto* s = registry_.find(slot_key(id));
+      if (s && s->state == matchmaker::SlotRegistry::State::ready)
+        free_seats += matchmaker::SlotRegistry::kMaxPlayersPerSlot - s->players;
+    }
+    if (free_seats == 0) return;
+    for (const auto& e : queue_.pull(kRealm, free_seats, now_sec)) {
+      const auto qit = queued_peer_.find(e.request_id);
+      if (qit == queued_peer_.end()) continue; // departed while queued
+      const std::string key = qit->second;
+      queued_peer_.erase(qit);
+      const auto pit = peers_.find(key);
+      if (pit == peers_.end()) continue;
+      Peer* p = &pit->second;
+      if (p->queued_request_id != e.request_id || p->user_id.empty()) continue; // departed while queued
+
+      std::uint32_t target = 0;
+      for (const auto id : slot_ids_) {
+        const auto* s = registry_.find(slot_key(id));
+        if (s && s->state == matchmaker::SlotRegistry::State::ready &&
+            s->players < matchmaker::SlotRegistry::kMaxPlayersPerSlot) { target = id; break; }
+      }
+      if (target == 0) continue;
+      if (registry_.admit(slot_key(target), now_sec) != matchmaker::SlotRegistry::Admit::admitted) continue;
+      const auto version = p->version == 0 ? cfg_.game_version : p->version;
+      attach(*p, key, target, version, now_sec);
+      out.push_back({key, join_reply(*p)});
+    }
+  }
+
+  // ---- small helpers ------------------------------------------------------
+
+  // Plain decimal string: ReconnectFlow looks slots up with
+  // std::to_string(session.slot_id), so the key must match that form.
+  [[nodiscard]] static std::string slot_key(std::uint32_t numeric_id) {
+    return std::to_string(numeric_id);
+  }
+

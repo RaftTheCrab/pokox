@@ -1,0 +1,52 @@
+  // "If wake fails twice, the slot goes Dead" — the wake orchestrator's
+  // two-strikes move, freeing any seats (a Waking slot holds none).
+  [[nodiscard]] bool wake_dead(const std::string& slot_id) {
+    auto it = slots_.find(slot_id);
+    if (it == slots_.end() || it->second.state != State::waking) return false;
+    it->second.state = State::dead;
+    free_seats(it->second);
+    return true;
+  }
+
+  // Start draining; a draining slot expires to Dead after the window.
+  [[nodiscard]] bool begin_drain(const std::string& slot_id, std::uint64_t now_tick) {
+    auto it = slots_.find(slot_id);
+    if (it == slots_.end()) return false;
+    it->second.state = State::draining;
+    it->second.last_heartbeat_tick = now_tick;
+    return true;
+  }
+
+  [[nodiscard]] std::uint32_t platform_ccu(std::uint64_t now_tick) { expire(now_tick); return platform_ccu_; }
+
+  [[nodiscard]] const Slot* find(const std::string& slot_id) const {
+    auto it = slots_.find(slot_id);
+    return it == slots_.end() ? nullptr : &it->second;
+  }
+
+  // Allocation-candidate view: Ready slots only (Full, Dead, Draining and
+  // Waking are the allocator's filtered states), after expiry.
+  [[nodiscard]] std::vector<const Slot*> ready_slots(std::uint64_t now_tick) {
+    expire(now_tick);
+    std::vector<const Slot*> out;
+    for (auto& [id, slot] : slots_) {
+      (void)id;
+      if (slot.state == State::ready) out.push_back(&slot);
+    }
+    return out;
+  }
+
+private:
+  // Free a slot's seats exactly once: platform seats return to the global
+  // counter (non-platform seats never entered it). Every path that empties
+  // a slot goes through here so the counter cannot leak or underflow.
+  void free_seats(Slot& slot) {
+    if (slot.source == Source::platform) platform_ccu_ -= std::min(platform_ccu_, slot.players);
+    slot.players = 0;
+  }
+
+  std::map<std::string, Slot> slots_;
+  std::uint32_t platform_ccu_ = 0; // the atomic global counter (D1 truth)
+};
+
+} // namespace poko::matchmaker

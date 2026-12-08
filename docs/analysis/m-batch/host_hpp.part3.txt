@@ -1,0 +1,165 @@
+      if (session.clients.size() >= matchmaker::SlotRegistry::kMaxPlayersPerSlot) continue;
+      affinity.push_back(session.slot_id);
+    }
+    const auto d = allocator_.allocate(candidates, version, affinity);
+
+    if (d.outcome == matchmaker::Matchmaker::Decision::Outcome::allocated_platform) {
+      const auto a = registry_.admit(slot_key(d.slot_id), now_sec);
+      if (a != matchmaker::SlotRegistry::Admit::admitted) return bytes_of("ERR busy");
+      attach(p, peer_key, d.slot_id, version, now_sec);
+      return join_reply(p);
+    }
+    if (d.outcome == matchmaker::Matchmaker::Decision::Outcome::waking) {
+      if (!registry_.begin_wake(slot_key(d.slot_id), now_sec)) {
+        // Lost the race: the slot left Cold meanwhile, so join it if it is ready.
+        const auto a = registry_.admit(slot_key(d.slot_id), now_sec);
+        if (a != matchmaker::SlotRegistry::Admit::admitted) return bytes_of("ERR busy");
+        attach(p, peer_key, d.slot_id, version, now_sec);
+        return join_reply(p);
+      }
+      return bytes_of("WAKING " + std::to_string(d.slot_id));
+    }
+
+    // Queued (no capacity, or version mismatch — the host serves one
+    // version, so a mismatched request waits and expires per BAK-10).
+    matchmaker::MatchQueue::Entry e;
+    e.request_id = request_id;
+    e.party_size = 1;
+    e.enqueue_tick = now_sec;
+    const auto q = queue_.enqueue(kRealm, e);
+    if (q == matchmaker::MatchQueue::Enqueue::full) return bytes_of("ERR queue-full");
+    p.queued_request_id = std::move(request_id);
+    queued_peer_[p.queued_request_id] = peer_key;
+    p.version = version;
+    return queued_reply(p, now_sec);
+  }
+
+  [[nodiscard]] std::vector<std::uint8_t> join_reply(const Peer& p) {
+    std::uint64_t tick = 0;
+    const auto it = sessions_.find(p.session_id);
+    if (it != sessions_.end()) tick = it->second.game.authority().tick_number();
+    return bytes_of("OK JOIN " + std::to_string(p.session_id) + " " + std::to_string(p.slot_id) + " " +
+                    std::to_string(p.version) + " " + std::to_string(p.nonce) + " " + to_hex(p.frame_key) + " " +
+                    std::to_string(tick));
+  }
+
+  [[nodiscard]] std::vector<std::uint8_t> queued_reply(const Peer& p, std::uint64_t now_sec) {
+    const auto pos = queue_.position(kRealm, p.queued_request_id, now_sec);
+    const auto eta = matchmaker::MatchQueue::eta_ticks(pos, 1, /*drain_per_tick=*/1.0);
+    return bytes_of("QUEUED " + std::to_string(pos) + " " + std::to_string(eta));
+  }
+
+  // ---- game plane ---------------------------------------------------------
+
+  [[nodiscard]] std::vector<std::uint8_t> handle_game_frame(const std::string& peer_key,
+                                                            const std::uint8_t* data, std::size_t len) {
+    auto pit = peers_.find(peer_key);
+    if (pit == peers_.end() || pit->second.frame_key.empty()) return {}; // unauthenticated
+    Peer& p = pit->second;
+    if (p.session_id == 0) return {};
+    const auto parsed =
+        net::unpack_frame(std::vector<std::uint8_t>(data, data + len), p.frame_key, p.seen_seqs);
+    if (!parsed.ok) return {}; // bad MAC, replay, or malformed: silence
+    if (parsed.header.session_id != p.session_id) return {};
+    const std::string_view cmd(reinterpret_cast<const char*>(parsed.payload.data()), parsed.payload.size());
+    const auto tok = tokenize(cmd);
+    if (tok.empty()) return {};
+
+    if (tok[0] == "INPUT") {
+      std::uint32_t field_id = 0;
+      std::int64_t value = 0;
+      if (tok.size() < 3 || !parse_u32(tok[1], field_id) || !parse_i64(tok[2], value))
+        return frame_reply(p, "ERR input");
+      const auto result = propose(p, field_id, value);
+      if (result.code == authority::ProposalResult::Code::unknown_field ||
+          result.code == authority::ProposalResult::Code::unknown_client)
+        return frame_reply(p, "ACK unknown " + std::to_string(field_id));
+      return frame_reply(p, std::string("ACK ") +
+                                (result.code == authority::ProposalResult::Code::accepted ? "accepted "
+                                                                                          : "discarded ") +
+                                std::to_string(field_id));
+    }
+    if (tok[0] == "STATE") {
+      auto sit = sessions_.find(p.session_id);
+      if (sit == sessions_.end()) return {};
+      return frame_reply(p, snapshot_payload(sit->second.game.authority().snapshot_for(p.client_id)));
+    }
+    return frame_reply(p, "ERR unknown-command");
+  }
+
+  [[nodiscard]] authority::ProposalResult propose(const Peer& p, std::uint32_t field_id, std::int64_t value) {
+    auto sit = sessions_.find(p.session_id);
+    if (sit == sessions_.end())
+      return {authority::ProposalResult::Code::unknown_client, authority::Policy::server_owned};
+    return sit->second.game.propose(p.client_id, field_id, value);
+  }
+
+  [[nodiscard]] std::vector<std::uint8_t> frame_reply(Peer& p, const std::string& text) {
+    return make_frame(p, p.session_id, bytes_of(text));
+  }
+
+  [[nodiscard]] std::vector<std::uint8_t> frame_reply(Peer& p, std::vector<std::uint8_t> payload) {
+    return make_frame(p, p.session_id, payload);
+  }
+
+  [[nodiscard]] std::vector<std::uint8_t> make_frame(Peer& p, std::uint32_t session_id,
+                                                     const std::vector<std::uint8_t>& payload) {
+    net::FrameHeader h;
+    h.session_id = session_id;
+    h.seq = p.out_seq++;
+    if (!p.seen_seqs.empty()) h.ack = *std::max_element(p.seen_seqs.begin(), p.seen_seqs.end());
+    h.ack_bits = ack_bits_of(p.seen_seqs, h.ack);
+    h.priority = 1; // snapshots are priority traffic
+    return net::pack_frame(h, payload, p.frame_key);
+  }
+
+  [[nodiscard]] static std::uint32_t ack_bits_of(const std::deque<std::uint32_t>& seen, std::uint32_t ack) {
+    std::uint32_t bits = 0;
+    for (std::uint32_t i = 0; i < 32; ++i) {
+      const std::uint32_t s = ack - 1 - i; // wraps naturally; 0 is never a seq
+      if (s != 0 && std::find(seen.begin(), seen.end(), s) != seen.end()) bits |= (1u << i);
+    }
+    return bits;
+  }
+
+  [[nodiscard]] static std::vector<std::uint8_t> snapshot_payload(const authority::Snapshot& snap) {
+    std::string text = "SNAP " + std::to_string(snap.tick) + " " + to_hex_u64(snap.projected_hash) + " " +
+                       std::to_string(snap.fields.size());
+    char buf[48];
+    for (const auto& f : snap.fields) {
+      std::snprintf(buf, sizeof buf, " %u=%lld", static_cast<unsigned>(f.id), static_cast<long long>(f.value));
+      text += buf;
+    }
+    return bytes_of(text);
+  }
+
+  // ---- session / registry plumbing ---------------------------------------
+
+  // Join peer_key to (a new session on) slot_num and issue its ticket.
+  void attach(Peer& p, const std::string& peer_key, std::uint32_t slot_num, std::uint32_t version,
+              std::uint64_t now_sec) {
+    HostSession* session = nullptr;
+    for (auto& [id, s] : sessions_)
+      if (s.slot_id == slot_num && s.version == version) { session = &s; break; }
+    if (!session) {
+      const auto id = static_cast<std::uint32_t>(next_session_id_++);
+      session = &sessions_.try_emplace(id, id, slot_num, version, cfg_.schema).first->second;
+      matchmaker::ReconnectFlow::Session rs;
+      rs.session_id = id;
+      rs.slot_id = slot_num;
+      rs.game_id = cfg_.schema.game_id;
+      rs.version = version;
+      rs.last_accepted_tick = now_sec;
+      rs.active = true;
+      reconnect_.register_session(rs);
+    }
+    auto cit = session->clients.find(peer_key);
+    if (cit == session->clients.end()) {
+      // The seat belongs to the user, not to the socket it arrived on: a
+      // reconnecting player keeps the authority client (and entity) it had,
+      // while a second player in the same session gets its own.
+      std::uint32_t client_id = 0;
+      if (!p.user_id.empty()) {
+        const auto uit = session->user_clients.find(p.user_id);
+        if (uit != session->user_clients.end()) client_id = uit->second;
+      }
