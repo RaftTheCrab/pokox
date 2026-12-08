@@ -173,3 +173,7 @@ struct AndroidA11yTree {
     const Node& root, LayoutRect viewport, double density = 1.0);
 
 }  // namespace poko::studio
+
+// Header-inline implementation keeps the adapter available to the Android JNI
+// target before that target owns a dedicated CMake source list.
+#include "poko/studio/ui_android_a11y.inl"

@@ -24,7 +24,6 @@ using poko::studio::A11yTree;
 using poko::studio::AndroidA11yAction;
 using poko::studio::LayoutError;
 using poko::studio::LayoutErrorCode;
-using poko::studio::LayoutRect;
 using poko::studio::android_a11y_class_name;
 using poko::studio::android_a11y_rect;
 using poko::studio::android_a11y_role_actions;
@@ -171,11 +170,14 @@ void tree_mapping() {
 
 void error_mapping() {
   A11yTree source;
-  source.error = LayoutError{LayoutErrorCode::invalid_value, "root", "layout"};
+  source.error = LayoutError{LayoutErrorCode::unknown_node, "root", "missing"};
   const auto tree = build_android_a11y_tree(source);
   CHECK(!tree.ok());
   CHECK(tree.nodes.empty());
-  CHECK(tree.error == source.error);
+  CHECK(tree.error.has_value());
+  CHECK(tree.error && tree.error->code == LayoutErrorCode::unknown_node);
+  CHECK(tree.error && tree.error->path == "root");
+  CHECK(tree.error && tree.error->detail == "missing");
 }
 
 }  // namespace

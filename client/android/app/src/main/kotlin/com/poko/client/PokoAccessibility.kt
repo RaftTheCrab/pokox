@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 
 /**
  * LOC-10: exposes the embedded native surface as virtual AccessibilityNodeInfo
@@ -61,7 +62,7 @@ class PokoAccessibilityDelegate(
             if (virtualViewId == View.NO_ID ||
                 virtualViewId == PokoAccessibilityNode.HOST_VIEW_ID
             ) {
-                return host.performAccessibilityAction(action, arguments)
+                return false
             }
             val node = nodesById()[virtualViewId] ?: return false
             when (action) {
@@ -125,7 +126,6 @@ class PokoAccessibilityDelegate(
         val info = AccessibilityNodeInfo.obtain()
         info.packageName = host.context.packageName
         info.className = node.className
-        info.source = host
         info.setSource(host, node.virtualId)
         if (node.parentVirtualId == PokoAccessibilityNode.HOST_VIEW_ID) {
             info.setParent(host)
@@ -152,7 +152,7 @@ class PokoAccessibilityDelegate(
         info.isScrollable = node.scrollable
         info.isSelected = node.selected
         node.children.forEach { info.addChild(host, it) }
-        node.actions.forEach(info::addAction)
+        node.actions.forEach { info.addAction(it) }
         if (node.focusable) {
             info.addAction(
                 if (keyboardFocusId == virtualId) {
