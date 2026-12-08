@@ -60,15 +60,13 @@ replace_once(
 )
 replace_once(
     "server/host/include/poko/host/host.hpp",
-    '''      }
-    }
+    '''    }
     return out;
   }
 
   // Introspection for the banner, monitoring and the unit test.
 ''',
-    '''      }
-    }
+    '''    }
 
     // Active sessions were advanced above, so only disconnected sessions can
     // expire here. Their reserved platform seat must be released with the
@@ -112,6 +110,13 @@ replace_once(
     "server/host/tests/unit/host_test.cpp",
     "  test_queue_then_drain();\n  test_reconnect();\n",
     "  test_queue_then_drain();\n  test_disconnected_session_expiry_releases_seat();\n  test_reconnect();\n",
+)
+
+# The reconnect unit test only needs the number of removed sessions.
+replace_once(
+    "server/matchmaker/tests/unit/reconnect_test.cpp",
+    '  check(rf.prune(5045) == 2, "inactive and expired reconnect sessions pruned");\n',
+    '  check(rf.prune(5045).size() == 2, "inactive and expired reconnect sessions pruned");\n',
 )
 
 # H5: reject malformed UTF-8 before chat content reaches JSONL audit output.
