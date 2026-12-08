@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace poko::economy {
@@ -104,6 +105,7 @@ class Ledger {
 
  private:
   std::vector<Transaction> transactions_;
+  std::unordered_set<std::string> transaction_ids_;
 };
 
 // Round half up.
