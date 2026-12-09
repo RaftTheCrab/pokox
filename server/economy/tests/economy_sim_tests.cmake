@@ -1,4 +1,4 @@
-# SIM-01..08 and G10: dependency-free economy acceptance targets.
+# SIM-01..08, G10 and ECO-07: dependency-free economy acceptance targets.
 # Include this file once, immediately after poko_economy_rate is defined:
 #   include(server/economy/tests/economy_sim_tests.cmake)
 
@@ -33,3 +33,8 @@ poko_add_economy_sim_test(
   server/economy/tests/ledger_conservation_test.cpp)
 set_tests_properties(pokox_economy_ledger_conservation_test
   PROPERTIES TIMEOUT 180)
+
+# ECO-07: every R input published and recomputable.
+poko_add_economy_sim_test(
+  pokox_economy_rate_publication_test
+  server/economy/tests/rate_publication_test.cpp)
