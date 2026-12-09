@@ -44,6 +44,18 @@ One canonical queue. Per-system docs used overlapping IDs (three different `R01`
 
 ## Scaffold progress
 
+- **VER-14 APK sideload flow landed, 2026-12-09:** `server/publishing/include/poko/publishing/apk_sideload.hpp` (`plan_sideload()`) runs VER-11 signature, size and hash checks first, then checks Android 11+ (API 30), APK `min_sdk`, ABI match, install-unknown-apps permission, package name and pinned signer certificate, downgrade protection and 2x APK size headroom. Acceptance in `server/publishing/tests/unit/apk_sideload_test.cpp` (`pokox_publishing_apk_sideload_test`, 1/1 under ASan; `pokox_publishing_*` 15/15). Decision model only; no Kotlin `PackageInstaller` wiring yet.
+
+- **VER-13 delta patch by WordKey landed, 2026-12-09:** `server/publishing/include/poko/publishing/delta_patch.hpp` adds the WordKey-pair delta patch format with verified apply and bounds checks. Acceptance in `server/publishing/tests/unit/delta_patch_test.cpp` (`pokox_publishing_delta_patch_test`, 1/1 under ASan).
+
+- **VER-12 R2 installer mirror landed, 2026-12-09:** `server/publishing/include/poko/publishing/installer_mirror.hpp` adds R2 installer mirror fallback when GitHub is unavailable. Acceptance in `server/publishing/tests/unit/installer_mirror_test.cpp` (`pokox_publishing_installer_mirror_test`, 1/1 under ASan).
+
+- **VER-11 installer signature and hash verification landed, 2026-12-09:** `server/publishing/include/poko/publishing/installer_verify.hpp` verifies installer signature, size and hash before install. Acceptance in `server/publishing/tests/unit/installer_verify_test.cpp` (`pokox_publishing_installer_verify_test`, 1/1 under ASan).
+
+- **VER-10 client/latest endpoint landed, 2026-12-09:** `server/publishing/include/poko/publishing/client_latest.hpp` models the `client/latest` endpoint resolution, stepping-stone paths and gated catalogs without direct GitHub API calls from the client. Acceptance in `server/publishing/tests/unit/client_latest_test.cpp` (`pokox_publishing_client_latest_test`, 1/1 under ASan).
+
+- **VER-09 GitHub Release asset plan landed, 2026-12-09:** `server/publishing/include/poko/publishing/github_release.hpp` models tagged GitHub Release asset planning. Acceptance in `server/publishing/tests/unit/github_release_test.cpp` (`pokox_publishing_github_release_test`, 1/1 under ASan).
+
 - **GAME-09 Bakery share listing landed (server half), 2026-12-06:** `ShareExchange` gains `list`/`fill`/`cancel` plus `Listing` and `SellFill`. A listing escrows the shares into the ledger's `escrow:<id>` account, a whole-listing fill pays the 85/15 `share_sell` split and rolls the payment back if the share post fails, and cancel returns the escrow. Refusals cover duplicate ids, zero shares or price, a short holder, self-fill, a short buyer and a double fill, and the checks assert that refused orders post to neither ledger. `pokox_identity_step_up_test` 1/1, related group 26/26. No partial fills, persistence or client UI (EXC-07 open, blocked by CLI-11).
 
 - **GAME-08 cosmetics-only shop rule landed, 2026-12-06:** new `poko_economy_cosmetics` target. `buy_cosmetic` refuses gameplay items, power-granting cosmetics (`kMaxCosmeticPower == 0`), bad prices, owned items and short wallets before debiting Pokoins. Checks in `pokox_identity_step_up_test` (1/1). No catalogue, inventory or UI yet.
