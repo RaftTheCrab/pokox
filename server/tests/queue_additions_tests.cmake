@@ -1,4 +1,5 @@
-# EXC-08, MOD-10, COM-08, OPS-04 and OPS-05 acceptance targets.
+# EXC-08, MOD-10, COM-08, OPS-04, OPS-05, STU-11, OPS-06, PUB-11, MOD-11 and
+# OPS-07 acceptance targets.
 #
 # Every module registered here is header-only with no link dependencies.
 # Include this file once from the root CMakeLists.txt, anywhere after the
@@ -38,3 +39,8 @@ poko_add_queue_addition_test(pokox_ops_seasonal_events_test
 poko_add_queue_addition_test(pokox_ops_news_test
   server/ops/tests/unit/news_test.cpp
   server/ops/include)
+
+# STU-11: developer revenue dashboard projection (85/15 split, per week).
+poko_add_queue_addition_test(pokox_studio_revenue_dashboard_test
+  studio/shared/revenue/tests/revenue_dashboard_test.cpp
+  studio/shared/revenue/include)
