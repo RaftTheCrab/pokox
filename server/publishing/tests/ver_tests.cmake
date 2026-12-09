@@ -48,4 +48,12 @@ if(TARGET poko_publishing_release_registry)
   set_target_properties(pokox_publishing_publish_gate_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_publishing_publish_gate_test COMMAND pokox_publishing_publish_gate_test)
   set_tests_properties(pokox_publishing_publish_gate_test PROPERTIES TIMEOUT 30)
+
+  add_executable(pokox_publishing_atomic_publish_test
+    server/publishing/tests/unit/atomic_publish_test.cpp)
+  target_link_libraries(pokox_publishing_atomic_publish_test PRIVATE poko_publishing_gate)
+  set_target_properties(pokox_publishing_atomic_publish_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_publishing_atomic_publish_test
+    COMMAND pokox_publishing_atomic_publish_test)
+  set_tests_properties(pokox_publishing_atomic_publish_test PROPERTIES TIMEOUT 30)
 endif()
