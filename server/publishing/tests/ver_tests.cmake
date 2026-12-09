@@ -1,4 +1,4 @@
-# VER-01..14 acceptance tests. Include from the root CMakeLists.txt after the
+# VER-01..16 acceptance tests. Include from the root CMakeLists.txt after the
 # poko_publishing_release_registry block.
 
 add_library(poko_publishing_ver STATIC
@@ -91,4 +91,14 @@ if(TARGET poko_publishing_release_registry)
   add_test(NAME pokox_publishing_revision_hotfix_test
     COMMAND pokox_publishing_revision_hotfix_test)
   set_tests_properties(pokox_publishing_revision_hotfix_test PROPERTIES TIMEOUT 30)
+
+  # VER-16: WordKey KV cache invalidated by registry epoch.
+  add_executable(pokox_publishing_word_key_cache_test
+    server/publishing/tests/unit/word_key_cache_test.cpp)
+  target_link_libraries(pokox_publishing_word_key_cache_test PRIVATE
+    poko_publishing_release_registry)
+  set_target_properties(pokox_publishing_word_key_cache_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_publishing_word_key_cache_test
+    COMMAND pokox_publishing_word_key_cache_test)
+  set_tests_properties(pokox_publishing_word_key_cache_test PROPERTIES TIMEOUT 30)
 endif()
