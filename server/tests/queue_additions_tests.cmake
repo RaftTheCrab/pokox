@@ -44,3 +44,8 @@ poko_add_queue_addition_test(pokox_ops_news_test
 poko_add_queue_addition_test(pokox_studio_revenue_dashboard_test
   studio/shared/revenue/tests/revenue_dashboard_test.cpp
   studio/shared/revenue/include)
+
+# OPS-06: player support ticket desk.
+poko_add_queue_addition_test(pokox_ops_support_tickets_test
+  server/ops/tests/unit/support_tickets_test.cpp
+  server/ops/include)
