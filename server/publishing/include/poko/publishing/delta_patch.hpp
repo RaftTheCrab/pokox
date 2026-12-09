@@ -13,10 +13,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace poko::publishing {
@@ -87,7 +89,7 @@ inline void put_u64(std::vector<std::uint8_t>& out, std::uint64_t value) {
 
 [[nodiscard]] inline bool get_u64(std::span<const std::uint8_t> in, std::size_t& at,
                                   std::uint64_t& value) {
-  if (in.size() - at < 8 || at > in.size()) return false;
+  if (at > in.size() || in.size() - at < 8) return false;
   value = 0;
   for (int i = 0; i < 8; ++i) value |= std::uint64_t{in[at + i]} << (8 * i);
   at += 8;
