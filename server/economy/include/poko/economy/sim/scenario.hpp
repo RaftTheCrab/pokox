@@ -204,6 +204,68 @@ inline ScenarioParseResult parse_scenario(std::string_view text) {
   return result;
 }
 
+// SIM-08: canonical serializer. Emits the same key=value and event= lines
+// parse_scenario accepts, in a fixed order, so a scenario round-trips back to an
+// identical value. Dependency-free integer formatting keeps it locale-safe.
+namespace detail {
+
+inline void append_int(std::string& out, std::int64_t value) {
+  char buffer[24];
+  const auto [ptr, error] = std::to_chars(buffer, buffer + sizeof(buffer), value);
+  (void)error;
+  out.append(buffer, ptr);
+}
+
+inline void append_uint(std::string& out, std::uint64_t value) {
+  char buffer[24];
+  const auto [ptr, error] = std::to_chars(buffer, buffer + sizeof(buffer), value);
+  (void)error;
+  out.append(buffer, ptr);
+}
+
+inline void append_field(std::string& out, std::string_view key,
+                         std::int64_t value) {
+  out.append(key);
+  out.push_back('=');
+  append_int(out, value);
+  out.push_back('\n');
+}
+
+}  // namespace detail
+
+[[nodiscard]] inline std::string scenario_to_text(const Scenario& scenario) {
+  std::string out;
+  detail::append_field(out, "version", scenario.version);
+  out.append("seed=");
+  detail::append_uint(out, scenario.seed);
+  out.push_back('\n');
+  detail::append_field(out, "weeks", scenario.weeks);
+  detail::append_field(out, "agents.casual", scenario.agents.casual);
+  detail::append_field(out, "agents.active", scenario.agents.active);
+  detail::append_field(out, "agents.developer", scenario.agents.developer);
+  detail::append_field(out, "agents.trader", scenario.agents.trader);
+  detail::append_field(out, "agents.farmer", scenario.agents.farmer);
+  detail::append_field(out, "agents.whale", scenario.agents.whale);
+  detail::append_field(out, "agents.sinker", scenario.agents.sinker);
+  detail::append_field(out, "rules.weeklyGrant", scenario.weekly_grant);
+  detail::append_field(out, "rules.payoutPer2Min", scenario.payout_per_2min);
+  detail::append_field(out, "rules.tax", scenario.tax_percent);
+  detail::append_field(out, "rules.supplyCap", scenario.supply_cap);
+  detail::append_field(out, "rules.antiFarmStrength", scenario.anti_farm_strength);
+  for (const ShockEvent& event : scenario.events) {
+    out.append("event=");
+    detail::append_uint(out, event.week);
+    out.push_back(':');
+    out.append(name(event.type));
+    out.push_back(':');
+    detail::append_uint(out, event.magnitude_percent);
+    out.push_back(':');
+    detail::append_uint(out, event.duration_weeks);
+    out.push_back('\n');
+  }
+  return out;
+}
+
 class SeededRng {
  public:
   explicit SeededRng(std::uint64_t seed) {
