@@ -54,3 +54,8 @@ poko_add_queue_addition_test(pokox_ops_support_tickets_test
 poko_add_queue_addition_test(pokox_publishing_developer_api_keys_test
   server/publishing/tests/unit/developer_api_keys_test.cpp
   server/publishing/include)
+
+# MOD-11: replay clip sharing over recorded sessions.
+poko_add_queue_addition_test(pokox_mod_replay_clips_test
+  server/mod/tests/unit/replay_clips_test.cpp
+  server/mod/include)
