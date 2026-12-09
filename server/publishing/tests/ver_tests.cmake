@@ -1,4 +1,4 @@
-# VER-01..13 acceptance tests. Include from the root CMakeLists.txt after the
+# VER-01..14 acceptance tests. Include from the root CMakeLists.txt after the
 # poko_publishing_release_registry block.
 
 add_library(poko_publishing_ver STATIC
@@ -34,6 +34,8 @@ poko_add_ver_test(pokox_publishing_installer_mirror_test
   server/publishing/tests/unit/installer_mirror_test.cpp)
 poko_add_ver_test(pokox_publishing_delta_patch_test
   server/publishing/tests/unit/delta_patch_test.cpp)
+poko_add_ver_test(pokox_publishing_apk_sideload_test
+  server/publishing/tests/unit/apk_sideload_test.cpp)
 
 if(TARGET poko_publishing_release_registry)
   add_executable(pokox_publishing_registry_position_test
