@@ -49,3 +49,8 @@ poko_add_queue_addition_test(pokox_studio_revenue_dashboard_test
 poko_add_queue_addition_test(pokox_ops_support_tickets_test
   server/ops/tests/unit/support_tickets_test.cpp
   server/ops/include)
+
+# PUB-11: scoped, expiring, revocable developer API keys.
+poko_add_queue_addition_test(pokox_publishing_developer_api_keys_test
+  server/publishing/tests/unit/developer_api_keys_test.cpp
+  server/publishing/include)
