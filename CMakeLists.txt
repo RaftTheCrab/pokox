@@ -2610,6 +2610,14 @@ endif()
   set_target_properties(poko_economy_rate PROPERTIES CXX_EXTENSIONS OFF)
   target_link_libraries(poko_economy_rate PUBLIC poko_economy_ledger)
 
+  # SIM-01..05: economy simulator over the production ledger and rate code.
+  add_executable(pokox_economy_sim_test server/economy/tests/sim_test.cpp)
+  target_link_libraries(pokox_economy_sim_test PRIVATE poko_economy_rate)
+  set_target_properties(pokox_economy_sim_test PROPERTIES CXX_EXTENSIONS OFF)
+  target_compile_features(pokox_economy_sim_test PRIVATE cxx_std_20)
+  add_test(NAME pokox_economy_sim_test COMMAND pokox_economy_sim_test)
+  set_tests_properties(pokox_economy_sim_test PROPERTIES TIMEOUT 30)
+
   add_library(poko_economy_reversal STATIC
     server/economy/src/reversal.cpp)
   target_include_directories(poko_economy_reversal PUBLIC
@@ -2677,6 +2685,7 @@ if(WIN32)
     add_test(NAME pokox_publish_release_registry_test COMMAND pokox_publish_release_registry_test)
     set_tests_properties(pokox_publish_release_registry_test PROPERTIES TIMEOUT 60)
   endif()
+  include(server/publishing/tests/ver_tests.cmake)
 endif()
 
 # PUB-06 — review tier routing. Route every accepted submission: tier 0
