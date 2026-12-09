@@ -1495,6 +1495,12 @@ target_compile_features(pokox_identity_velocity_test PRIVATE cxx_std_20)
 set_target_properties(pokox_identity_velocity_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME pokox_identity_velocity_test COMMAND pokox_identity_velocity_test)
 set_tests_properties(pokox_identity_velocity_test PROPERTIES TIMEOUT 15)
+add_executable(pokox_identity_cla_dco_test server/identity/tests/unit/cla_dco_test.cpp)
+target_include_directories(pokox_identity_cla_dco_test PRIVATE server/identity/include)
+target_compile_features(pokox_identity_cla_dco_test PRIVATE cxx_std_20)
+set_target_properties(pokox_identity_cla_dco_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_identity_cla_dco_test COMMAND pokox_identity_cla_dco_test)
+set_tests_properties(pokox_identity_cla_dco_test PROPERTIES TIMEOUT 15)
 
 # NET-01: UDP socket echo (two endpoints, exact-byte round-trip).
 add_executable(pokox_net_udp_echo_test server/net/tests/unit/udp_echo_test.cpp)
