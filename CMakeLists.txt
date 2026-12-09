@@ -2689,6 +2689,8 @@ if(WIN32)
   include(server/publishing/tests/ver_tests.cmake)
 endif()
 
+include(server/tests/queue_additions_tests.cmake)
+
 # PUB-06 — review tier routing. Route every accepted submission: tier 0
 # publishes immediately, tiers 1-3 return a queue decision naming the tier and
 # the triggering signal. Routing is pure; the D1 review queue is moderation
