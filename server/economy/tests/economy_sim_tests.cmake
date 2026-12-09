@@ -1,4 +1,4 @@
-# SIM-01..08: dependency-free economy simulator acceptance targets.
+# SIM-01..08 and G10: dependency-free economy acceptance targets.
 # Include this file once, immediately after poko_economy_rate is defined:
 #   include(server/economy/tests/economy_sim_tests.cmake)
 
@@ -27,3 +27,9 @@ poko_add_economy_sim_test(
   pokox_economy_sim_tuning_test
   server/economy/tests/sim_tuning_test.cpp
   studio/windows/simulator/tuning/tuning_panel.cpp)
+
+poko_add_economy_sim_test(
+  pokox_economy_ledger_conservation_test
+  server/economy/tests/ledger_conservation_test.cpp)
+set_tests_properties(pokox_economy_ledger_conservation_test
+  PROPERTIES TIMEOUT 180)
