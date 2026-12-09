@@ -56,4 +56,13 @@ if(TARGET poko_publishing_release_registry)
   add_test(NAME pokox_publishing_atomic_publish_test
     COMMAND pokox_publishing_atomic_publish_test)
   set_tests_properties(pokox_publishing_atomic_publish_test PROPERTIES TIMEOUT 30)
+
+  add_executable(pokox_publishing_migration_graph_test
+    server/publishing/tests/unit/migration_graph_test.cpp)
+  target_link_libraries(pokox_publishing_migration_graph_test PRIVATE
+    poko_publishing_release_registry)
+  set_target_properties(pokox_publishing_migration_graph_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_publishing_migration_graph_test
+    COMMAND pokox_publishing_migration_graph_test)
+  set_tests_properties(pokox_publishing_migration_graph_test PROPERTIES TIMEOUT 30)
 endif()
