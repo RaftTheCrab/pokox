@@ -148,7 +148,7 @@ int main() {
   check(keys.authenticate(raw_a, ApiScope::games_read, "g-1", 301, 0).error ==
             ApiKeyError::revoked,
         "rotated key still accepted");
-  check(keys.authenticate(rotated.plaintext, ApiScope::games_read, "g-1", 301, 0),
+  check(static_cast<bool>(keys.authenticate(rotated.plaintext, ApiScope::games_read, "g-1", 301, 0)),
         "replacement key refused");
   check(keys.active_count("dev-1") == 1 && keys.list("dev-1").size() == 2,
         "active/list counts wrong after rotation");
@@ -167,7 +167,7 @@ int main() {
   check(keys.issue("k-3", "dev-2", "read only", secret('c'), {ApiScope::games_read}, {},
                    500, std::nullopt, 60, all_games) == ApiKeyError::none,
         "all-games key refused");
-  check(keys.authenticate(all_games.plaintext, ApiScope::games_read, "any-game", 501, 0),
+  check(static_cast<bool>(keys.authenticate(all_games.plaintext, ApiScope::games_read, "any-game", 501, 0)),
         "empty allow-list did not allow owned game");
 
   check(name(ApiScope::webhooks_manage) == "webhooks:manage" &&
