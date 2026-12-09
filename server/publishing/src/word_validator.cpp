@@ -118,7 +118,8 @@ bool WordReservationTable::is_reserved_for_game(std::string_view word,
 
 WordReservationTable seed_reservation_table() {
   WordReservationTable table;
-  table.add(WordReservation{"publish", "global", "", "Reserved for first releases"});
+  // The seed row is a fixed valid global row, so add() cannot refuse it.
+  (void)table.add(WordReservation{"publish", "global", "", "Reserved for first releases"});
   return table;
 }
 
