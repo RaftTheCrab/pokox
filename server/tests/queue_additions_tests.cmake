@@ -28,3 +28,8 @@ poko_add_queue_addition_test(pokox_mod_game_trust_test
 poko_add_queue_addition_test(pokox_identity_cross_game_achievements_test
   server/identity/tests/unit/cross_game_achievements_test.cpp
   server/identity/include)
+
+# OPS-04: seasonal event calendar.
+poko_add_queue_addition_test(pokox_ops_seasonal_events_test
+  server/ops/tests/unit/seasonal_events_test.cpp
+  server/ops/include)
