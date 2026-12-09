@@ -1,118 +1,138 @@
-//! CLI-17: version UX panel — current version, available update and
-//! install-ready state. Pure view-model; no network calls.
+//! CLI-17: client update/version UX model.
+//!
+//! The shell receives version metadata from the Worker `client/latest`
+//! endpoint (VER-10). It never constructs a GitHub API request and never
+//! treats an incompatible build as installable.
 
-/// Update download/install lifecycle.
-#[allow(dead_code)] // All variants used by the egui rendering layer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum UpdateState {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UpdateStage {
     #[default]
     Idle,
     Checking,
+    Available,
     Downloading,
     ReadyToInstall,
-    Installing,
-    UpToDate,
+    Current,
     Failed,
 }
 
-impl UpdateState {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Idle => "Idle",
-            Self::Checking => "Checking for updates\u{2026}",
-            Self::Downloading => "Downloading\u{2026}",
-            Self::ReadyToInstall => "Ready to install",
-            Self::Installing => "Installing\u{2026}",
-            Self::UpToDate => "Up to date",
-            Self::Failed => "Update failed",
-        }
-    }
-
-    pub fn is_actionable(self) -> bool {
-        matches!(self, Self::ReadyToInstall)
-    }
-}
-
-/// CLI-17 acceptance: version UX shows current version, available update and
-/// an actionable install prompt when a newer build exists.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct VersionUxPanel {
-    current_version: String,
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct VersionUx {
+    current_word: String,
     current_position: u64,
-    available_version: Option<String>,
-    available_position: Option<u64>,
-    download_progress_percent: u8,
-    state: UpdateState,
+    latest_word: String,
+    latest_position: u64,
+    installer_url: String,
+    stage: UpdateStage,
+    downloaded_bytes: u64,
+    total_bytes: u64,
+    error: String,
 }
 
-impl VersionUxPanel {
-    /// Set the installed version label (e.g. "0.4.1") and its registry position.
-    pub fn set_current(&mut self, version: impl Into<String>, position: u64) {
-        self.current_version = version.into();
-        self.current_position = position;
+impl VersionUx {
+    pub fn new(current_word: impl Into<String>, current_position: u64) -> Self {
+        Self {
+            current_word: current_word.into(),
+            current_position,
+            ..Self::default()
+        }
     }
 
-    pub fn current_version(&self) -> &str {
-        &self.current_version
+    pub fn stage(&self) -> UpdateStage { self.stage }
+    pub fn current_word(&self) -> &str { &self.current_word }
+    pub fn latest_word(&self) -> &str { &self.latest_word }
+    pub fn installer_url(&self) -> Option<&str> {
+        if self.installer_url.is_empty() { None } else { Some(&self.installer_url) }
+    }
+    pub fn error(&self) -> Option<&str> {
+        if self.error.is_empty() { None } else { Some(&self.error) }
     }
 
-    pub fn current_position(&self) -> u64 {
-        self.current_position
+    pub fn begin_check(&mut self) {
+        self.stage = UpdateStage::Checking;
+        self.error.clear();
     }
 
-    /// Call when the Worker returns a build record from `/client/latest`.
-    /// Sets state to Downloading when the available position exceeds current.
-    pub fn set_available(&mut self, version: impl Into<String>, position: u64) {
-        self.available_version = Some(version.into());
-        self.available_position = Some(position);
-        if position > self.current_position {
-            self.state = UpdateState::Downloading;
+    /// Applies a trusted VER-10 response. Direct HTTPS asset URLs are accepted;
+    /// GitHub API URLs are refused because clients must never depend on that API.
+    pub fn apply_latest(
+        &mut self,
+        word: impl Into<String>,
+        position: u64,
+        installer_url: impl Into<String>,
+    ) -> bool {
+        let word = word.into();
+        let url = installer_url.into();
+        if word.trim().is_empty()
+            || position == 0
+            || url.trim().is_empty()
+            || !url.starts_with("https://")
+            || url.starts_with("https://api.github.com/")
+        {
+            self.fail("invalid client/latest response");
+            return false;
+        }
+        self.latest_word = word;
+        self.latest_position = position;
+        self.installer_url = url;
+        self.downloaded_bytes = 0;
+        self.total_bytes = 0;
+        self.error.clear();
+        self.stage = if position > self.current_position {
+            UpdateStage::Available
         } else {
-            self.state = UpdateState::UpToDate;
+            UpdateStage::Current
+        };
+        true
+    }
+
+    pub fn begin_download(&mut self, total_bytes: u64) -> bool {
+        if self.stage != UpdateStage::Available || total_bytes == 0 {
+            return false;
         }
+        self.total_bytes = total_bytes;
+        self.downloaded_bytes = 0;
+        self.stage = UpdateStage::Downloading;
+        true
     }
 
-    pub fn available_version(&self) -> Option<&str> {
-        self.available_version.as_deref()
-    }
-
-    pub fn update_available(&self) -> bool {
-        self.available_position
-            .map(|pos| pos > self.current_position)
-            .unwrap_or(false)
-    }
-
-    /// Update download progress. Automatically transitions to ReadyToInstall
-    /// at 100%. Clamps to 0-100.
-    pub fn set_download_progress(&mut self, percent: u8) {
-        self.download_progress_percent = percent.min(100);
-        if self.download_progress_percent == 100 {
-            self.state = UpdateState::ReadyToInstall;
+    pub fn record_progress(&mut self, downloaded_bytes: u64) -> bool {
+        if self.stage != UpdateStage::Downloading
+            || downloaded_bytes < self.downloaded_bytes
+            || downloaded_bytes > self.total_bytes
+        {
+            return false;
         }
+        self.downloaded_bytes = downloaded_bytes;
+        if downloaded_bytes == self.total_bytes {
+            self.stage = UpdateStage::ReadyToInstall;
+        }
+        true
     }
 
-    pub fn download_progress_percent(&self) -> u8 {
-        self.download_progress_percent
+    pub fn progress_percent(&self) -> Option<u8> {
+        if self.total_bytes == 0 { return None; }
+        Some(((self.downloaded_bytes.saturating_mul(100) / self.total_bytes).min(100)) as u8)
     }
 
-    pub fn set_state(&mut self, state: UpdateState) {
-        self.state = state;
+    pub fn fail(&mut self, message: impl Into<String>) {
+        self.error = message.into();
+        self.stage = UpdateStage::Failed;
     }
 
-    pub fn state(&self) -> UpdateState {
-        self.state
-    }
-
-    pub fn is_ready_to_install(&self) -> bool {
-        self.state == UpdateState::ReadyToInstall
-    }
-
-    pub fn set_failed(&mut self) {
-        self.state = UpdateState::Failed;
-    }
-
-    /// CLI-17 acceptance predicate: current version and position are set.
-    pub fn version_ux_shown(&self) -> bool {
-        !self.current_version.is_empty() && self.current_position > 0
+    /// CLI-17 acceptance: the user can distinguish current, available,
+    /// downloading, ready and failed states and see both version words.
+    pub fn version_state_is_displayable(&self) -> bool {
+        !self.current_word.trim().is_empty()
+            && match self.stage {
+                UpdateStage::Idle | UpdateStage::Checking => true,
+                UpdateStage::Available | UpdateStage::Downloading | UpdateStage::ReadyToInstall => {
+                    !self.latest_word.trim().is_empty()
+                        && self.latest_position > self.current_position
+                        && !self.installer_url.is_empty()
+                }
+                UpdateStage::Current => !self.latest_word.trim().is_empty(),
+                UpdateStage::Failed => !self.error.trim().is_empty(),
+            }
     }
 }
