@@ -1,7 +1,9 @@
-# VER-01..03: glyph table, word validator and WordKey derivation.
-# Include from the root CMakeLists.txt after the poko_publishing_release_registry
-# block:  include(server/publishing/tests/ver_tests.cmake)
-# These sources are portable C++20 and do not need the Windows-only registry.
+# VER-01..03, VER-05: glyph table, word validator, WordKey derivation and the
+# publish gate. Include from the root CMakeLists.txt AFTER the
+# poko_publishing_release_registry block:
+#   include(server/publishing/tests/ver_tests.cmake)
+# VER-01..03 are portable C++20; the VER-05 gate needs the Windows-only
+# registry, so it is only built when that target exists.
 
 add_library(poko_publishing_ver STATIC
   server/publishing/src/glyph_table.cpp
@@ -26,3 +28,16 @@ poko_add_ver_test(pokox_publishing_word_validator_test
   server/publishing/tests/unit/word_validator_test.cpp)
 poko_add_ver_test(pokox_publishing_word_key_test
   server/publishing/tests/unit/word_key_test.cpp)
+
+if(TARGET poko_publishing_release_registry)
+  add_library(poko_publishing_gate STATIC server/publishing/src/publish_gate.cpp)
+  target_link_libraries(poko_publishing_gate PUBLIC
+    poko_publishing_ver poko_publishing_release_registry)
+  target_compile_features(poko_publishing_gate PUBLIC cxx_std_20)
+  add_executable(pokox_publishing_publish_gate_test
+    server/publishing/tests/unit/publish_gate_test.cpp)
+  target_link_libraries(pokox_publishing_publish_gate_test PRIVATE poko_publishing_gate)
+  set_target_properties(pokox_publishing_publish_gate_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_publishing_publish_gate_test COMMAND pokox_publishing_publish_gate_test)
+  set_tests_properties(pokox_publishing_publish_gate_test PROPERTIES TIMEOUT 30)
+endif()
