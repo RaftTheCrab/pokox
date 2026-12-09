@@ -1,9 +1,11 @@
 // SIM-02: deterministic economy scenario parsing and seeded random stream.
 // Scenarios are UTF-8 text with one key=value pair per line. This keeps the
 // boundary dependency-free; Studio can convert CBOR into this canonical form.
+// SIM-06 adds repeatable `event=` lines for scheduled shocks.
 #pragma once
 
 #include "poko/economy/ledger.hpp"
+#include "poko/economy/sim/shocks.hpp"
 
 #include <array>
 #include <charconv>
@@ -11,6 +13,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace poko::economy::sim {
 
@@ -40,6 +43,7 @@ struct Scenario {
   std::uint32_t tax_percent = 15;
   std::int64_t supply_cap = kSupplyCap;
   std::uint32_t anti_farm_strength = 50;
+  std::vector<ShockEvent> events;
   bool operator==(const Scenario&) const = default;
 };
 
@@ -48,6 +52,7 @@ enum class ScenarioError : std::uint8_t {
   malformed_line,
   unknown_field,
   invalid_number,
+  invalid_event,
   out_of_range,
 };
 
@@ -82,6 +87,30 @@ bool parse_integer(std::string_view text, Integer& value) {
   return error == std::errc{} && ptr == end;
 }
 
+// SIM-06: `week:type:magnitudePercent[:durationWeeks]`.
+inline bool parse_event(std::string_view value, ShockEvent& event) {
+  const auto field = [&value]() -> std::string_view {
+    const std::size_t colon = value.find(':');
+    const std::string_view head = trim(value.substr(0, colon));
+    value = colon == std::string_view::npos ? std::string_view{}
+                                            : value.substr(colon + 1);
+    return head;
+  };
+  const std::string_view week_text = field();
+  const std::string_view type_text = field();
+  const std::string_view magnitude_text = field();
+  const std::string_view duration_text = field();
+  if (week_text.empty() || type_text.empty() || magnitude_text.empty()) return false;
+  if (!trim(value).empty()) return false;  // trailing junk
+  if (!parse_integer(week_text, event.week)) return false;
+  event.type = shock_from_name(type_text);
+  if (event.type == ShockType::none) return false;
+  if (!parse_integer(magnitude_text, event.magnitude_percent)) return false;
+  event.duration_weeks = 1;
+  if (!duration_text.empty() && !parse_integer(duration_text, event.duration_weeks)) return false;
+  return true;
+}
+
 inline std::uint64_t splitmix64(std::uint64_t& state) {
   std::uint64_t value = (state += 0x9E3779B97F4A7C15ULL);
   value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
@@ -108,6 +137,17 @@ inline ScenarioParseResult parse_scenario(std::string_view text) {
     }
     const std::string_view key = detail::trim(line.substr(0, equals));
     const std::string_view value = detail::trim(line.substr(equals + 1));
+    if (key == "event") {
+      ShockEvent event;
+      if (!detail::parse_event(value, event)) {
+        result.error = ScenarioError::invalid_event;
+        result.line = line_number;
+        result.field = "event";
+        return result;
+      }
+      result.scenario.events.push_back(event);
+      continue;
+    }
     bool parsed = false;
 #define POKO_SIM_FIELD(name, target) if (key == name) parsed = detail::parse_integer(value, target); else
     POKO_SIM_FIELD("version", result.scenario.version)
@@ -145,6 +185,21 @@ inline ScenarioParseResult parse_scenario(std::string_view text) {
       result.scenario.payout_per_2min < 0 || result.scenario.tax_percent > 100 ||
       result.scenario.supply_cap <= 0 || result.scenario.anti_farm_strength > 100) {
     result.error = ScenarioError::out_of_range;
+    return result;
+  }
+  if (result.scenario.events.size() > kMaxShockEvents) {
+    result.error = ScenarioError::out_of_range;
+    result.field = "event";
+    return result;
+  }
+  for (const ShockEvent& event : result.scenario.events) {
+    if (event.week == 0 || event.week > result.scenario.weeks ||
+        event.magnitude_percent > kMaxShockMagnitude ||
+        event.duration_weeks == 0 || event.duration_weeks > kMaxShockDuration) {
+      result.error = ScenarioError::out_of_range;
+      result.field = "event";
+      return result;
+    }
   }
   return result;
 }
