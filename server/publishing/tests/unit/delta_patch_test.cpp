@@ -118,12 +118,12 @@ int main() {
     check(apply_delta_patch(d, base, bad, verify).error == PatchError::op_out_of_bounds,
           "out-of-bounds copy accepted");
 
-    std::vector<PatchOp> wrong{{PatchOpKind::copy, 0, target.size(), {}}};
-    const auto wrong_bytes = encode_patch(wrong);
-    const auto d2 = describe(base, target, wrong_bytes);
-    check(apply_delta_patch(d2, base, wrong_bytes, verify).error ==
+    std::vector<PatchOp> short_output{{PatchOpKind::copy, 0, base.size(), {}}};
+    const auto short_bytes = encode_patch(short_output);
+    const auto d2 = describe(base, target, short_bytes);
+    check(apply_delta_patch(d2, base, short_bytes, verify).error ==
               PatchError::target_size_mismatch,
-          "over-long output accepted");
+          "short output accepted");
 
     auto flipped_target = target;
     flipped_target[10] ^= 1;
