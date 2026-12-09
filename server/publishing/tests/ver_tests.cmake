@@ -1,4 +1,4 @@
-# VER-01..09 acceptance tests. Include from the root CMakeLists.txt after the
+# VER-01..10 acceptance tests. Include from the root CMakeLists.txt after the
 # poko_publishing_release_registry block.
 
 add_library(poko_publishing_ver STATIC
@@ -26,6 +26,8 @@ poko_add_ver_test(pokox_publishing_word_key_test
   server/publishing/tests/unit/word_key_test.cpp)
 poko_add_ver_test(pokox_publishing_github_release_test
   server/publishing/tests/unit/github_release_test.cpp)
+poko_add_ver_test(pokox_publishing_client_latest_test
+  server/publishing/tests/unit/client_latest_test.cpp)
 
 if(TARGET poko_publishing_release_registry)
   add_executable(pokox_publishing_registry_position_test
