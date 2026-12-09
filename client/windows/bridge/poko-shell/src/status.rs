@@ -2,6 +2,10 @@
 
 use std::collections::VecDeque;
 
+/// Connection states. Connecting and Degraded are shown by the egui status
+/// bar; they are not yet exercised by the acceptance test but are part of the
+/// public model.
+#[allow(dead_code)] // Connecting and Degraded used by the egui rendering layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectionState {
     Offline,
@@ -27,6 +31,9 @@ impl ConnectionState {
     }
 }
 
+/// Notification severity. Success and Warning are shown by the egui toast
+/// system; suppressed here until the rendering layer is wired up.
+#[allow(dead_code)] // Success and Warning used by the egui rendering layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotificationKind {
     Info,

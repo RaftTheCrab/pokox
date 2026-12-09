@@ -41,6 +41,9 @@ impl WalletPanel {
         &self.character
     }
 
+    // set_character is called by the egui rendering layer when a profile sync
+    // arrives; suppress the warning until that layer is wired up.
+    #[allow(dead_code)]
     pub fn set_character(&mut self, character: CharacterProfile) {
         self.character = character;
     }
