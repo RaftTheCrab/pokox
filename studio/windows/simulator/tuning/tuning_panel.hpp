@@ -5,6 +5,7 @@
 
 #include "poko/economy/sim/tuning.hpp"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -19,8 +20,7 @@ struct MetricRow {
 };
 
 // The view-model the ImGui panel draws each frame. Building this is pure and
-// deterministic; ImGui_DrawTuningPanel (in the .cpp, behind the GUI build) only
-// reads it.
+// deterministic; draw_tuning_panel only reads it after a comparison.
 struct TuningPanelState {
   economy::sim::Knob knob = economy::sim::Knob::weekly_grant;
   std::int64_t candidate_value = 0;
@@ -31,12 +31,24 @@ struct TuningPanelState {
   std::vector<std::string> notes;
 };
 
+// Mutable UI controller. baseline remains unchanged; candidate_value is the
+// slider value and the panel rebuilds comparison only when Compare is pressed.
+struct TuningPanelController {
+  economy::sim::Scenario baseline;
+  economy::sim::Knob knob = economy::sim::Knob::weekly_grant;
+  std::int64_t candidate_value = 0;
+  TuningPanelState state;
+  bool initialized = false;
+};
+
 [[nodiscard]] std::string format_rate(double value);
 [[nodiscard]] std::string format_ratio(double value);
-
-// Builds the view-model from a comparison. Declared here, defined in the .cpp so
-// this header stays dependency-light for the unit test.
 [[nodiscard]] TuningPanelState build_panel_state(
     const economy::sim::TuningComparison& comparison);
+
+#if defined(POKO_STUDIO_WITH_IMGUI)
+// Returns true only when the user pressed Compare and a new result was built.
+bool draw_tuning_panel(TuningPanelController& controller);
+#endif
 
 }  // namespace poko::studio::simulator
