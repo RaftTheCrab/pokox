@@ -92,7 +92,6 @@ if(TARGET poko_publishing_release_registry)
     COMMAND pokox_publishing_revision_hotfix_test)
   set_tests_properties(pokox_publishing_revision_hotfix_test PROPERTIES TIMEOUT 30)
 
-  # VER-16: WordKey KV cache invalidated by registry epoch.
   add_executable(pokox_publishing_word_key_cache_test
     server/publishing/tests/unit/word_key_cache_test.cpp)
   target_link_libraries(pokox_publishing_word_key_cache_test PRIVATE
