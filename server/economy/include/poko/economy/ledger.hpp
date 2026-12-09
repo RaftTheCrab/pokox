@@ -92,6 +92,13 @@ class Ledger {
  public:
   LedgerError post(const Transaction& tx);
 
+  // Capacity planning for imports, replays and the G10 load gate. This changes
+  // allocation only; the append-only ordering and validation path stay exact.
+  void reserve(std::size_t transaction_count) {
+    transactions_.reserve(transaction_count);
+    transaction_ids_.reserve(transaction_count);
+  }
+
   [[nodiscard]] std::int64_t balance(std::string_view account) const;
   [[nodiscard]] std::int64_t total() const;
   [[nodiscard]] bool verify(std::string_view tx_id) const;
