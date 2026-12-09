@@ -28,37 +28,65 @@ ClientBuildRecord build(std::uint64_t position, std::uint64_t min_client_pos,
   out.apk_url = std::move(apk_url);
   return out;
 }
+
+const char* const kBase = "https://github.com/RaftTheCrab/PokoX/releases/download/";
+
+ClientBuildRecord release(std::uint64_t position, std::uint64_t min_client_pos) {
+  const std::string prefix = std::string(kBase) + "pokox-" + std::to_string(position) + "/";
+  return build(position, min_client_pos, prefix + "PokoX.exe", prefix + "PokoX.apk");
+}
 }  // namespace
 
 int main() {
-  const std::vector<ClientBuildRecord> catalog{
-      build(1, 0, "https://github.com/RaftTheCrab/PokoX/releases/download/pokox-1/PokoX.exe",
-            "https://github.com/RaftTheCrab/PokoX/releases/download/pokox-1/PokoX.apk"),
-      build(2, 1, "https://github.com/RaftTheCrab/PokoX/releases/download/pokox-2/PokoX.exe",
-            "https://github.com/RaftTheCrab/PokoX/releases/download/pokox-2/PokoX.apk"),
-      build(3, 5, "https://github.com/RaftTheCrab/PokoX/releases/download/pokox-3/PokoX.exe",
-            "https://github.com/RaftTheCrab/PokoX/releases/download/pokox-3/PokoX.apk")};
+  // Build 3 needs a client at position 2 or later, so a position-1 client
+  // must step through build 2 first.
+  const std::vector<ClientBuildRecord> catalog{release(1, 0), release(2, 1), release(3, 2)};
 
-  const auto latest = resolve_client_latest(catalog, {ClientPlatform::windows, 1});
-  check(latest.ok(), "compatible latest build rejected");
-  check(latest.response->position == 2, "wrong compatible position selected");
-  check(latest.response->update_available, "newer build not marked as update");
-  check(latest.response->installer_url.find("api.github.com") == std::string::npos,
+  const auto stepping = resolve_client_latest(catalog, {ClientPlatform::windows, 1});
+  check(stepping.ok(), "compatible build rejected");
+  check(stepping.response->position == 2, "stepping-stone build not selected");
+  check(stepping.response->update_available, "newer build not marked as update");
+  check(stepping.response->installer_url.ends_with("/PokoX.exe"), "windows URL not returned");
+  check(stepping.response->installer_url.find("api.github.com") == std::string::npos,
         "client/latest returned a GitHub API URL");
 
-  const auto current = resolve_client_latest(catalog, {ClientPlatform::android, 2});
-  check(current.ok() && current.response->position == 2, "current compatible build not returned");
+  const auto next = resolve_client_latest(catalog, {ClientPlatform::android, 2});
+  check(next.ok() && next.response->position == 3, "latest build not offered after the step");
+  check(next.response->update_available, "position 3 not marked as update for a position-2 client");
+  check(next.response->installer_url.ends_with("/PokoX.apk"), "android URL not returned");
+
+  const auto current = resolve_client_latest(catalog, {ClientPlatform::windows, 3});
+  check(current.ok() && current.response->position == 3, "current build not returned");
   check(!current.response->update_available, "same-position build marked as update");
 
+  // A client ahead of the catalog is never offered a downgrade.
+  const auto ahead = resolve_client_latest(catalog, {ClientPlatform::windows, 100});
+  check(ahead.ok() && ahead.response->position == 3 && !ahead.response->update_available,
+        "client ahead of the catalog offered a downgrade");
+
+  // Unpublished rows are invisible.
+  std::vector<ClientBuildRecord> withdrawn = catalog;
+  withdrawn[2].published = false;
+  const auto fallback = resolve_client_latest(withdrawn, {ClientPlatform::windows, 2});
+  check(fallback.ok() && fallback.response->position == 2, "withdrawn build still served");
+
+  // The Worker must hand out direct asset URLs, never the GitHub API.
   std::vector<ClientBuildRecord> bad = catalog;
   bad[1].windows_url = "https://api.github.com/repos/RaftTheCrab/PokoX/releases/assets/99";
   check(resolve_client_latest(bad, {ClientPlatform::windows, 1}).error ==
             ClientLatestError::endpoint_misconfigured,
         "GitHub API URL accepted");
 
-  check(resolve_client_latest(catalog, {ClientPlatform::windows, 100}).error ==
+  // Every build needs a newer client than the caller has.
+  const std::vector<ClientBuildRecord> gated{release(3, 5)};
+  check(resolve_client_latest(gated, {ClientPlatform::windows, 1}).error ==
             ClientLatestError::no_compatible_build,
-        "future client position accepted without a build");
+        "gated catalog served an incompatible build");
+
+  const std::vector<ClientBuildRecord> empty;
+  check(resolve_client_latest(empty, {ClientPlatform::windows, 1}).error ==
+            ClientLatestError::empty_catalog,
+        "empty catalog not reported");
 
   std::cout << "VER-10 client/latest endpoint model passed\n";
 }
