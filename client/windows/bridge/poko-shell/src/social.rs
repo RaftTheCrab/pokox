@@ -27,6 +27,7 @@ pub struct GroupEntry {
 }
 
 /// Which of the three social sub-tabs is active.
+#[allow(dead_code)] // Friends and Groups used by the egui rendering layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SocialTab {
     Feed,
