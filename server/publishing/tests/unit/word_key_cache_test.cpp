@@ -57,9 +57,9 @@ int main() {
   check(!refreshed.cache_hit && refreshed.release && refreshed.release->word == "bravo",
         "publish invalidation refreshes WordKey");
 
-  check(cache.resolve(registry, "game", key('a'), 116).release,
+  check(cache.resolve(registry, "game", key('a'), 116).release.has_value(),
         "expired entry refreshes from registry");
-  cache.resolve(registry, "game", key('c'), 117);
+  (void)cache.resolve(registry, "game", key('c'), 117);
   check(cache.size() <= 2, "capacity bound");
 
   std::cout << "VER-16 WordKey KV cache passed\n";

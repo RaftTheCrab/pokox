@@ -2616,13 +2616,8 @@ endif()
   set_target_properties(poko_economy_rate PROPERTIES CXX_EXTENSIONS OFF)
   target_link_libraries(poko_economy_rate PUBLIC poko_economy_ledger)
 
-  # SIM-01..05: economy simulator over the production ledger and rate code.
-  add_executable(pokox_economy_sim_test server/economy/tests/sim_test.cpp)
-  target_link_libraries(pokox_economy_sim_test PRIVATE poko_economy_rate)
-  set_target_properties(pokox_economy_sim_test PROPERTIES CXX_EXTENSIONS OFF)
-  target_compile_features(pokox_economy_sim_test PRIVATE cxx_std_20)
-  add_test(NAME pokox_economy_sim_test COMMAND pokox_economy_sim_test)
-  set_tests_properties(pokox_economy_sim_test PROPERTIES TIMEOUT 30)
+  # SIM-01..08, G10 and ECO-07: economy simulator and rate publication tests.
+  include(server/economy/tests/economy_sim_tests.cmake)
 
   add_library(poko_economy_reversal STATIC
     server/economy/src/reversal.cpp)
