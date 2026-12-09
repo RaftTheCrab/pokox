@@ -59,3 +59,8 @@ poko_add_queue_addition_test(pokox_publishing_developer_api_keys_test
 poko_add_queue_addition_test(pokox_mod_replay_clips_test
   server/mod/tests/unit/replay_clips_test.cpp
   server/mod/include)
+
+# OPS-07: Poko Bot command router and announcement outbox.
+poko_add_queue_addition_test(pokox_ops_poko_bot_test
+  server/ops/tests/unit/poko_bot_test.cpp
+  server/ops/include)
