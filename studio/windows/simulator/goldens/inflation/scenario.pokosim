@@ -1,0 +1,18 @@
+# SIM-07 inflation stress: viral growth followed by a farm wave
+version=1
+seed=0xC0FFEE
+weeks=52
+agents.casual=40
+agents.active=20
+agents.developer=5
+agents.trader=6
+agents.farmer=3
+agents.whale=2
+agents.sinker=5
+rules.weeklyGrant=1500
+rules.payoutPer2Min=5
+rules.tax=15
+rules.supplyCap=100000000
+rules.antiFarmStrength=50
+event=12:viralGame:150:3
+event=30:farmWave:200:2
