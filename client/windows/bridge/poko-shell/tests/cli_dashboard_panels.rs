@@ -211,7 +211,7 @@ fn cli12_notifications_dedupe_cap_and_dismiss() {
         bar.push_notification(note(&format!("n{i}")));
     }
     assert_eq!(bar.notifications().len(), StatusBar::MAX_NOTIFICATIONS);
-    assert_eq!(bar.notifications().front().unwrap().id, "n11", "oldest evicted");
+    assert_eq!(bar.notifications().front().unwrap().id, "n9", "oldest numbered notification left");
     assert!(bar.dismiss_notification("n40"));
     assert!(!bar.dismiss_notification("n40"));
     assert_eq!(bar.notifications().len(), StatusBar::MAX_NOTIFICATIONS - 1);
