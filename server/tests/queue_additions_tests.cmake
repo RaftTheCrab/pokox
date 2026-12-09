@@ -33,3 +33,8 @@ poko_add_queue_addition_test(pokox_identity_cross_game_achievements_test
 poko_add_queue_addition_test(pokox_ops_seasonal_events_test
   server/ops/tests/unit/seasonal_events_test.cpp
   server/ops/include)
+
+# OPS-05: news and blog publishing state machine.
+poko_add_queue_addition_test(pokox_ops_news_test
+  server/ops/tests/unit/news_test.cpp
+  server/ops/include)
