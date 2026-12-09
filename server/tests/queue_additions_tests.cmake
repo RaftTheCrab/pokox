@@ -18,3 +18,13 @@ endfunction()
 poko_add_queue_addition_test(pokox_economy_trade_trust_test
   server/economy/tests/trade_trust_test.cpp
   server/economy/include)
+
+# MOD-10: per-game moderation trust score.
+poko_add_queue_addition_test(pokox_mod_game_trust_test
+  server/mod/tests/unit/game_trust_test.cpp
+  server/mod/include)
+
+# COM-08: cross-game achievement ledger.
+poko_add_queue_addition_test(pokox_identity_cross_game_achievements_test
+  server/identity/tests/unit/cross_game_achievements_test.cpp
+  server/identity/include)
