@@ -21,7 +21,8 @@ struct RatePublication {
 
 [[nodiscard]] inline bool valid_iso_week(std::string_view week) {
   if (week.size() != 8 || week[4] != '-' || week[5] != 'W') return false;
-  for (std::size_t i : {std::size_t{0}, 1, 2, 3, 6, 7}) {
+  constexpr std::size_t kDigitIndices[] = {0, 1, 2, 3, 6, 7};
+  for (std::size_t i : kDigitIndices) {
     if (week[i] < '0' || week[i] > '9') return false;
   }
   const int number = (week[6] - '0') * 10 + (week[7] - '0');
