@@ -30,20 +30,26 @@ GateResult publish_with_word_policy(ReleaseRegistry& registry,
     return result;
   }
 
-  const std::vector<ReleaseRecord> history = registry.history(game_id);
-  std::vector<std::string> existing_words;
-  existing_words.reserve(history.size());
-  for (const ReleaseRecord& release : history) existing_words.push_back(release.word);
+  const bool is_hotfix = !game->live_word.empty() &&
+                         request.word == game->live_word &&
+                         request.previous_word == game->live_word &&
+                         request.revision > 0;
+  if (!is_hotfix) {
+    const std::vector<ReleaseRecord> history = registry.history(game_id);
+    std::vector<std::string> existing_words;
+    existing_words.reserve(history.size());
+    for (const ReleaseRecord& release : history) existing_words.push_back(release.word);
 
-  WordValidationRequest word_request;
-  word_request.word = request.word;
-  word_request.game_id = game_id;
-  word_request.is_first_release = request.previous_word.empty() && history.empty();
-  const WordError word_error = validate_word(word_request, reservations, existing_words);
-  if (word_error != WordError::none) {
-    result.stage = GateStage::word_policy;
-    result.word_error = word_error;
-    return result;
+    WordValidationRequest word_request;
+    word_request.word = request.word;
+    word_request.game_id = game_id;
+    word_request.is_first_release = request.previous_word.empty() && history.empty();
+    const WordError word_error = validate_word(word_request, reservations, existing_words);
+    if (word_error != WordError::none) {
+      result.stage = GateStage::word_policy;
+      result.word_error = word_error;
+      return result;
+    }
   }
 
   const auto expected = derive_word_key_v1(game->salt, request.word);

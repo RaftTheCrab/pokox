@@ -295,12 +295,32 @@ PublishResult ReleaseRegistry::publish(std::string_view game_id,
       request.reverse_transform_cid.empty()) {
     return reject(RegistryError::invalid_migration);
   }
-  if (game.by_word.contains(request.word)) return reject(RegistryError::duplicate_word);
-  if (game.by_word_key.contains(request.word_key)) {
-    return reject(RegistryError::duplicate_word_key);
-  }
-  if (game.record.live_word != request.previous_word) {
-    return reject(RegistryError::previous_word_mismatch);
+  const bool is_same_word_hotfix =
+      !game.record.live_word.empty() &&
+      request.word == game.record.live_word &&
+      request.previous_word == game.record.live_word &&
+      request.revision > 0;
+  if (is_same_word_hotfix) {
+    if (declares_migration) return reject(RegistryError::invalid_migration);
+    const ReleaseRecord& live_release =
+        game.releases[game.by_word.at(game.record.live_word)];
+    if (request.revision <= live_release.revision) {
+      return reject(RegistryError::duplicate_word);
+    }
+    if (request.word_key != live_release.word_key) {
+      if (game.by_word_key.contains(request.word_key)) {
+        return reject(RegistryError::duplicate_word_key);
+      }
+      return reject(RegistryError::duplicate_word);
+    }
+  } else {
+    if (game.by_word.contains(request.word)) return reject(RegistryError::duplicate_word);
+    if (game.by_word_key.contains(request.word_key)) {
+      return reject(RegistryError::duplicate_word_key);
+    }
+    if (game.record.live_word != request.previous_word) {
+      return reject(RegistryError::previous_word_mismatch);
+    }
   }
 
   ReleaseManifest manifest;
@@ -348,8 +368,8 @@ PublishResult ReleaseRegistry::publish(std::string_view game_id,
   // One transaction: index the release, append it, record any migration step,
   // move the pointer and bump its generation before the caller can observe any
   // of them.
-  game.by_word.emplace(release.word, game.releases.size());
-  game.by_word_key.emplace(release.word_key, game.releases.size());
+  game.by_word.insert_or_assign(release.word, game.releases.size());
+  game.by_word_key.insert_or_assign(release.word_key, game.releases.size());
   game.releases.push_back(release);
   if (declares_migration) {
     MigrationStep step;
