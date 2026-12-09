@@ -34,7 +34,6 @@ poko_add_economy_sim_test(
 set_tests_properties(pokox_economy_ledger_conservation_test
   PROPERTIES TIMEOUT 180)
 
-# ECO-07: every R input published and recomputable.
 poko_add_economy_sim_test(
   pokox_economy_rate_publication_test
   server/economy/tests/rate_publication_test.cpp)
