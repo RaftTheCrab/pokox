@@ -55,11 +55,11 @@ int main() {
   // At least one of the oldest unpinned chunks must be gone.
   check(!cache.contains(cid(3)) || !cache.contains(cid(4)), "no unpinned eviction happened");
 
-  // Recency protects a chunk: access cid(5), then insert; cid(5) must stay
+  // Recency protects a chunk: access cid(6), then insert; cid(6) must stay
   // while an older unpinned chunk is evicted first.
-  check(cache.access(cid(5)), "access of present chunk failed");
+  check(cache.access(cid(6)), "access of present chunk failed");
   check(cache.put(cid(100), 100) == CacheError::none, "put after access failed");
-  check(cache.contains(cid(5)), "recently accessed chunk was evicted");
+  check(cache.contains(cid(6)), "recently accessed chunk was evicted");
 
   // A pinned set larger than the cap is refused rather than silently dropped.
   ChunkCache tight(250, 200);

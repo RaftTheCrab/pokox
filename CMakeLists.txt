@@ -2690,6 +2690,7 @@ if(WIN32)
 endif()
 
 include(server/tests/queue_additions_tests.cmake)
+include(client/windows/core/client_core_tests.cmake)
 
 # PUB-06 — review tier routing. Route every accepted submission: tier 0
 # publishes immediately, tiers 1-3 return a queue decision naming the tier and
