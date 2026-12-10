@@ -442,11 +442,19 @@ JNIEXPORT jbyteArray JNICALL Java_com_poko_client_PokoNativeBridge_nativeAccessi
       poko::android::append_str(buf, node.content_description);
     }
 
+#if defined(__ANDROID__) || defined(POKO_USE_REAL_JNI)
     jbyteArray arr = env->NewByteArray(static_cast<jsize>(buf.size()));
     if (!arr) return nullptr;
     env->SetByteArrayRegion(arr, 0, static_cast<jsize>(buf.size()),
                             reinterpret_cast<const jbyte*>(buf.data()));
     return arr;
+#else
+    // Host unit tests do not have a JVM. Building this branch still verifies
+    // the shared accessibility-tree serialization without dereferencing the
+    // intentionally opaque fallback JNIEnv.
+    (void)env;
+    return nullptr;
+#endif
   } catch (...) {
     return nullptr;
   }
