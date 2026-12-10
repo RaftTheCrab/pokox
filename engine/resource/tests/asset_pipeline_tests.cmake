@@ -17,3 +17,7 @@ endfunction()
 # AST-02: Basis/KTX2 import plan and Vulkan/GL-ES transcode parity.
 poko_add_asset_pipeline_test(pokox_asset_basis_texture_test
   engine/resource/tests/unit/basis_texture_test.cpp)
+
+# AST-03: Opus stream-versus-decode policy and decoded-audio budget.
+poko_add_asset_pipeline_test(pokox_asset_opus_audio_test
+  engine/resource/tests/unit/opus_audio_test.cpp)
