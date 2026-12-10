@@ -72,6 +72,10 @@ int main() {
     check(s.redownloads() == 1, "redownload not counted");
     // Completing something never issued is refused.
     check(s.complete(desired[0], store[desired[0]]) == PatchError::not_in_flight, "unissued completion accepted");
+    // Complete the remaining three connections from the initial batch.
+    for (std::size_t i = 1; i < batch.size(); ++i) {
+      check(s.complete(batch[i], store[batch[i]]) == PatchError::none, "good chunk refused");
+    }
     // Finish everything.
     while (!s.complete_set()) {
       for (const auto& cid : s.next_downloads()) {
