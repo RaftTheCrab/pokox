@@ -33,10 +33,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace poko::resource {
@@ -161,26 +163,30 @@ class ChunkTable {
         out.error = ChunkError::conflicting_entry;
         return out;
       }
-      out.deduped = true;
-      ++dedupe_hits_;
-      bytes_saved_ += size;
-      // A global chunk stays global: it is already selected by every scene,
-      // so adding tags to it would narrow, never widen.
+
+      // Validate a duplicate merge before changing the live row. A failed
+      // add is transactional: the tags, priority and counters stay exactly
+      // as they were.
+      std::set<std::string> merged_tags = it->second.scene_tags;
       if (!it->second.is_global()) {
         if (scene_tags.empty()) {
-          it->second.scene_tags.clear();
+          merged_tags.clear();
         } else {
-          for (const std::string& tag : scene_tags) it->second.scene_tags.insert(tag);
-          if (it->second.scene_tags.size() > kMaxSceneTagsPerChunk) {
-            it->second.scene_tags.erase(std::prev(it->second.scene_tags.end()));
+          merged_tags.insert(scene_tags.begin(), scene_tags.end());
+          if (merged_tags.size() > kMaxSceneTagsPerChunk) {
             out.error = ChunkError::too_many_tags;
             return out;
           }
         }
       }
+
+      out.deduped = true;
+      it->second.scene_tags = std::move(merged_tags);
       if (static_cast<std::uint8_t>(priority) < static_cast<std::uint8_t>(it->second.priority)) {
         it->second.priority = priority;
       }
+      ++dedupe_hits_;
+      bytes_saved_ += size;
       return out;
     }
 
