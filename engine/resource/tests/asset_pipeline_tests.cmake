@@ -29,3 +29,7 @@ poko_add_asset_pipeline_test(pokox_asset_sdf_font_test
 # AST-06: CID chunk table, scene-tag selection and download order.
 poko_add_asset_pipeline_test(pokox_asset_chunk_table_test
   engine/resource/tests/unit/chunk_table_test.cpp)
+
+# AST-08: CDN immutability, cross-game CID dedupe and GC tracking.
+poko_add_asset_pipeline_test(pokox_asset_cdn_cache_test
+  engine/resource/tests/unit/cdn_cache_test.cpp)
