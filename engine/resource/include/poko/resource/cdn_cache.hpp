@@ -30,10 +30,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace poko::resource {
@@ -202,7 +204,9 @@ class CdnLedger {
     std::vector<std::string> prev_sorted = previous;
     std::vector<std::string> upd_sorted = updated;
     std::sort(prev_sorted.begin(), prev_sorted.end());
+    prev_sorted.erase(std::unique(prev_sorted.begin(), prev_sorted.end()), prev_sorted.end());
     std::sort(upd_sorted.begin(), upd_sorted.end());
+    upd_sorted.erase(std::unique(upd_sorted.begin(), upd_sorted.end()), upd_sorted.end());
     std::set_difference(upd_sorted.begin(), upd_sorted.end(),
                         prev_sorted.begin(), prev_sorted.end(),
                         std::back_inserter(delta.to_put));

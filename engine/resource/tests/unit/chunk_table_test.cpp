@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace {
 int failures = 0;
@@ -78,6 +79,28 @@ int main() {
     CHECK(entry->priority == ChunkPriority::critical);
     CHECK(table.select_scene("lobby").size() == 1);
     CHECK(table.select_scene("arena").size() == 1);
+  }
+
+  // --- A failed duplicate merge leaves the row untouched ----------------
+  {
+    ChunkTable table;
+    std::vector<std::string> first;
+    for (std::size_t i = 0; i < kMaxSceneTagsPerChunk; ++i) {
+      first.push_back("a" + std::to_string(i));
+    }
+    CHECK(table.add(cid(60), ChunkType::data, 128, first, ChunkPriority::low).ok());
+    // Already at the 64-tag cap; one new tag would make 65.
+    const AddResult over =
+        table.add(cid(60), ChunkType::data, 128, {"extra"}, ChunkPriority::critical);
+    CHECK(over.error == ChunkError::too_many_tags && !over.deduped);
+    const ChunkEntry* row = table.find(cid(60));
+    CHECK(row != nullptr);
+    CHECK(row->scene_tags.size() == kMaxSceneTagsPerChunk);
+    CHECK(row->scene_tags.count("extra") == 0);
+    CHECK(row->priority == ChunkPriority::low);  // not upgraded by a failed add
+    CHECK(table.dedupe_hits() == 0 && table.bytes_saved() == 0);
+    // Re-adding tags it already has is still fine at the cap.
+    CHECK(table.add(cid(60), ChunkType::data, 128, {"a0"}).deduped);
   }
 
   // --- A global chunk stays global when re-added with a tag -------------
