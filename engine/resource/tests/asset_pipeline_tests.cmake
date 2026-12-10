@@ -21,3 +21,7 @@ poko_add_asset_pipeline_test(pokox_asset_basis_texture_test
 # AST-03: Opus stream-versus-decode policy and decoded-audio budget.
 poko_add_asset_pipeline_test(pokox_asset_opus_audio_test
   engine/resource/tests/unit/opus_audio_test.cpp)
+
+# AST-05: deterministic SDF atlas and CJK glyph subsetting.
+poko_add_asset_pipeline_test(pokox_asset_sdf_font_test
+  engine/resource/tests/unit/sdf_font_test.cpp)
