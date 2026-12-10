@@ -158,6 +158,12 @@ private:
       const std::size_t size = net::ws_frame_size(raw, conn.in.size(), &frame_error);
       if (size == 0) return frame_error.empty(); // wait for more, or drop the connection
 
+      // RFC 6455 section 5.1: every client-to-server frame, including
+      // control frames, must be masked. Accepting an unmasked frame makes the
+      // endpoint vulnerable to cross-protocol traffic from non-WebSocket
+      // clients, so fail the connection before interpreting its opcode.
+      if ((raw[1] & net::kWsMaskBit) == 0) return false;
+
       const std::uint8_t opcode = net::ws_frame_opcode(raw);
       if (opcode == net::kWsOpcodeClose) {
         send_bytes(conn, net::ws_encode_control(net::kWsOpcodeClose, {}));

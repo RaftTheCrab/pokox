@@ -6,10 +6,13 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -86,6 +89,37 @@ std::string await_snapshot(poko::client::control::SessionClient& client, const s
   return snap;
 }
 
+// A raw RFC 6455 client: completes the upgrade, writes `bytes` verbatim and
+// reports whether the host then closed the socket. Used to send frames a
+// conforming SessionClient can never produce.
+bool host_closes_after(std::uint16_t port, const std::vector<std::uint8_t>& bytes) {
+  auto sock = poko::net::tcp_connect("127.0.0.1", port, 5000);
+  const std::string key = "dGhlIHNhbXBsZSBub25jZQ==";
+  const std::string request = poko::net::ws_build_request("127.0.0.1", port, key);
+  sock.write_all(reinterpret_cast<const std::uint8_t*>(request.data()), request.size(), 5000);
+  std::string response;
+  std::uint8_t buf[2048];
+  for (int i = 0; i < 100 && response.find("\r\n\r\n") == std::string::npos; ++i) {
+    if (sock.wait_readable(50) <= 0) continue;
+    const auto r = sock.read_some(buf, sizeof(buf));
+    if (r.bytes > 0) response.append(reinterpret_cast<const char*>(buf), static_cast<std::size_t>(r.bytes));
+  }
+  std::string error;
+  if (!poko::net::ws_validate_response(response, key, error)) {
+    throw std::runtime_error("raw handshake: " + error);
+  }
+  sock.write_all(bytes.data(), bytes.size(), 5000);
+  bool closed = false;
+  for (int i = 0; i < 100 && !closed; ++i) {
+    if (sock.wait_readable(20) <= 0) continue;
+    const auto r = sock.read_some(buf, sizeof(buf));
+    if (r.closed || r.error) closed = true;
+    else if (r.bytes <= 0 && !r.would_block) closed = true;
+  }
+  sock.close();
+  return closed;
+}
+
 } // namespace
 
 int main() {
@@ -145,6 +179,29 @@ int main() {
   }
   eq(third.sign_in("carol-fb"), "OK SIGNIN u-000000000003", "listener survives a refused handshake");
   third.close();
+
+  // RFC 6455 section 5.1: a client frame without the mask bit must fail the
+  // connection, for data and control frames alike, and the listener keeps
+  // serving afterwards.
+  try {
+    check(host_closes_after(ws.port(), {0x82, 0x04, 'P', 'I', 'N', 'G'}),
+          "unmasked client binary frame fails the connection");
+    check(host_closes_after(ws.port(), {0x89, 0x00}),
+          "unmasked client ping frame fails the connection");
+  } catch (const std::exception& e) {
+    ++errors;
+    std::cerr << "FAIL: unmasked-frame probe: " << e.what() << "\n";
+  }
+
+  poko::client::control::SessionClient fourth;
+  try {
+    fourth.connect("127.0.0.1", ws.port());
+    eq(fourth.sign_in("dave-fb"), "OK SIGNIN u-000000000004", "listener survives refused unmasked frames");
+    fourth.close();
+  } catch (const std::exception& e) {
+    ++errors;
+    std::cerr << "FAIL: connect after refused unmasked frames: " << e.what() << "\n";
+  }
 
   eq(client.send_leave(), "OK LEAVE", "leave over the websocket");
 
