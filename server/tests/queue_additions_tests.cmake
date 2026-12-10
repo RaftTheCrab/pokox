@@ -1,5 +1,5 @@
-# EXC-08, MOD-10, COM-08, OPS-04, OPS-05, STU-11, OPS-06, PUB-11, MOD-11 and
-# OPS-07 acceptance targets.
+# EXC-08, MOD-10, COM-08, OPS-04, OPS-05, STU-11, OPS-06, PUB-11, MOD-11,
+# OPS-07 and OPS-08 acceptance targets.
 #
 # Every module registered here is header-only with no link dependencies.
 # Include this file once from the root CMakeLists.txt, anywhere after the
@@ -64,3 +64,11 @@ poko_add_queue_addition_test(pokox_mod_replay_clips_test
 poko_add_queue_addition_test(pokox_ops_poko_bot_test
   server/ops/tests/unit/poko_bot_test.cpp
   server/ops/include)
+
+# OPS-08: HF capacity page, a read-only projection over the BAK-11 slot
+# registry and BAK-12 wake log (both header-only under server/matchmaker).
+poko_add_queue_addition_test(pokox_ops_capacity_page_test
+  server/ops/tests/unit/capacity_page_test.cpp
+  server/ops/include)
+target_include_directories(pokox_ops_capacity_page_test PRIVATE
+  server/matchmaker/include)
