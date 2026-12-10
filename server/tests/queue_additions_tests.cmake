@@ -72,3 +72,7 @@ poko_add_queue_addition_test(pokox_ops_capacity_page_test
   server/ops/include)
 target_include_directories(pokox_ops_capacity_page_test PRIVATE
   server/matchmaker/include)
+
+# LOC-10: platform-neutral Android AccessibilityNodeInfo mapping contract.
+# The root includes this fragment after poko_studio_ui_document is defined.
+include(studio/shared/ui_document/tests/loc10_tests.cmake)
