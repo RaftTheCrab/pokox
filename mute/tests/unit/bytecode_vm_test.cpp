@@ -141,8 +141,8 @@ int main() {
     }
     sample.push_back(I{O::ret,static_cast<std::uint8_t>(rng()),0,0});
     const auto text=disassemble_bytecode(sample);
-    if (auto* value=std::get_if<std::string>(&text)) {
-      const auto roundtrip=assemble_bytecode(*value);
+    if (auto* disasm_text=std::get_if<std::string>(&text)) {
+      const auto roundtrip=assemble_bytecode(*disasm_text);
       check(std::holds_alternative<Bytecode>(roundtrip) && std::get<Bytecode>(roundtrip)==sample,"random textual roundtrip");
     } else check(false,"random disassembly");
   }

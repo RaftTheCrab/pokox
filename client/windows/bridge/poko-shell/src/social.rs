@@ -28,17 +28,12 @@ pub struct GroupEntry {
 
 /// Which of the three social sub-tabs is active.
 #[allow(dead_code)] // Friends and Groups used by the egui rendering layer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SocialTab {
+    #[default]
     Feed,
     Friends,
     Groups,
-}
-
-impl Default for SocialTab {
-    fn default() -> Self {
-        SocialTab::Feed
-    }
 }
 
 /// Top-level social panel: holds all three sub-panels and the active tab.

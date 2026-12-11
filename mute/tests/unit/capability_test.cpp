@@ -113,28 +113,28 @@ int main() {
   // Per-function @requires narrowing is enforced by real call frames: the
   // callee's mask, the caller's mask and the host grant must all allow Log.
   {
-    HostcallTable table; bool ran=false;
+    HostcallTable narrow_table; bool narrow_ran=false;
     HostcallDef d=def(9,capability_log);
     d.params={HostType::integer};  // module signature passes one i32 arg
-    d.handler=[&](HostcallArgs args){ ran=true; return HostcallResult{std::int32_t{args[0]+1}}; };
-    check(table.add(d)==HostcallTable::AddError::ok,"register hostcall 9");
-    VmEnvironment env; env.hostcalls=&table; env.capabilities=capability_log;
+    d.handler=[&](HostcallArgs args){ narrow_ran=true; return HostcallResult{std::int32_t{args[0]+1}}; };
+    check(narrow_table.add(d)==HostcallTable::AddError::ok,"register hostcall 9");
+    VmEnvironment narrow_env; narrow_env.hostcalls=&narrow_table; narrow_env.capabilities=capability_log;
     auto em=emit_bytecode(narrowed_module(capability_log,capability_all));
     check(em.ok(),"narrowed call module emits");
     if (em.ok()) {
-      auto res=run_narrowed(em,env);
-      check(ran && std::holds_alternative<std::int32_t>(res) && std::get<std::int32_t>(res)==42,
+      auto res=run_narrowed(em,narrow_env);
+      check(narrow_ran && std::holds_alternative<std::int32_t>(res) && std::get<std::int32_t>(res)==42,
             "@requires(Log) callee dispatches through call frame");
-      ran=false;
+      narrow_ran=false;
       em=emit_bytecode(narrowed_module(0,capability_all));
-      auto denied=run_narrowed(em,env);
-      check(!ran && std::get_if<VmError>(&denied) &&
+      auto denied=run_narrowed(em,narrow_env);
+      check(!narrow_ran && std::get_if<VmError>(&denied) &&
             std::get<VmError>(denied).code==VmErrorCode::capability_denied,
             "callee narrowed to zero capabilities cannot call Log hostcall");
-      ran=false;
+      narrow_ran=false;
       em=emit_bytecode(narrowed_module(capability_all,0));
-      auto caller_denied=run_narrowed(em,env);
-      check(!ran && std::get_if<VmError>(&caller_denied) &&
+      auto caller_denied=run_narrowed(em,narrow_env);
+      check(!narrow_ran && std::get_if<VmError>(&caller_denied) &&
             std::get<VmError>(caller_denied).code==VmErrorCode::capability_denied,
             "caller narrowing intersects callee grant at dispatch");
     }

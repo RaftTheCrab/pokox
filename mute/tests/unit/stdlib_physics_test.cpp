@@ -172,7 +172,7 @@ int test_physics_hostcalls() {
 
   // Capability gating: a def requiring Physics must be denied when the grant
   // lacks it — check via the bind-time helper.
-  CHECK((capability_physics & capability_physics) != 0);
+  static_assert((capability_physics & capability_physics) != 0);
   CHECK(effective_capabilities(capability_physics, 0) == 0);
   CHECK(effective_capabilities(capability_all, capability_physics) ==
         capability_physics);

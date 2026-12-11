@@ -34,7 +34,13 @@ int main() {
  const auto restored=load_state_snapshot(source,bytes);
  check(std::holds_alternative<ProgramState>(restored) && std::get<ProgramState>(restored)==state,"roundtrip");
  // Binary disk round-trip; file ownership/atomic replacement are host responsibilities.
- std::unique_ptr<std::FILE,FileCloser> file(std::tmpfile());
+ std::FILE* raw_file = nullptr;
+#ifdef _MSC_VER
+ if (tmpfile_s(&raw_file) != 0) raw_file = nullptr;
+#else
+ raw_file = std::tmpfile();
+#endif
+ std::unique_ptr<std::FILE,FileCloser> file(raw_file);
  if(!file) check(false,"temporary file creation");
  else {
   bool disk_ok=std::fwrite(bytes.data(),1,bytes.size(),file.get())==bytes.size() && std::fflush(file.get())==0 && std::fseek(file.get(),0,SEEK_SET)==0;

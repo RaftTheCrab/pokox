@@ -6,18 +6,13 @@ use std::collections::VecDeque;
 /// bar; they are not yet exercised by the acceptance test but are part of the
 /// public model.
 #[allow(dead_code)] // Connecting and Degraded used by the egui rendering layer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ConnectionState {
+    #[default]
     Offline,
     Connecting,
     Online,
     Degraded,
-}
-
-impl Default for ConnectionState {
-    fn default() -> Self {
-        ConnectionState::Offline
-    }
 }
 
 impl ConnectionState {

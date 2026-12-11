@@ -144,7 +144,7 @@ void test_round_trip_is_a_fixed_point() {
   CHECK(round_tripped.transform->scale == transform.scale);
   CHECK(round_tripped.mesh == "meshes/floor.pms");
   CHECK(round_tripped.rule == "demo.spin");
-  CHECK(loaded.document.entities[1].parent == 1);
+  CHECK(loaded.document.entities[1].parent == 1u);
 
   // Identical document -> identical bytes; reload -> re-save is byte-stable.
   const poko::scene::Saved again = poko::scene::save(loaded.document);

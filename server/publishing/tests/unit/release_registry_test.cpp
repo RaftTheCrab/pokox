@@ -424,19 +424,19 @@ int main() {
     // Nothing is deleted: the releases and the audit trail stay, and the
     // takedown appended exactly one row.
     CHECK(ledger.history("taken").size() == releases_before);
-    const std::vector<AuditEvent> audit = ledger.audit_log("taken");
-    CHECK(!audit.empty());
-    CHECK(audit.back().action == "takedown");
-    CHECK(audit.back().from_word == "update");
-    CHECK(audit.back().actor_id == "mod-42");
-    CHECK(audit.back().reason == "dmca: rights notice from the claimant");
-    CHECK(audit.back().at == 1'700'000'400);
+    const std::vector<AuditEvent> takedown_audit = ledger.audit_log("taken");
+    CHECK(!takedown_audit.empty());
+    CHECK(takedown_audit.back().action == "takedown");
+    CHECK(takedown_audit.back().from_word == "update");
+    CHECK(takedown_audit.back().actor_id == "mod-42");
+    CHECK(takedown_audit.back().reason == "dmca: rights notice from the claimant");
+    CHECK(takedown_audit.back().at == 1'700'000'400);
     CHECK(ledger.takedown("taken")->detail == "rights notice from the claimant");
 
     // A second takedown is refused and appends nothing.
     CHECK(ledger.take_down("taken", request).error ==
           TakedownError::already_taken_down);
-    CHECK(ledger.audit_log("taken").size() == audit.size());
+    CHECK(ledger.audit_log("taken").size() == takedown_audit.size());
 
     // Request validation names its error and changes nothing.
     TakeDownRequest bad;

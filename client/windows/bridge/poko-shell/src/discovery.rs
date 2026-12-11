@@ -12,6 +12,7 @@ pub struct GameCard {
 }
 
 impl GameCard {
+    #[allow(dead_code)] // Used by CLI-10 discovery integration test.
     pub fn is_renderable(&self) -> bool {
         !self.game_id.trim().is_empty()
             && !self.title.trim().is_empty()
@@ -23,12 +24,14 @@ impl GameCard {
 
 /// CLI-10 owns exactly two ordered rows. Order is preserved from the catalog
 /// so server ranking is never re-sorted differently by the client.
+#[allow(dead_code)] // Used by CLI-10 discovery integration test.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DiscoveryRows {
     featured: Vec<GameCard>,
     popular: Vec<GameCard>,
 }
 
+#[allow(dead_code)] // Used by CLI-10 discovery integration test.
 impl DiscoveryRows {
     pub fn bind(featured: Vec<GameCard>, popular: Vec<GameCard>) -> Self {
         Self { featured, popular }

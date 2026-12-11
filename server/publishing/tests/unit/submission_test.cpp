@@ -523,9 +523,9 @@ void name_strings_are_total() {
   CHECK(name(RejectionReason::none) == "none");
   CHECK(name(RejectionReason::bad_signature) == "bad_signature");
   CHECK(name(RejectionReason::malformed_archive) == "malformed_archive");
-  for (const std::uint8_t value : {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u,
-                                   14u}) {
-    CHECK(!name(static_cast<RejectionReason>(value)).empty());
+  for (const unsigned int raw_value : {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u,
+                                        14u}) {
+    CHECK(!name(static_cast<RejectionReason>(raw_value)).empty());
   }
   CHECK(name(static_cast<RejectionReason>(200)) == "unknown");
 }

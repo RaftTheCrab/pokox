@@ -80,7 +80,7 @@ int main() {
   const Post* launch = book.find("launch");
   check(launch->state == PostState::published && launch->published_at == 200,
         "publication state/time wrong");
-  check(launch->published_revision == 2 &&
+  check(launch->published_revision == 2u &&
             launch->public_revision() && launch->public_revision()->title == "Launch updated",
         "publication did not snapshot revision two");
   check(book.edit("launch", rev("Rewrite", 201)) == NewsError::wrong_state,
