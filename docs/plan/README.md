@@ -24,6 +24,11 @@ All original subsystem specifications, the legacy 313-row work queue, and early 
 - [`12-v1-test-and-ci-matrix.md`](12-v1-test-and-ci-matrix.md) — Automated test, `/W4 /WX`, ASan, `clippy`, soak, Android, and CI/CD release matrix.
 - [`13-v1-agent-protocol-and-boundaries.md`](13-v1-agent-protocol-and-boundaries.md) — Parallel AI agent lanes, hard invariants, and mandatory verification gates.
 - [`14-v1-release-and-ops-runbook.md`](14-v1-release-and-ops-runbook.md) — Reproducible Windows, Android, and Linux VPS release & rollback runbook.
+- [`15-security-threat-model-and-tests.md`](15-security-threat-model-and-tests.md) — Per-component security controls (network, VM, parsers, economy, web) and full security test matrix.
+
+### Part 3 — Website & Version 2.0 Expansion
+- [`16-website-and-web-portal.md`](16-website-and-web-portal.md) — Public download/status site, creator/moderator dashboard, and web security controls.
+- [`17-v2-roadmap-and-expansion.md`](17-v2-roadmap-and-expansion.md) — V2.0 features (path tracing, VR, multi-region matchmaker, cross-slot migration, Order Book v2, SVG/HTML Studio import).
 
 ### Execution Queue
 - [`08-execution-queue.md`](08-execution-queue.md) — Ordered, dependency-tracked task queue (`D22-01`–`D22-10`, `V1-01`–`V1-16`) with exact files and verification commands.
