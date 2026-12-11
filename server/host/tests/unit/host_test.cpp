@@ -341,6 +341,57 @@ void test_ack_bits() {
   check(h40.ack == 40 && h40.ack_bits == 0, "seqs more than 32 behind ack are not acked");
 }
 
+// F-06: HostServer compiles and executes a Mute rule on each tick, updating
+// ServerOwned `score` in the authority snapshot; invalid rules fail closed.
+void test_mute_rule_execution() {
+  using poko::host::HostConfig;
+  using poko::host::HostServer;
+  using poko::host::kDemoSchemaText;
+  HostConfig bad_cfg;
+  bad_cfg.ticket_secret = "unit-test-secret";
+  check(poko::authority::load_pkb_schema(kDemoSchemaText, bad_cfg.schema).code ==
+            poko::authority::PkbLoadError::Code::none,
+        "load demo schema");
+  bad_cfg.rule_source = "fn not_tick() -> i32 { return 1; }";
+  HostServer bad_host(std::move(bad_cfg));
+  check(!bad_host.rule_loaded() && !bad_host.rule_error().empty(),
+        "rule without tick() fails closed");
+
+  HostConfig cfg;
+  cfg.ticket_secret = "unit-test-secret";
+  check(poko::authority::load_pkb_schema(kDemoSchemaText, cfg.schema).code ==
+            poko::authority::PkbLoadError::Code::none,
+        "load demo schema");
+  cfg.rule_source =
+      "host 132 entity_at(tag_mask: i32, rank: i32) -> i32\n"
+      "host 133 entity_transform(handle: i32, field: i32) -> i32\n"
+      "fn tick(n: i32) -> i32 {\n"
+      "  if entity_at(2, 0) == 0 { return 0; }\n"
+      "  if entity_transform(entity_at(2, 0), 0) > 0 { return 2; }\n"
+      "  return 1;\n"
+      "}\n";
+  auto host_up = std::make_unique<HostServer>(std::move(cfg));
+  auto& host = *host_up;
+  check(host.rule_loaded(), "valid Mute rule compiles on host");
+  check(host.add_slot(1, 0), "add slot 1");
+
+  send(host, "a:1", "SIGNIN alice-fb", 0);
+  Client a;
+  a.peer = "a:1";
+  a.adopt_ticket(words(send(host, "a:1", "JOIN req-a-1", 1)));
+
+  // Tick 1: cube_x=0 -> rule returns 1 -> score becomes 1.
+  const auto snap1 = a.snap(host.tick(1));
+  check(snap1.find("4=1") != std::string::npos, "tick 1 score updated by Mute rule");
+
+  // Move cube_x to 5: Validated input is applied at tick 2's authority().tick(),
+  // so tick 3's Mute rule reads player x=5 > 0 and adds 2 (1 + 1 + 2 = 4).
+  (void)host.handle_datagram(a.peer, a.frame("INPUT 1 5").data(), a.frame("INPUT 1 5").size(), 2);
+  (void)a.snap(host.tick(2));
+  const auto snap3 = a.snap(host.tick(3));
+  check(snap3.find("4=4") != std::string::npos, "tick 3 score reflects player position via world hostcall");
+}
+
 } // namespace
 
 int main() {
@@ -352,6 +403,7 @@ int main() {
   test_disconnected_session_expiry_releases_seat();
   test_reconnect();
   test_ack_bits();
+  test_mute_rule_execution();
   if (errors == 0) std::cout << "host_test: all checks passed\n";
   return errors == 0 ? 0 : 1;
 }

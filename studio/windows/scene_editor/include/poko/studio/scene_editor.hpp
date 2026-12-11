@@ -42,6 +42,13 @@ struct ExportResult {
   EditorError error;
 };
 
+struct RulePreviewResult {
+  bool ok = false;
+  std::int32_t score = 0;
+  std::uint32_t ticks_run = 0;
+  std::string error;
+};
+
 class SceneEditor {
  public:
   static constexpr std::size_t kMaxUndoDepth = 256;
@@ -92,6 +99,12 @@ class SceneEditor {
       const std::filesystem::path& out_dir,
       std::string_view stem,
       std::uint64_t pkb_seed = 1) const;
+
+  // F-05: Compiles and executes `rule_source` (`fn tick(n: i32) -> i32`)
+  // against the current Studio scene's entities over `ticks` ticks.
+  [[nodiscard]] RulePreviewResult run_rule_preview(
+      std::string_view rule_source,
+      std::uint32_t ticks = 1) const;
 
  private:
   void push_undo();

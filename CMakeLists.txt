@@ -1696,25 +1696,25 @@ set_tests_properties(pokox_matchmaker_allocator_test PROPERTIES TIMEOUT 15)
 # BAK-09..14 + DEMO-01: the runnable server host wraps identity, matchmaker,
 # authority and net into one protocol state machine (see host_test.cpp).
 add_executable(pokox_host
-  server/host/main.cpp
-  mute/src/state/state.cpp)
+  server/host/main.cpp)
 target_include_directories(pokox_host
   PRIVATE server/host/include server/authority/include server/matchmaker/include
           server/net/include server/identity/include mute/include)
 target_compile_features(pokox_host PRIVATE cxx_std_20)
 set_target_properties(pokox_host PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(pokox_host PRIVATE poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
 if(WIN32)
   target_link_libraries(pokox_host PRIVATE ws2_32)
 endif()
 
 add_executable(pokox_host_test
-  server/host/tests/unit/host_test.cpp
-  mute/src/state/state.cpp)
+  server/host/tests/unit/host_test.cpp)
 target_include_directories(pokox_host_test
   PRIVATE server/host/include server/authority/include server/matchmaker/include
           server/net/include server/identity/include mute/include)
 target_compile_features(pokox_host_test PRIVATE cxx_std_20)
 set_target_properties(pokox_host_test PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(pokox_host_test PRIVATE poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
 if(WIN32)
   target_link_libraries(pokox_host_test PRIVATE ws2_32)
 endif()
@@ -1747,24 +1747,24 @@ add_executable(pokox_ws_client client/windows/net/control/examples/connect_demo.
 target_link_libraries(pokox_ws_client PRIVATE poko_client_control)
 
 add_executable(pokox_client_control_test
-  client/windows/net/control/tests/unit/session_client_test.cpp
-  mute/src/state/state.cpp)
+  client/windows/net/control/tests/unit/session_client_test.cpp)
 target_include_directories(pokox_client_control_test
   PRIVATE server/host/include server/authority/include server/matchmaker/include
           server/net/include server/identity/include mute/include)
-target_link_libraries(pokox_client_control_test PRIVATE poko_client_control)
+target_link_libraries(pokox_client_control_test
+  PRIVATE poko_client_control poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
 target_compile_features(pokox_client_control_test PRIVATE cxx_std_20)
 set_target_properties(pokox_client_control_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME pokox_client_control_test COMMAND pokox_client_control_test)
 set_tests_properties(pokox_client_control_test PROPERTIES TIMEOUT 30)
 
 add_executable(pokox_client_reconnect_test
-  client/windows/net/control/tests/unit/session_reconnect_test.cpp
-  mute/src/state/state.cpp)
+  client/windows/net/control/tests/unit/session_reconnect_test.cpp)
 target_include_directories(pokox_client_reconnect_test
   PRIVATE server/host/include server/authority/include server/matchmaker/include
           server/net/include server/identity/include mute/include)
-target_link_libraries(pokox_client_reconnect_test PRIVATE poko_client_control)
+target_link_libraries(pokox_client_reconnect_test
+  PRIVATE poko_client_control poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
 target_compile_features(pokox_client_reconnect_test PRIVATE cxx_std_20)
 set_target_properties(pokox_client_reconnect_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME pokox_client_reconnect_test COMMAND pokox_client_reconnect_test)
@@ -2113,7 +2113,7 @@ target_include_directories(poko_studio_min
   PUBLIC studio/windows/scene_editor/include)
 target_compile_features(poko_studio_min PUBLIC cxx_std_20)
 set_target_properties(poko_studio_min PROPERTIES CXX_EXTENSIONS OFF)
-target_link_libraries(poko_studio_min PUBLIC poko_scene)
+target_link_libraries(poko_studio_min PUBLIC poko_scene poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
 
 add_executable(pokox_studio_min
   studio/windows/scene_editor/main.cpp)
@@ -2756,3 +2756,34 @@ if(WIN32)
   target_compile_features(poko_publishing_source_mirror PUBLIC cxx_std_20)
   set_target_properties(poko_publishing_source_mirror PROPERTIES CXX_EXTENSIONS OFF)
 endif()
+
+# Demo distribution packaging (clean-folder zip): installs runnable binaries,
+# SDL3 runtime DLL (when built with SDL), and the arena demo assets at the
+# archive root so `pokox_demo_window` runs directly from an extracted folder.
+install(TARGETS pokox pokox_host RUNTIME DESTINATION .)
+if(TARGET pokox_studio_min)
+  install(TARGETS pokox_studio_min RUNTIME DESTINATION .)
+endif()
+if(POKO_WITH_SDL_PLATFORM AND TARGET pokox_demo_window)
+  install(TARGETS pokox_demo_window RUNTIME DESTINATION .)
+  if(WIN32)
+    install(FILES
+      "${CMAKE_CURRENT_BINARY_DIR}/SDL3.dll"
+      DESTINATION . OPTIONAL)
+    install(FILES
+      "${CMAKE_CURRENT_SOURCE_DIR}/SDL3.dll"
+      DESTINATION . OPTIONAL)
+  endif()
+endif()
+install(FILES
+  assets/arena_floor.pmes
+  assets/goal_pad.pmes
+  assets/pillar.pmes
+  DESTINATION assets)
+install(FILES assets/scenes/arena_demo.pkx DESTINATION assets/scenes)
+install(FILES assets/rules/demo_arena_score.mute DESTINATION assets/rules)
+
+set(CPACK_GENERATOR "ZIP")
+set(CPACK_PACKAGE_NAME "PokoX-Demo")
+set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
+include(CPack)

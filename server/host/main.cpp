@@ -47,6 +47,7 @@ std::uint64_t elapsed_ms_since(const std::chrono::steady_clock::time_point& t0) 
 int main(int argc, char** argv) {
   poko::host::HostConfig cfg;
   std::string schema_path;
+  std::string rule_path;
 
   std::uint16_t port = 7777;
   std::uint16_t ws_port = 7778; // 0 disables the WebSocket listener
@@ -81,11 +82,14 @@ int main(int argc, char** argv) {
     } else if (arg == "--schema") {
       schema_path = next();
       if (schema_path.empty()) { std::cerr << "--schema needs a path\n"; return 2; }
+    } else if (arg == "--rule") {
+      rule_path = next();
+      if (rule_path.empty()) { std::cerr << "--rule needs a path\n"; return 2; }
     } else if (arg == "--secret") {
       cfg.ticket_secret = next();
     } else if (arg == "--help" || arg == "-h") {
       std::cout << "usage: pokox_host [--port N] [--ws-port N] [--tick-hz N] [--slots N]"
-                   " [--schema file] [--secret S]   (secret falls back to $POKO_TICKET_SECRET,"
+                   " [--schema file] [--rule file] [--secret S]   (secret falls back to $POKO_TICKET_SECRET,"
                    " --ws-port 0 disables the WebSocket listener)\n";
       return 0;
     } else {
@@ -127,7 +131,19 @@ int main(int argc, char** argv) {
     return 2;
   }
 
+  if (!rule_path.empty()) {
+    std::ifstream rin(rule_path, std::ios::binary);
+    if (!rin) { std::cerr << "error: cannot read rule " << rule_path << "\n"; return 2; }
+    std::stringstream rss;
+    rss << rin.rdbuf();
+    cfg.rule_source = rss.str();
+  }
+
   poko::host::HostServer host(std::move(cfg));
+  if (!host.config().rule_source.empty() && !host.rule_loaded()) {
+    std::cerr << "error: Mute rule compile failed: " << host.rule_error() << "\n";
+    return 2;
+  }
   for (std::uint32_t i = 1; i <= std::min<std::uint32_t>(host.config().platform_slots,
                                                          poko::matchmaker::SlotRegistry::kPlatformSlotsPerGame);
        ++i) {
