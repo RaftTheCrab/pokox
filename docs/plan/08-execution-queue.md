@@ -323,3 +323,25 @@ Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-bound
 - **Lane:** E (`backend/`) + Web | **Depends On:** `V1-10`, `V1-11`, `V2-08`
 - **Invariants:** Payouts require `Step-Up` KYC + conserved ledger (`G10`); AI triage only queues/prioritizes for 2-moderator approval (`G13`).
 - **Verify:** Payout ledger conservation + moderation triage audit tests pass.
+
+---
+
+## Part 5 — LiveOps, AI Discovery & Disaster Recovery (`OPS-01`–`OPS-03`)
+
+### `OPS-01` — Sandboxed `PokoBot` Support & Qdrant Semantic Discovery
+- **Lane:** E (`backend/`) + Web | **Depends On:** `WEB-02`, `BE-04`
+- **Files:** `server/ops/`, `backend/storage/qdrant/`, `web/`
+- **Invariants:** `PokoBot` has zero access to JWTs, ledger, or moderation overrides (`29-ai-features-poko-bot-and-discovery.md`); Qdrant excludes `taken_down` games (`resolve_live()`).
+- **Verify:** `pokox_ops_poko_bot_test` + prompt-injection negative tests + Qdrant discovery filter tests pass.
+
+### `OPS-02` — Seasonal Events, Cross-Game Achievements & Zero-PII Analytics
+- **Lane:** E (`backend/`) + B (`server/ops/`, `server/identity/`) | **Depends On:** `BE-01`, `V1-02`
+- **Files:** `server/ops/`, `server/identity/`, `backend/workers/telemetry/`
+- **Invariants:** Event schedules use signed server UTC only; zero PII/IPs in analytics (`30-liveops-events-seasons-and-analytics.md`).
+- **Verify:** `pokox_ops_seasonal_events_test`, `pokox_ops_news_test`, `pokox_identity_cross_game_achievements_test`, `test_telemetry_gate.py`.
+
+### `OPS-03` — DR Game-Day Drills & 1,000+ CCU Scale Verification
+- **Lane:** E (`backend/tests/chaos/`, `backend/tests/load/`) | **Depends On:** `BE-06`
+- **Files:** `backend/tests/chaos/`, `backend/tests/load/`, `backend/infra/`
+- **Invariants:** `RPO <= 5 min`, `RTO <= 15 min` on DB failover; `1,200 CCU` autoscale keeps `SUM(delta) == 0` (`31-disaster-recovery-and-scale-testing.md`).
+- **Verify:** Staging DB failover, region-outage, and `10x` traffic-spike drills pass.
