@@ -42,6 +42,7 @@ public:
     std::uint32_t version = 0;
     std::uint64_t last_accepted_tick = 0; // the game plane's resume point
     bool active = true;                   // a departed player ends the session
+    std::uint64_t nonce_seq = 0;          // monotonic salt so same-tick reconnects never collide
     std::map<std::uint32_t, std::uint64_t> outstanding_nonces; // client id -> latest issued credential
   };
 
@@ -143,7 +144,10 @@ public:
 
     r.kind = Result::Kind::reconnected;
     r.resume_tick = s.last_accepted_tick; // same tick: the plane resumes exactly here
-    r.ticket = signer_.issue(s.session_id, s.slot_id, s.version, now_tick, client_id);
+    do {
+      ++s.nonce_seq;
+      r.ticket = signer_.issue(s.session_id, s.slot_id, s.version, now_tick, client_id, s.nonce_seq);
+    } while (r.ticket.nonce == 0 || used_nonces_.count(NonceKey{session_id, r.ticket.nonce}) != 0);
     s.outstanding_nonces[client_id] = r.ticket.nonce;
     return r;
   }

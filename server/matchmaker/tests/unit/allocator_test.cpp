@@ -87,6 +87,7 @@ int main() {
         "rewritten expires_tick cannot extend a ticket (expiry derives from MAC-covered issued_tick)");
   const auto t2 = signer.issue(42, 2, 7, 1000);
   check(t2.nonce == t1.nonce && t2.mac == t1.mac, "ticket issuance is deterministic");
+  check(signer.issue(42, 2, 7, 1000, 0, 1).nonce != t1.nonce, "nonce changes with the salt");
   check(signer.issue(42, 2, 7, 1001).nonce != t1.nonce, "nonce changes with the tick");
 
   // Tamper: a flipped session id (or MAC bit) fails closed as bad_mac.

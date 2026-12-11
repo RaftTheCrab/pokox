@@ -111,9 +111,6 @@ inline std::array<std::uint8_t, 16> poly1305_mac(const std::uint8_t* m, std::siz
   for (int i = 0; i < 4; ++i) pad[i] = load32_le(&key[16 + 4 * i]);
   h[0] = h[1] = h[2] = h[3] = h[4] = 0;
 
-  const std::uint64_t s1 = std::uint64_t(r[1]) * 5, s2 = std::uint64_t(r[2]) * 5,
-                      s3 = std::uint64_t(r[3]) * 5, s4 = std::uint64_t(r[4]) * 5;
-
   auto blocks = [&](const std::uint8_t* m_, std::size_t n_, std::uint32_t hbit) {
     while (n_ >= 16) {
       // Plain 26-bit little-endian limb decode; the | hbit carries the

@@ -139,10 +139,11 @@ class FloatEnvironment {
   }
 };
 template<class F> bool supported_float() {
-  if (!POKO_MUTE_FP_FLAGS_CONFIGURED || !std::numeric_limits<F>::is_iec559 || std::numeric_limits<F>::radix!=2 ||
-      std::numeric_limits<F>::has_denorm!=std::denorm_present || FLT_EVAL_METHOD!=0 || std::fegetround()!=FE_TONEAREST) return false;
-  if constexpr (sizeof(F)==4) { if (std::numeric_limits<F>::digits!=24) return false; }
-  else if constexpr (sizeof(F)==8) { if (std::numeric_limits<F>::digits!=53) return false; }
+  if constexpr (!POKO_MUTE_FP_FLAGS_CONFIGURED || !std::numeric_limits<F>::is_iec559 || std::numeric_limits<F>::radix!=2 ||
+      std::numeric_limits<F>::has_denorm!=std::denorm_present || FLT_EVAL_METHOD!=0) return false;
+  if (std::fegetround()!=FE_TONEAREST) return false;
+  if constexpr (sizeof(F)==4) { if constexpr (std::numeric_limits<F>::digits!=24) return false; }
+  else if constexpr (sizeof(F)==8) { if constexpr (std::numeric_limits<F>::digits!=53) return false; }
   else return false;
   // Probe arithmetic rounding as well as fegetround: on some systems the
   // scalar execution unit can be configured independently of the fenv query.

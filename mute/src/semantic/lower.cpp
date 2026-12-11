@@ -189,8 +189,9 @@ class Lowerer {
     // Populate declared predecessor lists for the verifier.
     for (std::size_t i=0;i<fn_.blocks.size();++i) {
       auto p=preds_of(i);
-      fn_.blocks[i].preds.assign(p.begin(),p.end());
-      for (auto& x:fn_.blocks[i].preds) ++x; // store 1-based ids
+      fn_.blocks[i].preds.clear();
+      fn_.blocks[i].preds.reserve(p.size());
+      for (std::size_t idx:p) fn_.blocks[i].preds.push_back(static_cast<std::uint32_t>(idx+1)); // store 1-based ids
     }
   }
   Val eval(std::size_t ei) {
