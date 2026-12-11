@@ -108,10 +108,22 @@ Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-bound
 - **Verify:** `pokox_client_chunk_cache_test`, `pokox_client_patcher_test`, `pokox_publishing_publish_gate_test`, `pokox_publishing_delta_patch_test`.
 
 ### `V1-09` — Formal Security Pass (`PENT-01`–`07` → `G18`)
-- **Lane:** B (`server/tests/security/`) | **Depends On:** `V1-07`, `V1-08`
+- **Lane:** B (`server/tests/security/`) | **Depends On:** `V1-07`, `V1-08`, `SEC-01`, `SEC-02`
 - **Files:** `server/tests/security/`, `tools/verify/`
-- **Invariants:** All 7 PENT rows (`07-v1-infra-security-and-g18.md`) tested under ASan & live host with `0` sanitizer/exploit failures.
+- **Invariants:** All 7 PENT domains (`28-pentest-playbook-and-anti-hack.md`) tested under ASan & live host with `0` sanitizer/exploit failures.
 - **Verify:** `pokox_red_team_suite` + extended PENT harness under ASan.
+
+### `SEC-01` — Anti-DDoS, Slowloris, Pre-Auth Drop & Rate-Limit Suite
+- **Lane:** B + Backend (`server/host/`, `backend/workers/ratelimit/`) | **Depends On:** `BE-02`
+- **Files:** `server/host/include/poko/host/ws_host.hpp`, `host.hpp`, `backend/workers/ratelimit/`, `backend/tests/load/`
+- **Invariants:** `5 s` WS handshake deadline, `kMaxPeersPerIp`, zero-amplification pre-auth drops, queue dedup, and `429` Valkey rate limits (`27-anti-ddos-and-edge-defense.md`).
+- **Verify:** `500`-socket Slowloris + `10,000 pkt/s` garbage flood + `50 req/s` rate-limit tests pass under ASan with flat RSS.
+
+### `SEC-02` — 7-Domain Pentest & Parser Fuzzing Harness (`PENT-01`–`07`)
+- **Lane:** B + C + Web (`server/tests/security/`, `tools/verify/`) | **Depends On:** `V1-08`, `WEB-06`
+- **Files:** `server/tests/security/`, `mute/tests/`, `engine/resource/tests/`, `tools/verify/`
+- **Invariants:** Cover all 7 domains in `28-pentest-playbook-and-anti-hack.md` (network/framing, auth/tickets, Mute VM + `.pkx`/`.pmes`/`.ktx2` fuzzing, economy races, OWASP web, supply chain, SSRF/secrets).
+- **Verify:** `10,000+` fuzz iterations under ASan/UBSan + OWASP scan + `pokox_red_team_suite` pass; report saved in `artifacts/pentest-v1/`.
 
 ### `V1-10` — Live Economy Faucets/Sinks & Exchange UI (`G9`, `G10`, `G14`)
 - **Lane:** B + A | **Depends On:** `V1-02`, `V1-07`
@@ -138,7 +150,7 @@ Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-bound
 - **Verify:** Green CI run on PR and release tag.
 
 ### `V1-14` — V1.0 Release Candidate Sign-Off (`G1`–`G18`)
-- **Lane:** Coordinator | **Depends On:** `V1-01`–`V1-13`, `V1-15`–`V1-19`, `BE-01`–`BE-06`
+- **Lane:** Coordinator | **Depends On:** `V1-01`–`V1-13`, `V1-15`–`V1-19`, `BE-01`–`BE-06`, `SEC-01`–`SEC-02`
 - **Files:** `artifacts/`, `CMakeLists.txt`
 - **Invariants:** Every gate `G1`–`G18` has fresh, post-edit evidence in `artifacts/` per [`14-v1-release-and-ops-runbook.md`](14-v1-release-and-ops-runbook.md).
 - **Verify:** Release artifacts built, clean-folder tested, and signed off.
