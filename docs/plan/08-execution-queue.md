@@ -142,3 +142,87 @@ Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-bound
 - **Files:** `artifacts/`, `CMakeLists.txt`
 - **Invariants:** Every gate `G1`–`G18` has fresh, post-edit evidence in `artifacts/` per [`14-v1-release-and-ops-runbook.md`](14-v1-release-and-ops-runbook.md).
 - **Verify:** Release artifacts built, clean-folder tested, and signed off.
+
+---
+
+## Part 3 — Website & Web Portal (`WEB-01`–`WEB-06`)
+
+### `WEB-01` — Public Landing, Download Mirror & SHA-256 Checksums
+- **Lane:** Web + Coordinator | **Depends On:** `V1-08`
+- **Files:** `web/`, `server/publishing/` (`client_latest`, `installer_mirror`)
+- **Invariants:** Serve downloads strictly over HTTPS with published SHA-256 checksums (`16-website-and-web-portal.md`); zero unverified mirrors.
+- **Verify:** Clean browser download of Windows ZIP & Android APK matches published SHA-256.
+
+### `WEB-02` — Live Server Status & Capacity Page (`/status`)
+- **Lane:** Web + B | **Depends On:** `V1-07`
+- **Files:** `web/`, `server/ops/` (`capacity_page`)
+- **Invariants:** Read-only cached status endpoint; rate-limited; never leaks internal host IPs/secrets.
+- **Verify:** `pokox_ops_capacity_page_test` + live `/status` renders regional CCU.
+
+### `WEB-03` — Web Auth (Firebase JWT + `HttpOnly` Sessions + CSRF)
+- **Lane:** Web + B | **Depends On:** `V1-07`
+- **Files:** `web/`, `server/identity/`
+- **Invariants:** `HttpOnly; Secure; SameSite=Lax` cookies, CSRF tokens on all mutations, strict CSP & HSTS headers (`15-security-threat-model-and-tests.md`).
+- **Verify:** Auth-boundary & CSRF negative tests pass.
+
+### `WEB-04` — Creator Dashboard (API Keys, Submissions, Revenue)
+- **Lane:** Web + B | **Depends On:** `WEB-03`, `V1-08`, `V1-10`
+- **Files:** `web/`, `server/publishing/developer_api_keys`, `studio/shared/revenue/`
+- **Invariants:** Requires `Device` trust (`G5`); scoped API keys hashed at rest; zero secret echo after creation.
+- **Verify:** `pokox_publishing_developer_api_keys_test` + `pokox_studio_revenue_dashboard_test` + Playwright E2E.
+
+### `WEB-05` — Moderator Console (`/app/mod` — Replay Clips & 2-Mod Audit)
+- **Lane:** Web + B | **Depends On:** `WEB-03`, `V1-11`
+- **Files:** `web/`, `server/moderation/`
+- **Invariants:** Requires `Step-Up` moderator role; single moderator cannot finalize takedown (`G13`).
+- **Verify:** E2E 2-moderator approval flow passes; single-mod attempt rejected.
+
+### `WEB-06` — Automated Web Security Scan (OWASP / CSP / Auth Boundaries)
+- **Lane:** Coordinator | **Depends On:** `WEB-01`–`WEB-05`
+- **Files:** `tools/verify/`
+- **Invariants:** Zero high/critical OWASP findings; CSP, HSTS, `nosniff`, and rate limits verified on staging.
+- **Verify:** Security scan report saved in `artifacts/web-security-scan.md`.
+
+---
+
+## Part 4 — Version 2.0 Expansion (`V2-01`–`V2-08`)
+
+### `V2-01` — Multi-Region Matchmaker & >20-CCU Instanced Sharding
+- **Lane:** B | **Depends On:** `V1-14`
+- **Invariants:** Preserve deterministic allocation tie-breaking; enforce per-region CCU limits.
+- **Verify:** Multi-region allocation + cross-region latency tests pass.
+
+### `V2-02` — Cross-Slot State Migration
+- **Lane:** B + C | **Depends On:** `V2-01`
+- **Invariants:** Atomic handoff of authority state + replay window without nonce reuse or item duplication.
+- **Verify:** Live slot-drain migration soak passes with 0 state loss.
+
+### `V2-03` — Order Book V2 (Full Limit Order Exchange)
+- **Lane:** B | **Depends On:** `V1-10`, `V1-14`
+- **Invariants:** Strict double-entry Pokoin/share conservation (`G10`) + anti-wash-trading checks.
+- **Verify:** 1M-order matching + adversarial burst conservation tests pass.
+
+### `V2-04` — Next-Gen GPU Renderer (Path Tracing, GI, Neural Upscaling)
+- **Lane:** C | **Depends On:** `V1-14`
+- **Invariants:** Feature-gated behind capability tiers (`G15`) with clean A-tier fallback.
+- **Verify:** Visual golden comparisons + fallback tests pass on GPU & software Vulkan.
+
+### `V2-05` — VR / XR Stereo Render & 6-DoF Input
+- **Lane:** C + A | **Depends On:** `V2-04`
+- **Invariants:** Fixed-timestep simulation decoupled from stereo frame rate.
+- **Verify:** VR stereo pass + spatial UI interaction tests pass.
+
+### `V2-06` — Full SVG / HTML UI Import in Studio
+- **Lane:** C | **Depends On:** `V1-04`, `V1-14`
+- **Invariants:** Strict parser bounds & sanitization (zero script execution from imported HTML/SVG).
+- **Verify:** Malformed SVG/HTML fuzzing under ASan + round-trip UI tests pass.
+
+### `V2-07` — Third-Party Identity Providers (Steam, Discord, Apple, Google)
+- **Lane:** B + Web | **Depends On:** `V1-07`, `WEB-03`
+- **Invariants:** Provider tokens verified server-side; linked accounts preserve `Step-Up` & revocation (`revocation_gate_test`).
+- **Verify:** Provider link/unlink/revocation integration tests pass.
+
+### `V2-08` — Creator Marketplace & 15+ Locale Expansion
+- **Lane:** Web + B + C | **Depends On:** `V2-03`, `V1-12`
+- **Invariants:** Signed asset bundles, automated revenue splits, RTL & font fallback verified across all locales.
+- **Verify:** Marketplace purchase/download + pseudo-l10n CI checks pass.
