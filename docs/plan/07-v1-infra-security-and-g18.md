@@ -1,25 +1,34 @@
 # 07 — V1.0 Infrastructure, Live Ops & Security (`G18`)
 
-## 1. Public Server & TLS (`wss://`)
+This spec covers **V1-07** through **V1-09**: hardening the server, delivery pipeline, moderation, and completing `PENT-01`–`07`.
 
-Currently `pokox_host` listens on plain `ws://` (`--ws-port 7778`) and UDP (`--port 7777`).
-- Put a **TLS reverse proxy** (Caddy or Nginx with Let's Encrypt) in front of `pokox_host --ws-port` for public `wss://` connections.
-- Update `SessionClient` / client launcher to support `wss://` (or TLS-terminated endpoints) and verify reconnection over TLS.
-- Configure `systemd` service, log rotation, crash restarts, and `--secret` loaded from environment (`$POKO_TICKET_SECRET`) with `0600` permissions.
+## 1. Production VPS & TLS (`wss://`) (`V1-07`)
 
-## 2. Live Delivery, Economy & Moderation (`G8`, `G12`, `G13`, `MOD-05`)
+- **TLS Termination:** Place Caddy (or Nginx) in front of `pokox_host --ws-port 7778`:
+  - Public clients connect over `wss://play.poko.example/ws` -> proxied to `127.0.0.1:7778`.
+  - Update `SessionClient` (`client/windows/net/control/`) to support TLS/Schannels or a TLS wrapper when `wss://` is configured.
+- **Authentication:**
+  - Replace dev-mode trust-any-UID `SIGNIN <uid>` with real Firebase ID token JWT verification at the Worker/Host boundary (`server/identity/`).
+  - Enforce key rotation (`old/idn-08-key-rotation-drill.md`) and kill-switch (`old/idn-07-kill-switch-test.md`) in production config.
+- **Operations:**
+  - `systemd` unit for `pokox_host` with `POKO_TICKET_SECRET` loaded from `/etc/poko/host.env` (`chmod 0600`), automatic restart, and structured logging.
 
-- Stand up the GitHub Releases / object-store mirror (`PUB-01`–`PUB-09`) so `pokox.exe` auto-updates via chunked delta patching (`G8`).
-- Enable real Firebase Auth token verification on the Worker/Matchmaker boundary (replacing test-only `SIGNIN <uid>` trust in production).
-- Complete `MOD-05` and verify two-moderator approval + immutable audit logs (`G13`) in the live ops flow.
+## 2. Live Patcher, Publishing & Moderation (`V1-08`)
 
-## 3. Formal Security Pass (`PENT-01`–`PENT-07` → Gate `G18`)
+- **Auto-Updater (`G8`):**
+  - Wire `pokox.exe` startup to `client/windows/update/manifest` + `client/windows/core/patcher` + `poko_publishing_github_release` / `delta_patch`.
+  - Verify 1,000-point chunk resume (`G8`) against a real HTTP/GitHub Release endpoint.
+- **Publish Pipeline & Moderation (`G12`, `G13`, `MOD-05`):**
+  - Implement `MOD-05` (remaining moderation workflow/appeal hook) and connect `poko_publishing_publish_gate` (`G12`) + `poko_publishing_release_registry` (`G13`, 2-moderator approval + immutable audit log).
 
-`pokox_red_team_suite` covers baseline automated checks, but **G18** requires formal verification and evidence for all 7 `PENT` rows:
-- **PENT-01:** Auth / ticket / session hijack & replay tests against live `pokox_host`.
-- **PENT-02:** Network fuzzing (malformed WebSocket frames, oversized CBOR, truncated UDP datagrams) under AddressSanitizer.
-- **PENT-03:** Mute VM sandbox escape / infinite loop / memory exhaustion / hostcall capability bypass audit.
-- **PENT-04:** Economy duplication, negative-amount, idempotency race, and exchange manipulation audit.
-- **PENT-05:** Publish pipeline tampering (forged manifest signature, path traversal in `.pkx` / `.pmes`).
-- **PENT-06:** Bot / rate-limit / anti-automation checks on `SIGNIN`, `JOIN`, and economy faucets.
-- **PENT-07:** Production readiness checklist (secrets rotation `idn-08`, kill-switch `idn-07`, monitoring/alerts).
+## 3. Formal Security Pass (`PENT-01`–`PENT-07` → Gate `G18`) (`V1-09`)
+
+| ID | Target | Verification Method |
+|---|---|---|
+| **PENT-01** | Auth, tickets, session hijack | Live exploit script against `pokox_host`: replay spent nonces, forge HMAC, steal another user's `session_id`, expired tickets |
+| **PENT-02** | Network parser fuzzing | Mutated/truncated/oversized WebSocket frames (`F-07` unmasked, invalid opcodes), malformed CBOR, and fuzzed UDP datagrams under ASan |
+| **PENT-03** | Mute VM sandbox | Malicious `.mute` scripts: infinite loops (budget trap), deep recursion (`max_call_depth`), integer overflow, denied hostcall capabilities |
+| **PENT-04** | Economy & Exchange | Concurrent duplicate `idem_key` bursts, negative/overflow amounts, offline Pokoin grant attempts (`G9`), 100-trader conservation (`G14`) |
+| **PENT-05** | Publish & Asset supply chain | Path traversal in `.pkx`/`.pmes` keys, oversized KTX2/PMES headers, tampered manifest signatures (`PUB-03`) |
+| **PENT-06** | Bot & DoS rate limits | Connection flood, `SIGNIN`/`JOIN` spam, queue exhaustion against `pokox_host` |
+| **PENT-07** | Production readiness | Secret rotation drill (`idn-08`), emergency kill-switch (`idn-07`), backup/restore, and monitoring alerts |

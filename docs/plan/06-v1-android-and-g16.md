@@ -1,21 +1,31 @@
 # 06 — V1.0 Android Slice A & Gate G16 (30 fps)
 
-**Current state:** `com.poko.client` (`app-debug.apk`) passes all Compose UI shell, rotation, lifecycle, and touch-to-JNI smoke checks on physical hardware (`aykbwsgikzheyp7x`, Android 16). However, it only renders the Compose shell + native handle counter, not the actual 3D Slice A game.
+This spec covers **V1-05** and **V1-06**: moving Android from a UI-shell smoke test to a real 30 fps playable client.
 
-## 1. Wire Native Slice A Render Loop into `SurfaceView`
+## 1. Current Android Baseline
 
-- Connect `client/android/jni/src/poko_jni_bridge.cpp` to the real engine render loop (GLES3 / Vulkan backend + `Poko` assets).
-- Run a fixed-timestep simulation (`60 Hz` or `30 Hz` physics/Mute tick) decoupled from presentation, matching Windows determinism (`G2`).
-- Map Android touch gestures (virtual joystick / drag-orbit / tap-action) to the same input path used by Windows.
+- `client/android/app/src/main/kotlin/com/poko/client/PokoActivity.kt` & `PokoShellChrome.kt` render Compose navigation (`PokoX`, `Library`, `Store`, `Social`) over an embedded `SurfaceView`.
+- `client/android/jni/src/poko_jni_bridge.cpp` manages the opaque native handle (`SHL-15`), surface lifecycle (`SHL-16`), and pause/resume/kill (`SHL-17`).
+- Tested on `aykbwsgikzheyp7x` (Android 16) via `tools/android/smoke.py`: all lifecycle, input, rotation, and accessibility checks pass.
 
-## 2. Release Build & Real 30 fps Profiling (`G16`)
+## 2. Native Slice A Render & Simulation Loop (`V1-05`)
 
-- Profile a **Release** APK (not Debug) on physical Android 11+ hardware (`aykbwsgikzheyp7x` and a baseline Android 11 device if available).
-- Measure **both** UI/Compose (`dumpsys gfxinfo`) and native `SurfaceView` / Vulkan/GLES frame times over a 60-second active gameplay run:
-  - Target: **>= 30 fps** sustained (`p95 <= 33.3 ms`, `0` ANRs, `0` thermal/OOM crashes).
-- Save reproducible logs and frame traces under `artifacts/android-g16/`.
+- **Fixed-timestep thread in `poko_jni_bridge.cpp`:**
+  - Drive simulation ticks (`poko_physics` + `poko_mute_program` + `poko_studio_ui_document`) on a deterministic `30 Hz` / `60 Hz` accumulator.
+  - Render via GLES 3.0 (`opengl_clear_faults` / GLES backend) or Android Vulkan (`ANativeWindow`) into the `SurfaceView` `EGLSurface` / swapchain.
+- **Touch Controls:**
+  - Map `MotionEvent` (drag / tap / multi-touch) through `nativeOnTouch` into `ui_events` (for Slice A Bakery taps/buttons) and virtual joystick (for Slice B Playground movement).
+- **Asset Bundling:**
+  - Package `assets/sprites/bakery/`, `assets/ui/bakery/`, `assets/characters/Poko.pmes`, and `assets/scenes/arena_demo.pkx` into `client/android/app/src/main/assets/` via Gradle task.
 
-## 3. Android Distribution Readiness
+## 3. Release Profiling & Gate G16 Verification (`V1-06`)
 
-- Signed release `.apk` / `.aab` config (`client/android/build/signing/`).
-- Sideload & update verification (`pokox_publishing_apk_sideload_test` path).
+- **Build:** `./gradlew assembleRelease` (R8/ProGuard enabled, C++ `-O2` / `NDEBUG`, stripped symbols).
+- **Test Harness (`tools/android/perf_g16.py`):**
+  1. Install Release APK on physical Android 11+ device(s).
+  2. Launch Slice A active gameplay (continuous animations + input taps for `60 s`).
+  3. Capture both `dumpsys gfxinfo com.poko.client` and native engine frame-time histogram (`poko_frame_stats`) via `logcat` / `adb`.
+  4. **Pass criteria (`G16`):**
+     - Sustained **>= 30 fps** (`p50 <= 16.6 ms`, `p95 <= 33.3 ms`).
+     - `0` ANRs, `0` native crashes, `< 150 MB` PSS memory, stable thermals over `60 s`.
+- **Cross-platform determinism (`G2`):** Compare tick hashes from Android arm64 against Windows x64 on the same Slice B input replay.
