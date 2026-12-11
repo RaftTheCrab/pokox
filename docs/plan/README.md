@@ -1,69 +1,12 @@
-# PokoX plan index
+# PokoX Active Plan
 
-This folder is the durable record of the PokoX planning sessions. Read `00-decision-log.md` first, then `01-roadmap-and-gates.md`, then `02-work-queue.md`. The remaining documents are the per-system specifications.
+The initial subsystem buildout specs, work queue, and architecture plans have been archived in [`old/`](old/README.md) as reference material.
 
-## Status
+## Active Documents
 
-Status is tracked per row in `02-work-queue.md` (next work) and `../eng-progress.md` (what landed and how it was verified); this index is not a status page. G6/G7 are not closed: AST-02 texture import and AST-05 fonts remain. The INF-02 Windows acceptance checks are still deferred by the owner. Work proceeds under the execution-order exception recorded in the work queue. No phase gate is waived. No product-ready application is implemented; no money in, no money out. See `../structure.md` for the layout and `../build.md` for build status.
+1. [`01-playable-demo-plan.md`](01-playable-demo-plan.md) — **Current focus:** turn the working engine, server, and UI pieces into a real, playable Windows multiplayer demo with a clean 3-screen UI.
+2. [`02-post-demo-roadmap.md`](02-post-demo-roadmap.md) — **Next phase:** Slice A/B game content, Android 30 fps (`G16`), and production security hardening (`G18`).
 
-## Current continuation
+## Reference Archive
 
-Continue from the first open row in `02-work-queue.md`; `../eng-progress.md` records what landed and how it was verified.
-
-## Reading order
-
-| Order | File | Purpose |
-|---|---|---|
-| 1 | `00-decision-log.md` | Every locked decision, including what was rejected |
-| 2 | `01-roadmap-and-gates.md` | Nine phases, hard gates, pre-mortem |
-| 3 | `02-work-queue.md` | Single ordered queue; first 20 tasks in execution order |
-| 4 | `03-architecture.md` | Services, tiers, topology, quota budget |
-| 5 | `04-mute.md` | Language and VM specification |
-| 6 | `05-pkb-validation.md` | Authority validation contract |
-| 7 | `06-network.md` | BitBuffer, frame, FEC, transports, lag reduction |
-| 8 | `07-matchmaker-and-servers.md` | Slots, donated nodes, queues, BYO |
-| 9 | `08-publishing-and-versions.md` | Pipeline, word versions, glyph table, GitHub releases |
-| 10 | `09-economy.md` | Ledger, R, activity proof, Exchange |
-| 11 | `10-moderation.md` | Poko Mod, hash keys, replay, appeals |
-| 12 | `11-engine.md` | Renderer, physics, feature tiers, tiny-task waves |
-| 13 | `12-app-interface.md` | egui C ABI, Kotlin JNI, 2008 skin |
-| 14 | `13-ui-maker.md` | In-game UI authoring tool |
-| 15 | `14-client.md` | Launcher, patcher, offline mode, lifecycle |
-| 16 | `15-assets.md` | Import, runtime formats, chunks, CDN |
-| 17 | `16-localization-a11y.md` | Strings, RTL, fonts, accessibility tree |
-| 18 | `17-identity-security.md` | Accounts, trust, anti-cheat, threat response |
-| 19 | `18-contributors.md` | Roles, onboarding, donor agreement, wordlist |
-| 20 | `19-economy-simulator.md` | Simulation and tuning loop |
-| 21 | `20-legal-privacy.md` | Legal documents, jurisdictions, data map |
-| 22 | `21-engine-core.md` | Module graph, main loop, time, jobs, memory, ECS, filesystem, console |
-| 23 | `22-engine-rhi.md` | RHI interface, resources, barriers, shader pipeline, passes |
-| 24 | `23-engine-renderer.md` | Materials, camera, culling, lighting, shadows, post stack |
-| 25 | `24-engine-physics.md` | Fixed-point solver, broadphase, narrowphase, joints, determinism |
-| 26 | `25-engine-audio.md` | Mixer graph, codecs, spatial audio, voice chat |
-| 27 | `26-engine-animation.md` | Skeletons, clips, state machines, blend trees, IK |
-| 28 | `27-engine-scene.md` | Scene graph, prefabs, serialization, streaming, editor integration |
-| 29 | `28-engine-diagnostics.md` | Profiler, debug draw, replay, console, crash handler |
-| 30 | `30-mute-v1-completion.md` | Proposed language, optimizer, game APIs and v1 completion gate |
-
-`11-engine.md` remains the capability contract (tiers and decisions). Documents 21–28 are the implementation-level engine specs that expand it.
-
-## Known shallow areas
-
-These are specified at a high level but not yet at implementation depth:
-
-- Studio editor internals beyond the UI maker: scene editor gizmos, timeline, asset browser
-- Full game design documents for Poko Bakery and Poko Playground
-- CI/CD release process and repository branching strategy
-- Detailed wireframes for every client, Studio and Mod screen
-- Community guideline taxonomy with examples
-- Device support matrix and input device support
-- Glossary and error-code registry
-
-## Non-negotiable rules
-
-1. If cross-platform state hashes differ, stop. Nothing above that gate is trustworthy.
-2. One game finished (Poko Bakery) before any new subsystem.
-3. Counsel review before donors, Exchange or privacy policy ship.
-4. No money enters or leaves PokoX. Contribution rewards are reputation only.
-5. Published `.pkx` artifacts are signed. Unsigned local imports never go online.
-6. Every feature ships with its ceiling in the same commit as the feature.
+- [`old/`](old/README.md) — Original design specs (`00`–`31`), work queue (`02-work-queue.md`), and gate definitions (`01-roadmap-and-gates.md`).
