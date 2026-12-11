@@ -138,10 +138,50 @@ Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-bound
 - **Verify:** Green CI run on PR and release tag.
 
 ### `V1-14` — V1.0 Release Candidate Sign-Off (`G1`–`G18`)
-- **Lane:** Coordinator | **Depends On:** `V1-01`–`V1-13`, `V1-15`–`V1-19`
+- **Lane:** Coordinator | **Depends On:** `V1-01`–`V1-13`, `V1-15`–`V1-19`, `BE-01`–`BE-06`
 - **Files:** `artifacts/`, `CMakeLists.txt`
 - **Invariants:** Every gate `G1`–`G18` has fresh, post-edit evidence in `artifacts/` per [`14-v1-release-and-ops-runbook.md`](14-v1-release-and-ops-runbook.md).
 - **Verify:** Release artifacts built, clean-folder tested, and signed off.
+
+---
+
+## Part 2B — Backend Control Plane, Storage & Infra (`BE-01`–`BE-06`)
+
+### `BE-01` — Postgres (`0001`–`0006`) + Valkey + R2 Storage Adapters
+- **Lane:** Backend (`backend/storage/`) | **Depends On:** `D22-08`
+- **Files:** `backend/storage/postgres/`, `backend/storage/valkey/`, `backend/storage/r2/`, `backend/storage/d1/`
+- **Invariants:** `migrate.sh` idempotent; `SERIALIZABLE` ledger with unique `idem_key` (`G10`); immutable `audit_events` (`0005_audit_immutable.sql`, `G13`); R2 bundles content-addressed.
+- **Verify:** `backend/tests/integration/` passes against real Postgres 18.6 + Valkey + local R2.
+
+### `BE-02` — Edge Gateway, Rate Limiter & Auth Worker (`workers/edge`, `ratelimit`, `auth`)
+- **Lane:** Backend (`backend/workers/`) | **Depends On:** `BE-01`
+- **Files:** `backend/workers/edge/`, `backend/workers/ratelimit/`, `backend/workers/auth/`
+- **Invariants:** Verify Firebase JWT `aud`/`iss`/`exp` + Valkey revocation; enforce per-IP/user rate limits (`24-backend-control-plane-and-workers.md`); strict CSP/HSTS headers.
+- **Verify:** `pytest backend/workers/auth/tests` + rate-limit `429` & forged-JWT integration tests pass.
+
+### `BE-03` — Matchmaker Control Worker (`workers/match`, `control`) & Cold-Slot `wake` Job
+- **Lane:** Backend (`backend/workers/`, `backend/jobs/`) | **Depends On:** `BE-02`
+- **Files:** `backend/workers/match/`, `backend/workers/control/`, `backend/jobs/wake/`
+- **Invariants:** Enforce `kPlatformCcuCap = 20` (`G11`); issue `30 s` HMAC tickets (`TicketSigner`) + single-use nonces (`F-08`); ignore slot-reported player counts on `/dev/slot/heartbeat`.
+- **Verify:** `1,000 req/s` `allocate` load test + `cold_start` wake test (`< 10 s`) pass.
+
+### `BE-04` — Economy, Publishing & Moderation Workers (`workers/economy`, `publishing`, `moderation`)
+- **Lane:** Backend (`backend/workers/`) | **Depends On:** `BE-01`, `BE-02`
+- **Files:** `backend/workers/economy/`, `backend/workers/publishing/`, `backend/workers/moderation/`
+- **Invariants:** Require `Idempotency-Key` on economy mutations (`G10`); enforce Ed25519 manifest signing (`G12`) and 2-moderator approval (`G13`).
+- **Verify:** `pytest` compliance gates (`test_economy_legal_gate.py`, `test_takedown_gate.py`, `test_moderation_gate.py`) + Postgres integration pass.
+
+### `BE-05` — Background Cron Jobs (`reconcile`, `r_compute`, `replay_flush`, `gdpr_erasure`, `backups`)
+- **Lane:** Backend (`backend/jobs/`) | **Depends On:** `BE-01`, `BE-04`
+- **Files:** `backend/jobs/reconcile/`, `backend/jobs/r_compute/`, `backend/jobs/replay_flush/`, `backend/jobs/gdpr_erasure/`, `backend/jobs/backups/`
+- **Invariants:** `reconcile` alerts `sev0` on any non-zero ledger diff; `gdpr_erasure` anonymizes PII while preserving `SUM(delta) == 0` (`25-backend-storage-and-jobs.md`).
+- **Verify:** `pytest backend/jobs/gdpr_erasure/tests/test_gdpr_erasure.py` + backup restore conservation drill pass.
+
+### `BE-06` — Backend IaC (`docker`, `k8s`/`edgegap`, `terraform`, `tls`) & Chaos/Load Suite
+- **Lane:** Backend (`backend/infra/`, `backend/observability/`, `backend/tests/`) | **Depends On:** `BE-03`, `BE-05`
+- **Files:** `backend/infra/`, `backend/observability/`, `backend/tests/load/`, `backend/tests/chaos/`
+- **Invariants:** Non-root containers, `0600` secrets, `wss://` TLS termination, `sev0`–`sev3` alerts wired (`26-backend-infra-chaos-and-load.md`).
+- **Verify:** Staging Terraform apply + `tests/load/` + `tests/chaos/` (`cold_start`, `failover`, `outage`) pass.
 
 ### `V1-15` — Presentation Audio, Character Animation & Game Feel
 - **Lane:** C (`engine/audio/`, `engine/animation/`) | **Depends On:** `V1-01`
