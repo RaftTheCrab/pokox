@@ -33,6 +33,7 @@ All original subsystem specifications, the legacy 313-row work queue, and early 
 - [`24-backend-control-plane-and-workers.md`](24-backend-control-plane-and-workers.md) — Stateless HTTP/Edge workers (`auth`, `match`, `economy`, `publishing`, `moderation`, `ratelimit`, `routing`) separate from `pokox_host`.
 - [`25-backend-storage-and-jobs.md`](25-backend-storage-and-jobs.md) — PostgreSQL `0001`–`0006` migrations, Valkey rate limits/cache, R2 content-addressed buckets, D1 words, and background cron jobs (`wake`, `reconcile`, `gdpr_erasure`).
 - [`26-backend-infra-chaos-and-load.md`](26-backend-infra-chaos-and-load.md) — Docker/K8s/Edgegap/Terraform IaC, `sev0`–`sev3` alerts, and backend unit/integration/load/chaos test suites.
+- [`31-disaster-recovery-and-scale-testing.md`](31-disaster-recovery-and-scale-testing.md) — RPO/RTO targets, 1,000+ CCU autoscaling math, and quarterly game-day chaos drills.
 
 ### Part 2C — Security, Anti-Hack, Anti-DDoS & Pentesting
 - [`15-security-threat-model-and-tests.md`](15-security-threat-model-and-tests.md) — Per-component security controls (network, VM, parsers, economy, web) and full security test matrix.
@@ -46,9 +47,11 @@ All original subsystem specifications, the legacy 313-row work queue, and early 
 ### Part 4 — Version 2.0 Future Expansion
 - [`17-v2-roadmap-and-expansion.md`](17-v2-roadmap-and-expansion.md) — V2.0 features (path tracing, VR, multi-region matchmaker, cross-slot migration, cross-play, Order Book v2, payouts, SVG/HTML Studio import).
 - [`23-creator-sdk-and-mute-v2.md`](23-creator-sdk-and-mute-v2.md) — Mute V2 (`let`/loops/structs), Studio hot-reload, and creator starter templates.
+- [`29-ai-features-poko-bot-and-discovery.md`](29-ai-features-poko-bot-and-discovery.md) — Sandboxed `PokoBot` support assistant and Qdrant semantic game discovery.
+- [`30-liveops-events-seasons-and-analytics.md`](30-liveops-events-seasons-and-analytics.md) — Server-scheduled seasonal events, cross-game achievements, and zero-PII analytics.
 
 ### Execution Queue
-- [`08-execution-queue.md`](08-execution-queue.md) — Ordered, dependency-tracked task queue (`D22-01`–`D22-08`, `V1-01`–`V1-19`, `BE-01`–`BE-06`, `SEC-01`–`SEC-02`, `WEB-01`–`WEB-06`, `V2-01`–`V2-11`) with exact files and verification commands.
+- [`08-execution-queue.md`](08-execution-queue.md) — Ordered, dependency-tracked task queue (`D22-01`–`D22-08`, `V1-01`–`V1-19`, `BE-01`–`BE-06`, `SEC-01`–`SEC-02`, `WEB-01`–`WEB-06`, `OPS-01`–`OPS-03`, `V2-01`–`V2-11`) with exact files and verification commands.
 
 ## Reference Archive
 - [`old/`](old/README.md) — Original design specs (`00`–`31`), legacy queue (`02-work-queue.md`), and gate definitions (`01-roadmap-and-gates.md`).
