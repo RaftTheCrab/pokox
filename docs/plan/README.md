@@ -25,6 +25,8 @@ All original subsystem specifications, the legacy 313-row work queue, and early 
 - [`13-v1-agent-protocol-and-boundaries.md`](13-v1-agent-protocol-and-boundaries.md) — Parallel AI agent lanes, hard invariants, and mandatory verification gates.
 - [`14-v1-release-and-ops-runbook.md`](14-v1-release-and-ops-runbook.md) — Reproducible Windows, Android, and Linux VPS release & rollback runbook.
 - [`15-security-threat-model-and-tests.md`](15-security-threat-model-and-tests.md) — Per-component security controls (network, VM, parsers, economy, web) and full security test matrix.
+- [`27-anti-ddos-and-edge-defense.md`](27-anti-ddos-and-edge-defense.md) — L3/L4 SYN/UDP flood defense, zero-amplification rules, Slowloris/WS timeouts, Valkey rate limits, and load shedding.
+- [`28-pentest-playbook-and-anti-hack.md`](28-pentest-playbook-and-anti-hack.md) — Full 7-domain pentest playbook (`PENT-01`–`07`, OWASP, fuzzing, anti-cheat/tampering) for `G18`.
 - [`18-audio-animation-and-polish.md`](18-audio-animation-and-polish.md) — Presentation-only SDL3 audio mixer, `Poko.pmes` animation, and game feel.
 - [`19-observability-telemetry-and-incident-response.md`](19-observability-telemetry-and-incident-response.md) — Zero-PII JSON logging, alert thresholds, crash dumps, and incident runbook.
 - [`20-legal-privacy-and-compliance.md`](20-legal-privacy-and-compliance.md) — Privacy/deletion, DMCA/takedown, and third-party license notices (`NOTICE.txt`).
