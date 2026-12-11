@@ -16,6 +16,8 @@
 //! PokoMesh (SHL-05) and texture deltas (SHL-06) export from this same
 //! output later.
 
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 pub mod credits;
 pub mod scene;
 pub mod theme;
@@ -611,9 +613,7 @@ pub extern "C" fn poko_shell_frame(
         // SHL-06: queue texture uploads (the font atlas arrives on the
         // first frame) as RGBA8. egui 0.35 images are ColorImage only.
         for (id, image) in output.textures_delta.set {
-            let c = match image.image {
-                egui::ImageData::Color(c) => c,
-            };
+            let egui::ImageData::Color(c) = image.image;
             let rgba = c
                 .pixels
                 .iter()

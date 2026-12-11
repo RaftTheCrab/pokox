@@ -79,7 +79,8 @@ public:
   // a forged higher one cannot exceed the cap (anti-abuse: CCU reports
   // are cross-checked against admitted tickets). Full -> Ready happens
   // only through release (a real departure).
-  [[nodiscard]] bool heartbeat(const std::string& slot_id, std::uint32_t reported_players, std::uint64_t now_tick) {
+  [[nodiscard]] bool heartbeat(const std::string& slot_id, std::uint32_t /*reported_players*/,
+                               std::uint64_t now_tick) {
     auto it = slots_.find(slot_id);
     if (it == slots_.end()) return false;
     it->second.last_heartbeat_tick = now_tick;

@@ -123,7 +123,18 @@ int main() {
   const auto elapsed_ms =
       std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
   std::cout << "SIM-04 two 52-week runs took " << elapsed_ms << " ms\n";
-  check(elapsed < std::chrono::seconds(1), "SIM-04 two 52-week runs finish under 1s");
+#if defined(__SANITIZE_ADDRESS__)
+  constexpr auto kSimBudget = std::chrono::seconds(5);
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+  constexpr auto kSimBudget = std::chrono::seconds(5);
+#else
+  constexpr auto kSimBudget = std::chrono::seconds(1);
+#endif
+#else
+  constexpr auto kSimBudget = std::chrono::seconds(1);
+#endif
+  check(elapsed < kSimBudget, "SIM-04 two 52-week runs finish under budget");
 
   std::cout << "SIM-01..05 acceptance passed\n";
   return 0;

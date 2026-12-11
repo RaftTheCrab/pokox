@@ -109,7 +109,7 @@ private:
 // Loopback exchange for the acceptance test: run both peers' frames across
 // NET-01 UDP sockets.
 inline void exchange_over_udp(CubePeer& a, UdpSocket& a_sock, const std::string& b_host, std::uint16_t b_port,
-                              CubePeer& b, UdpSocket& b_sock, const std::string& a_host, std::uint16_t a_port,
+                              CubePeer& b, UdpSocket& b_sock, const std::string& /*a_host*/, std::uint16_t /*a_port*/,
                               const std::vector<std::uint8_t>& session_key, std::uint32_t seq) {
   std::deque<std::uint32_t> seen_a, seen_b;
   auto fa = a.make_frame(session_key, seq, 0, 0);

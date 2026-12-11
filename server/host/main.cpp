@@ -95,7 +95,16 @@ int main(int argc, char** argv) {
   }
 
   if (cfg.ticket_secret.empty()) {
+#ifdef _MSC_VER
+    char* env = nullptr;
+    std::size_t env_len = 0;
+    if (_dupenv_s(&env, &env_len, "POKO_TICKET_SECRET") == 0 && env) {
+      cfg.ticket_secret = env;
+      std::free(env);
+    }
+#else
     if (const char* env = std::getenv("POKO_TICKET_SECRET")) cfg.ticket_secret = env;
+#endif
   }
   if (cfg.ticket_secret.empty()) {
     std::cerr << "error: no ticket secret. Pass --secret S or set $POKO_TICKET_SECRET "

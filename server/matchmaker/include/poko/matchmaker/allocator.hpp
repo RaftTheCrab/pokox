@@ -46,11 +46,11 @@ public:
 
   [[nodiscard]] Ticket issue(std::uint32_t session_id, std::uint32_t slot_id,
                              std::uint32_t version, std::uint64_t now_tick,
-                             std::uint32_t client_id = 0) const {
+                             std::uint32_t client_id = 0, std::uint64_t salt = 0) const {
     Ticket t;
     t.session_id = session_id;
     t.slot_id = slot_id;
-    t.nonce = nonce_for(now_tick, session_id, slot_id, client_id);
+    t.nonce = nonce_for(now_tick, session_id, slot_id, client_id, salt);
     t.version = version;
     t.issued_tick = now_tick;
     t.expires_tick = now_tick + kValidityTicks;
@@ -93,8 +93,8 @@ private:
   // would not be a credential: domain-separated HMAC makes the value
   // unguessable without the ticket secret while keeping tests reproducible.
   [[nodiscard]] std::uint64_t nonce_for(std::uint64_t tick, std::uint32_t session, std::uint32_t slot,
-                                        std::uint32_t client_id = 0) const {
-    std::array<std::uint8_t, 28> body{'P', 'O', 'K', 'O', 'N', 'O', 'N', 'C'};
+                                        std::uint32_t client_id = 0, std::uint64_t salt = 0) const {
+    std::array<std::uint8_t, 36> body{'P', 'O', 'K', 'O', 'N', 'O', 'N', 'C'};
     auto put32 = [&](std::size_t off, std::uint32_t v) {
       for (int i = 0; i < 4; ++i) body[off + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(v >> (8 * i));
     };
@@ -105,6 +105,7 @@ private:
     put32(16, session);
     put32(20, slot);
     put32(24, client_id);
+    put64(28, salt);
     const auto digest = poko::net::hmac_sha256(key_, body.data(), body.size());
     std::uint64_t nonce = 0;
     for (int i = 0; i < 8; ++i) nonce |= static_cast<std::uint64_t>(digest[static_cast<std::size_t>(i)]) << (8 * i);

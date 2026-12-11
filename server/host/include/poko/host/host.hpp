@@ -535,7 +535,8 @@ private:
     p.queued_request_id.clear();
     p.seen_seqs.clear();
     p.out_seq = 1;
-    const auto ticket = signer_.issue(session->session_id, slot_num, version, now_sec, p.client_id);
+    const auto ticket = signer_.issue(session->session_id, slot_num, version, now_sec, p.client_id,
+                                      ++next_join_salt_);
     p.nonce = ticket.nonce;
     [[maybe_unused]] const bool nonce_recorded =
         reconnect_.record_issued_nonce(session->session_id, p.client_id, ticket.nonce);
@@ -784,6 +785,7 @@ private:
   identity::SignInService sign_in_{accounts_};
   std::vector<std::uint32_t> slot_ids_;
   std::uint64_t next_session_id_;
+  std::uint64_t next_join_salt_ = 0;
   std::map<std::string, Peer> peers_;
   std::map<std::string, std::string> queued_peer_; // request id -> peer key
   std::map<std::uint32_t, HostSession> sessions_;

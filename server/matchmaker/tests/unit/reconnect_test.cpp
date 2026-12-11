@@ -46,12 +46,21 @@ int main() {
         "fresh ticket carries the session identity");
   check(TicketSigner::check(ok.ticket, signer, 5020) == TicketSigner::Check::ok, "new ticket verifies");
 
+  // F-08: two reconnects within the same second (same now_tick) must issue
+  // distinct nonces and never lock the player out.
+  const auto fast1 = rf.reconnect(1000, ok.ticket.nonce, 5020, 1);
+  check(fast1.kind == RF::Result::Kind::reconnected && fast1.ticket.nonce != ok.ticket.nonce,
+        "same-tick reconnect issues a distinct nonce");
+  const auto fast2 = rf.reconnect(1000, fast1.ticket.nonce, 5020, 1);
+  check(fast2.kind == RF::Result::Kind::reconnected && fast2.ticket.nonce != fast1.ticket.nonce,
+        "second same-tick reconnect succeeds without nonce_reused");
+
   const auto replay = rf.reconnect(1000, first.nonce, 5021, 1);
   check(replay.kind == RF::Result::Kind::nonce_reused && replay.resume_tick == 0,
         "reused nonce refused, no resume point");
 
   rf.advance(1000, 5030);
-  const auto later = rf.reconnect(1000, ok.ticket.nonce, 5040, 1);
+  const auto later = rf.reconnect(1000, fast2.ticket.nonce, 5040, 1);
   check(later.kind == RF::Result::Kind::reconnected && later.resume_tick == 5030,
         "resume follows the last accepted tick");
 
