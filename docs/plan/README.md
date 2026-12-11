@@ -1,12 +1,26 @@
-# PokoX Active Plan
+# PokoX Execution Plan (Dec 22 Demo → Stable V1.0)
 
-The initial subsystem buildout specs, work queue, and architecture plans have been archived in [`old/`](old/README.md) as reference material.
+This directory is the **active forward plan** for Project Poko starting from **2026-12-11**.  
+All original subsystem specifications, the legacy 313-row work queue, and early milestone notes are archived in [`old/`](old/README.md) as technical reference.
 
-## Active Documents
+## Structure
 
-1. [`01-playable-demo-plan.md`](01-playable-demo-plan.md) — **Current focus:** turn the working engine, server, and UI pieces into a real, playable Windows multiplayer demo with a clean 3-screen UI.
-2. [`02-post-demo-roadmap.md`](02-post-demo-roadmap.md) — **Next phase:** Slice A/B game content, Android 30 fps (`G16`), and production security hardening (`G18`).
+### Baseline
+- [`00-current-baseline.md`](00-current-baseline.md) — Verified state of the codebase, builds, tests, and real remaining gaps.
+
+### Part 1 — December 22 Playable Demo (Friends & Family)
+- [`01-dec22-demo-overview.md`](01-dec22-demo-overview.md) — Scope, cut list, architecture, and "done when" acceptance for a real playable build.
+- [`02-dec22-playable-client.md`](02-dec22-playable-client.md) — Wiring WASD + mouse orbit + `Poko.pmes` + `SessionClient` multiplayer into `pokox_demo_window`.
+- [`03-dec22-minimal-ui.md`](03-dec22-minimal-ui.md) — Replacing placeholder tabs with a finished 3-screen `poko_shell` UI over the viewport + zero-CLI packaging.
+
+### Part 2 — Final Stable Version 1.0
+- [`04-v1-stable-overview.md`](04-v1-stable-overview.md) — V1.0 milestones, release criteria, and gate sign-off plan.
+- [`05-v1-games-and-studio.md`](05-v1-games-and-studio.md) — Slice A (*Poko Bakery*), Slice B (*Poko Playground*), visual Studio editor, and deferred engine features.
+- [`06-v1-android-and-g16.md`](06-v1-android-and-g16.md) — Android Slice A native render loop, touch input, and 30 fps hardware verification (`G16`).
+- [`07-v1-infra-security-and-g18.md`](07-v1-infra-security-and-g18.md) — Production VPS/TLS (`wss://`), live updater/publisher lane, and `PENT-01`–`07` (`G18`).
+
+### Execution Queue
+- [`08-execution-queue.md`](08-execution-queue.md) — Ordered, dependency-tracked task queue (`D22-01`–`D22-10`, `V1-01`–`V1-16`) with exact files and verification commands.
 
 ## Reference Archive
-
-- [`old/`](old/README.md) — Original design specs (`00`–`31`), work queue (`02-work-queue.md`), and gate definitions (`01-roadmap-and-gates.md`).
+- [`old/`](old/README.md) — Original design specs (`00`–`31`), legacy queue (`02-work-queue.md`), and gate definitions (`01-roadmap-and-gates.md`).
