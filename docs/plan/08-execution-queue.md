@@ -138,7 +138,7 @@ Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-bound
 - **Verify:** Green CI run on PR and release tag.
 
 ### `V1-14` — V1.0 Release Candidate Sign-Off (`G1`–`G18`)
-- **Lane:** Coordinator | **Depends On:** `V1-01`–`V1-13`, `V1-15`–`V1-17`
+- **Lane:** Coordinator | **Depends On:** `V1-01`–`V1-13`, `V1-15`–`V1-19`
 - **Files:** `artifacts/`, `CMakeLists.txt`
 - **Invariants:** Every gate `G1`–`G18` has fresh, post-edit evidence in `artifacts/` per [`14-v1-release-and-ops-runbook.md`](14-v1-release-and-ops-runbook.md).
 - **Verify:** Release artifacts built, clean-folder tested, and signed off.
@@ -160,6 +160,18 @@ Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-bound
 - **Files:** `NOTICE.txt`, `server/identity/`, `web/`
 - **Invariants:** Account deletion anonymizes `user_id` while preserving double-entry ledger conservation (`20-legal-privacy-and-compliance.md`); `NOTICE.txt` ships in all packages.
 - **Verify:** Account deletion integration test + `NOTICE.txt` present in `PokoX` ZIP/APK/Web `/licenses`.
+
+### `V1-18` — Durable Storage Adapters, Migrations & Backup Drill
+- **Lane:** B (`server/`) | **Depends On:** `V1-07`, `V1-10`
+- **Files:** `server/economy/`, `server/identity/`, `server/publishing/`, `server/moderation/`
+- **Invariants:** Keep in-memory stores intact for fast CTest (`21-database-persistence-and-backups.md`); `SERIALIZABLE` ledger + unique `idem_key`; `SUM(delta) == 0` verified after restore drill.
+- **Verify:** Migration up/down + restore conservation test passes on staging DB.
+
+### `V1-19` — Server-Authoritative Anti-Cheat & Plausibility Clamping
+- **Lane:** B (`server/host/`) | **Depends On:** `D22-03`, `V1-03`
+- **Files:** `server/host/include/poko/host/host.hpp`, `server/tests/security/`
+- **Invariants:** Enforce `kMaxSpeedPerTick` + arena bounds + slot isolation (`22-anti-cheat-and-server-authority-deep-dive.md`); rate-limit floods (`> 60 Hz`); preserve deterministic replay rings.
+- **Verify:** `pokox_host_test` + `pokox_red_team_suite` verify teleport/speed/spoof rejection under ASan.
 
 ---
 
@@ -244,3 +256,8 @@ Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-bound
 - **Lane:** Web + B + C | **Depends On:** `V2-03`, `V1-12`
 - **Invariants:** Signed asset bundles, automated revenue splits, RTL & font fallback verified across all locales.
 - **Verify:** Marketplace purchase/download + pseudo-l10n CI checks pass.
+
+### `V2-09` — Mute V2 (`let`/Loops/Structs) & Creator SDK Hot-Reload
+- **Lane:** C (`mute/`, `studio/`) | **Depends On:** `V1-04`, `V1-14`
+- **Invariants:** Preserve V1 `.mute` golden parity (`23-creator-sdk-and-mute-v2.md`); zero heap allocation in VM; `< 200 ms` Studio hot-reload.
+- **Verify:** `mute_*_golden` + new Mute V2 struct/loop tests under ASan & `/W4 /WX` pass.
