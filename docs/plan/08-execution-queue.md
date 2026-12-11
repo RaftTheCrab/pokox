@@ -138,10 +138,28 @@ Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-bound
 - **Verify:** Green CI run on PR and release tag.
 
 ### `V1-14` — V1.0 Release Candidate Sign-Off (`G1`–`G18`)
-- **Lane:** Coordinator | **Depends On:** `V1-01`–`V1-13`
+- **Lane:** Coordinator | **Depends On:** `V1-01`–`V1-13`, `V1-15`–`V1-17`
 - **Files:** `artifacts/`, `CMakeLists.txt`
 - **Invariants:** Every gate `G1`–`G18` has fresh, post-edit evidence in `artifacts/` per [`14-v1-release-and-ops-runbook.md`](14-v1-release-and-ops-runbook.md).
 - **Verify:** Release artifacts built, clean-folder tested, and signed off.
+
+### `V1-15` — Presentation Audio, Character Animation & Game Feel
+- **Lane:** C (`engine/audio/`, `engine/animation/`) | **Depends On:** `V1-01`
+- **Files:** `engine/audio/`, `engine/animation/`, `client/windows/bridge/`
+- **Invariants:** Presentation-only (`18-audio-animation-and-polish.md`); zero mutation of `WorldHostContext` or tick hashes (`G2`). Audio buffer caps `<= 16 MB`, max `8` concurrent voices/tick.
+- **Verify:** Audio/animation unit tests pass + `poko_client_demo_determinism` remains unchanged.
+
+### `V1-16` — Production Observability, Crash Reporting & Alerts
+- **Lane:** B + Coordinator | **Depends On:** `V1-07`
+- **Files:** `engine/foundation/crash_report`, `server/host/`, `server/host/deploy/`
+- **Invariants:** Zero PII, JWTs, or secrets in logs (`19-observability-telemetry-and-incident-response.md`); alert thresholds wired for tick budget, CCU, and conservation diff.
+- **Verify:** `pokox_crash_report_test` + staging log/alert drill passes.
+
+### `V1-17` — Legal, Privacy Deletion & `NOTICE.txt` Compliance
+- **Lane:** B + Web + Coordinator | **Depends On:** `V1-08`, `WEB-03`
+- **Files:** `NOTICE.txt`, `server/identity/`, `web/`
+- **Invariants:** Account deletion anonymizes `user_id` while preserving double-entry ledger conservation (`20-legal-privacy-and-compliance.md`); `NOTICE.txt` ships in all packages.
+- **Verify:** Account deletion integration test + `NOTICE.txt` present in `PokoX` ZIP/APK/Web `/licenses`.
 
 ---
 
