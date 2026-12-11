@@ -31,6 +31,11 @@ All original subsystem specifications, the legacy 313-row work queue, and early 
 - [`21-database-persistence-and-backups.md`](21-database-persistence-and-backups.md) — Durable SQLite/PostgreSQL storage adapters, migrations, and backup/restore drills.
 - [`22-anti-cheat-and-server-authority-deep-dive.md`](22-anti-cheat-and-server-authority-deep-dive.md) — Velocity/bounds clamping, anti-macro heuristics, and deterministic replay verification.
 
+### Part 2B — Backend Control Plane, Storage & Infra (`backend/`)
+- [`24-backend-control-plane-and-workers.md`](24-backend-control-plane-and-workers.md) — Stateless HTTP/Edge workers (`auth`, `match`, `economy`, `publishing`, `moderation`, `ratelimit`, `routing`) separate from `pokox_host`.
+- [`25-backend-storage-and-jobs.md`](25-backend-storage-and-jobs.md) — PostgreSQL `0001`–`0006` migrations, Valkey rate limits/cache, R2 content-addressed buckets, D1 words, and background cron jobs (`wake`, `reconcile`, `gdpr_erasure`).
+- [`26-backend-infra-chaos-and-load.md`](26-backend-infra-chaos-and-load.md) — Docker/K8s/Edgegap/Terraform IaC, `sev0`–`sev3` alerts, and backend unit/integration/load/chaos test suites.
+
 ### Part 3 — Website & Version 2.0 Expansion
 - [`16-website-and-web-portal.md`](16-website-and-web-portal.md) — Public download/status site, creator/moderator dashboard, and web security controls.
 - [`17-v2-roadmap-and-expansion.md`](17-v2-roadmap-and-expansion.md) — V2.0 features (path tracing, VR, multi-region matchmaker, cross-slot migration, Order Book v2, SVG/HTML Studio import).
