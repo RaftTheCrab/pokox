@@ -22,6 +22,8 @@ All original subsystem specifications, the legacy 313-row work queue, and early 
 - [`10-v1-moderation-and-trust.md`](10-v1-moderation-and-trust.md) — Trust tiers (`G5`), `MOD-05`, replay clips, and 2-moderator audit (`G13`).
 - [`11-v1-ui-localization-a11y.md`](11-v1-ui-localization-a11y.md) — Full client navigation, `en`/`zh`/`ar` RTL localization (`LOC-01`–`09`), and UIA/TalkBack accessibility.
 - [`12-v1-test-and-ci-matrix.md`](12-v1-test-and-ci-matrix.md) — Automated test, `/W4 /WX`, ASan, `clippy`, soak, Android, and CI/CD release matrix.
+- [`13-v1-agent-protocol-and-boundaries.md`](13-v1-agent-protocol-and-boundaries.md) — Parallel AI agent lanes, hard invariants, and mandatory verification gates.
+- [`14-v1-release-and-ops-runbook.md`](14-v1-release-and-ops-runbook.md) — Reproducible Windows, Android, and Linux VPS release & rollback runbook.
 
 ### Execution Queue
 - [`08-execution-queue.md`](08-execution-queue.md) — Ordered, dependency-tracked task queue (`D22-01`–`D22-10`, `V1-01`–`V1-16`) with exact files and verification commands.

@@ -1,39 +1,144 @@
-# 08 — Active Execution Queue (Dec 22 → V1.0)
+# 08 — Active Execution Queue (AI-Executable Specification)
 
-This queue replaces `old/02-work-queue.md` for all forward engineering work starting **2026-12-11**.
+This queue replaces `old/02-work-queue.md` for all forward work starting **2026-12-11**.  
+Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-boundaries.md`](13-v1-agent-protocol-and-boundaries.md).
 
 ---
 
 ## Part 1 — December 22 Playable Demo (`D22-01`–`D22-08`)
 
-| ID | Task | Deps | Files Touched | Verification |
-|---|---|---|---|---|
-| **D22-01** | Add WASD + camera-relative movement (`set_player_input`) to `DemoLoop` and `demo_window.cpp` | — | `client/windows/bridge/include/poko/shell/demo_loop.hpp`, `src/demo_loop.cpp`, `tools/demo_window.cpp` | `pokox_demo_loop_test` + `pokox_demo_window.exe --frames 5 --capture` pass; manual WASD moves player |
-| **D22-02** | Load and render `assets/characters/Poko.pmes` for players with per-slot tinting | D22-01 | `client/windows/bridge/tools/demo_window.cpp`, `CMakeLists.txt` | `Poko.pmes` renders in `demo-window-test.png` and ships in `PokoX-Demo.zip` |
-| **D22-03** | Expand `kDemoSchemaText` to 4 player slots (`p1..p4` x/z/yaw + `score`) and enforce per-client ownership in `HostServer` | — | `server/host/include/poko/host/host.hpp`, `server/host/tests/unit/host_test.cpp` | `pokox_host_test` verifies 2+ clients move independently and cannot spoof other slots |
-| **D22-04** | Wire `SessionClient` + 30 Hz input send + `SNAP` interpolation + auto-reconnect into `pokox_demo_window` | D22-01, D22-03 | `client/windows/bridge/tools/demo_window.cpp`, `CMakeLists.txt` | Two `pokox_demo_window` instances connect to `pokox_host.exe`, move, score, and recover from disconnect |
-| **D22-05** | Add `POKO_UI_MODE_DEMO` to `poko_shell` (`Connect`, `In-Game HUD`, `Pause/Reconnect` only; bump `POKO_SHELL_ABI_VERSION` to 7) | — | `client/windows/bridge/poko-shell/src/lib.rs`, `c_abi/poko_shell.h`, `tests/unit/c_abi_link_test.cpp` | `cargo clippy --all-targets -- -D warnings` + `SHL-01`–`SHL-14` tests pass |
-| **D22-06** | Composite `poko_shell` textures & meshes over `pokox_demo_window` SDL3 renderer + forward SDL3 events | D22-04, D22-05 | `client/windows/bridge/tools/demo_window.cpp`, `CMakeLists.txt` | Interactive UI buttons (**Play Online**, **Solo Practice**, **Resume**, **Quit**) work over live 3D arena |
-| **D22-07** | Add `Play.bat` + `Host-Local.bat` to `CPack` ZIP and run clean-folder test | D22-06 | `tools/package/Play.bat`, `tools/package/Host-Local.bat`, `CMakeLists.txt` | Unzipping `PokoX-Demo.zip` to clean folder and running `Play.bat` opens Connect screen with zero CLI |
-| **D22-08** | Live 5-minute two-machine / VPS friend playtest (no CLI) | D22-07 | `server/host/deploy/` | Two PCs join, play, score, and reconnect cleanly purely through UI |
+### `D22-01` — WASD + Camera-Relative Player Movement
+- **Lane:** A (`client/windows/bridge/`) | **Depends On:** —
+- **Files:** `client/windows/bridge/include/poko/shell/demo_loop.hpp`, `src/demo_loop.cpp`, `tools/demo_window.cpp`
+- **Invariants:** Preserve deterministic `scripted_mode = true` default when `set_player_input()` is not used (`poko_client_demo_determinism` and `pokox_demo_loop_test` must remain byte-identical). Clamp arena coordinates to `[-8.0, +8.0]` m; normalize diagonal input.
+- **Verify:** `ctest --test-dir build-win-sdl-shl -C Debug -R "poko_client_demo_determinism|pokox_demo_loop_test"` + `pokox_demo_window.exe --frames 5 --capture artifacts/d22-01.png`.
+
+### `D22-02` — Render `Poko.pmes` for Players
+- **Lane:** A + Coordinator | **Depends On:** `D22-01`
+- **Files:** `client/windows/bridge/tools/demo_window.cpp`, `CMakeLists.txt`
+- **Invariants:** Decode `assets/characters/Poko.pmes` via `poko::resource::decode_pokomesh()`; retain wireframe fallback only if file missing; apply per-slot color tint (`0..3`) and entity `yaw`.
+- **Verify:** `pokox_demo_window.exe --frames 5 --capture artifacts/d22-02.png` + `cpack` clean-folder extract includes `assets/characters/Poko.pmes`.
+
+### `D22-03` — 4-Player Authority Schema & Slot Ownership
+- **Lane:** B (`server/host/`) | **Depends On:** —
+- **Files:** `server/host/include/poko/host/host.hpp`, `server/host/tests/unit/host_test.cpp`
+- **Invariants:** Keep field IDs `1` (`p1_x`/`cube_x`) and `2` (`p1_z`/`cube_y`) backward-compatible for `soak_probe` & existing tests; add `p2..p4` (`x, z, yaw`) + `score` (`ServerOwned`). Client `N` may only mutate slot `N` fields.
+- **Verify:** `pokox_host_test` under `build-wx2` (`/W4 /WX`) and `build-verify-asan-509b2feb` (ASan) + `run-soak-0f34ae74.ps1` (`0` errors).
+
+### `D22-04` — `SessionClient` Multiplayer & Auto-Reconnect in `pokox_demo_window`
+- **Lane:** A (`client/windows/bridge/`) | **Depends On:** `D22-01`, `D22-03`
+- **Files:** `client/windows/bridge/tools/demo_window.cpp`, `CMakeLists.txt`
+- **Invariants:** Never block render thread (`poll(0)` only); throttle `send_input()` to `30 Hz`; on socket drop in `Playing`, retry `SessionClient::reconnect(session_id, nonce)` using F-08 single-use nonce rotation.
+- **Verify:** Two `pokox_demo_window.exe` instances connect to `pokox_host.exe --rule assets/rules/demo_arena_score.mute`, move independently, and score.
+
+### `D22-05` — `poko_shell` Demo Mode (3-Screen Minimal UI)
+- **Lane:** A (`client/windows/bridge/poko-shell/`) | **Depends On:** —
+- **Files:** `client/windows/bridge/poko-shell/src/lib.rs`, `c_abi/poko_shell.h`, `tests/unit/c_abi_link_test.cpp`
+- **Invariants:** Bump `POKO_SHELL_ABI_VERSION` to `7`; keep `POKO_UI_MODE_FULL` as default so `SHL-02`–`SHL-14` pass unchanged. In `POKO_UI_MODE_DEMO`, render **only** `Connect`, `In-Game HUD`, and `Pause/Reconnect` using `Classic` bevel/gloss widgets.
+- **Verify:** `cargo clippy --manifest-path client/windows/bridge/poko-shell/Cargo.toml --all-targets -- -D warnings` + `ctest -R "shell_|c_abi"`.
+
+### `D22-06` — Composite `poko_shell` UI over `pokox_demo_window`
+- **Lane:** A (`client/windows/bridge/`) | **Depends On:** `D22-04`, `D22-05`
+- **Files:** `client/windows/bridge/tools/demo_window.cpp`, `CMakeLists.txt`
+- **Invariants:** Forward SDL3 events via `sdl_event_bridge`; pass non-HUD mouse drags through to 3D camera; upload `PokoTextureUpdate` deltas to `SDL_Texture*` without per-frame allocation leaks.
+- **Verify:** Interactive launch shows **Connect** card; **Play Online**, **Solo Practice**, **Pause**, and **Quit** all work.
+
+### `D22-07` — Zero-CLI Launchers & Clean-Folder ZIP Verification
+- **Lane:** Coordinator | **Depends On:** `D22-06`
+- **Files:** `tools/package/Play.bat`, `tools/package/Host-Local.bat`, `CMakeLists.txt`
+- **Invariants:** Clean extracted ZIP (`PokoX-Demo.zip`) must launch `Play.bat` with zero env vars, zero VC++ tools, and zero CLI args.
+- **Verify:** `cpack` + extract to `artifacts/clean-package-run/` + run `Play.bat` / `pokox_demo_window.exe --frames 5`.
+
+### `D22-08` — Live Two-Machine / VPS Playtest
+- **Lane:** Coordinator | **Depends On:** `D22-07`
+- **Files:** `server/host/deploy/`
+- **Invariants:** Play for 5+ minutes across 2 machines using UI only; test 1 disconnect/reconnect cycle.
+- **Verify:** Playtest log saved in `artifacts/dec22-playtest.md`.
 
 ---
 
-## Part 2 — Final Stable Version 1.0 (`V1-01`–`V1-10`)
+## Part 2 — Final Stable Version 1.0 (`V1-01`–`V1-14`)
 
-| ID | Task | Deps | Files Touched | Verification |
-|---|---|---|---|---|
-| **V1-01** | Upgrade `pokox.exe` from stub to unified Windows client (Vulkan/SDL + `poko_shell` UI, keeping `--version`/`--build-info`) | D22-08 | `engine/foundation/src/main.cpp`, `client/windows/` | `pokox_build_info` & `version_integration` pass; `pokox.exe` launches full client |
-| **V1-02** | Complete Slice A (*Poko Bakery*) playable loop + economy ledger integration (`G9`, `G10`) | V1-01 | `assets/ui/bakery/`, `server/economy/`, `studio/shared/ui_document/` | End-to-end Bakery playtest; offline grants 0 Pokoins (`G9`); conservation holds (`G10`) |
-| **V1-03** | Complete Slice B (*Poko Playground*) 20-CCU physics + XOR-FEC (`G11`, `G17`) | V1-01 | `engine/physics/`, `server/net/`, `server/host/` | 20-client + 5% packet loss soak passes with deterministic tick hashes (`G2`, `G17`) |
-| **V1-04** | Build visual Studio editor UI (`poko_studio_min` + tree/inspector/rule preview/publish) | V1-01 | `studio/windows/scene_editor/` | Visual Studio creates scene, runs `run_rule_preview()`, exports `.pkx`/`.pkb` |
-| **V1-05** | Wire native Slice A render & fixed-timestep loop into Android `SurfaceView` + touch controls | V1-02 | `client/android/jni/src/poko_jni_bridge.cpp`, `client/android/app/` | Real 3D Slice A runs on physical phone (`aykbwsgikzheyp7x`) with touch input |
-| **V1-06** | Profile Release APK on Android 11+ (`G16` >= 30 fps gate) | V1-05 | `tools/android/perf_g16.py`, `artifacts/android-g16/` | Sustained >= 30 fps (`p95 <= 33.3 ms`) logged over 60 s gameplay |
-| **V1-07** | Deploy Caddy/Nginx `wss://` TLS proxy + real Firebase JWT auth on VPS | D22-08 | `server/host/deploy/`, `server/identity/`, `client/windows/net/control/` | `wss://` connection + reconnect succeeds; forged/unverified UIDs rejected |
-| **V1-08** | Enable live updater/patcher (`G8`), publish gates (`G12`), and `MOD-05` + 2-mod audit (`G13`) | V1-07 | `client/windows/update/`, `server/publishing/`, `server/moderation/` | 1,000-point resume (`G8`), gate enforcement (`G12`), and 2-mod audit (`G13`) verified |
-| **V1-09** | Execute formal `PENT-01`–`07` security & ASan fuzzing suite (`G18`) | V1-07, V1-08 | `server/tests/security/`, `tools/verify/` | All 7 PENT checks pass under ASan and live host |
-| **V1-10** | Wire live server Economy faucets/sinks & Exchange UI (`G9`, `G10`, `G14`) | V1-02, V1-07 | `server/economy/`, `poko-shell/src/{exchange,treasury}.rs` | Bakery/Exchange sync live ledger; `1M` conservation & `100`-trader burst pass |
-| **V1-11** | Complete `MOD-05` appeals, replay-clip evidence & 2-mod audit (`G13`) | V1-07, V1-08 | `server/moderation/`, `server/publishing/` | Flagged match attaches replay clip; 2-mod approval & audit log enforced |
-| **V1-12** | Finalize full V1.0 UI tabs, `en`/`zh`/`ar` RTL L10n, and UIA/TalkBack (`LOC-01`–`09`) | V1-01, V1-04 | `poko-shell/`, `studio/shared/ui_document/`, `assets/strings/` | Zero dead tabs; RTL & screen-reader checks pass on Windows and Android |
-| **V1-13** | Stand up full GitHub Actions CI matrix (Windows `/W4 /WX`, Linux ASan, Android Release) | V1-06, V1-09 | `.github/workflows/` | Automated PR & release-tag builds green across all 3 platforms |
-| **V1-14** | Final V1.0 Release Candidate verification & gate sign-off (`G1`–`G18`) | V1-01..V1-13 | `artifacts/`, `CMakeLists.txt` | All CTest, ASan, `/W4 /WX`, `clippy`, Android, and package checks green |
+### `V1-01` — Unified `pokox.exe` Windows Client
+- **Lane:** C + A | **Depends On:** `D22-08`
+- **Files:** `engine/foundation/src/main.cpp`, `client/windows/`
+- **Invariants:** Keep `--version` and `--build-info` CLI behavior intact (`pokox_build_info`, `version_integration`). Default launch opens unified Vulkan/SDL3 + `poko_shell` UI.
+- **Verify:** `ctest -R "pokox_build_info|version_integration|shell_vulkan_ui_pass"` + interactive launch of `pokox.exe`.
+
+### `V1-02` — Slice A (*Poko Bakery*) Playable Loop
+- **Lane:** C + B | **Depends On:** `V1-01`
+- **Files:** `assets/ui/bakery/`, `studio/shared/ui_document/`, `server/economy/`
+- **Invariants:** Offline play grants `0` Pokoins (`G9`); online grants use idempotent server `Transaction` (`G10`).
+- **Verify:** `pokox_bakery_screens_test`, `pokox_client_offline_mode_test`, `pokox_economy_ledger_conservation_test`.
+
+### `V1-03` — Slice B (*Poko Playground*) 20-CCU Physics + XOR-FEC
+- **Lane:** C + B | **Depends On:** `V1-01`
+- **Files:** `engine/physics/`, `server/net/`, `server/host/`
+- **Invariants:** Fixed-point determinism (`G2`); strict `20`-CCU platform cap (`G11`); XOR-FEC recovery under `5%` packet loss (`G17`).
+- **Verify:** 20-client loss soak (`G17`) + `pokox_character_controller_test` + `pokox_net_xor_fec_test`.
+
+### `V1-04` — Visual Studio Editor UI
+- **Lane:** C (`studio/windows/`) | **Depends On:** `V1-01`
+- **Files:** `studio/windows/scene_editor/`
+- **Invariants:** Built on `SceneEditor` (`run_rule_preview()`, undo/redo, deterministic `.pkx`/`.pkb` export).
+- **Verify:** `pokox_studio_min_test` + interactive create/preview/export smoke.
+
+### `V1-05` — Android Native Slice A Loop & Touch Controls
+- **Lane:** D (`client/android/`) | **Depends On:** `V1-02`
+- **Files:** `client/android/jni/src/poko_jni_bridge.cpp`, `client/android/app/`
+- **Invariants:** Fixed-timestep simulation decoupled from render thread; private native handle hidden from accessibility (`tools/android/smoke.py`).
+- **Verify:** `pokox_android_jni_handle_test`, `pokox_android_compose_surface_test`, `pokox_android_lifecycle_test`, `tools/android/smoke.py`.
+
+### `V1-06` — Android Release Profiling & Gate `G16` (30 fps)
+- **Lane:** D (`client/android/`) | **Depends On:** `V1-05`
+- **Files:** `tools/android/perf_g16.py`, `artifacts/android-g16/`
+- **Invariants:** Measure **Release** APK (`assembleRelease`) over 60 s active gameplay on physical Android 11+ device (`>= 30 fps`, `p95 <= 33.3 ms`, `0` ANRs).
+- **Verify:** `python tools/android/perf_g16.py` passes and logs evidence to `artifacts/android-g16/`.
+
+### `V1-07` — Production VPS (`wss://`) & Firebase JWT Auth
+- **Lane:** B (`server/`) | **Depends On:** `D22-08`
+- **Files:** `server/host/deploy/`, `server/identity/`, `client/windows/net/control/`
+- **Invariants:** Reject unverified/forged tokens in production; secrets in `0600` env file; TLS terminated cleanly before `--ws-port`.
+- **Verify:** Live `wss://` connect + reconnect + forged-token refusal test.
+
+### `V1-08` — Live Patcher (`G8`) & Publish Gates (`G12`)
+- **Lane:** B + A | **Depends On:** `V1-07`
+- **Files:** `client/windows/update/`, `client/windows/core/patcher/`, `server/publishing/`
+- **Invariants:** 1,000-point chunk resume (`G8`); cryptographic signature check before apply; `PUB-03` publish gate cannot be bypassed (`G12`).
+- **Verify:** `pokox_client_chunk_cache_test`, `pokox_client_patcher_test`, `pokox_publishing_publish_gate_test`, `pokox_publishing_delta_patch_test`.
+
+### `V1-09` — Formal Security Pass (`PENT-01`–`07` → `G18`)
+- **Lane:** B (`server/tests/security/`) | **Depends On:** `V1-07`, `V1-08`
+- **Files:** `server/tests/security/`, `tools/verify/`
+- **Invariants:** All 7 PENT rows (`07-v1-infra-security-and-g18.md`) tested under ASan & live host with `0` sanitizer/exploit failures.
+- **Verify:** `pokox_red_team_suite` + extended PENT harness under ASan.
+
+### `V1-10` — Live Economy Faucets/Sinks & Exchange UI (`G9`, `G10`, `G14`)
+- **Lane:** B + A | **Depends On:** `V1-02`, `V1-07`
+- **Files:** `server/economy/`, `client/windows/bridge/poko-shell/src/{exchange,treasury}.rs`
+- **Invariants:** Idempotent `idem_key` per transaction; `1M`-tx conservation (`G10`); `100`-trader atomic exchange (`G14`).
+- **Verify:** `pokox_economy_ledger_conservation_test`, `pokox_economy_trade_trust_test`, `pokox_economy_sim_test`.
+
+### `V1-11` — `MOD-05` Appeals, Replay Clips & 2-Mod Audit (`G13`)
+- **Lane:** B (`server/moderation/`) | **Depends On:** `V1-07`, `V1-08`
+- **Files:** `server/moderation/`, `server/publishing/`
+- **Invariants:** Single moderator cannot act alone on high-impact actions (`G13`); audit log is append-only; deterministic replay clips attached to reports.
+- **Verify:** `pokox_mod_game_trust_test`, `pokox_mod_replay_clips_test`, `pokox_publish_release_registry_test`.
+
+### `V1-12` — Full V1.0 UI, `en`/`zh`/`ar` RTL L10n & UIA/TalkBack (`LOC-01`–`09`)
+- **Lane:** A + C + D | **Depends On:** `V1-01`, `V1-04`
+- **Files:** `client/windows/bridge/poko-shell/`, `studio/shared/ui_document/`, `assets/strings/`
+- **Invariants:** Zero placeholder tabs; RTL layout mirroring for `ar`; screen-reader accessibility via `ui_uia_win32` & Android `contentDescription`.
+- **Verify:** `pokox_ui_l10n_test`, `pokox_ui_rtl_test`, `pokox_ui_uia_test`, `pokox_ui_android_a11y_test`.
+
+### `V1-13` — Full GitHub Actions CI Matrix
+- **Lane:** Coordinator | **Depends On:** `V1-06`, `V1-09`
+- **Files:** `.github/workflows/`
+- **Invariants:** Windows (`/W4 /WX` + CTest + `clippy` + `CPack`), Linux (ASan + `pokox_host`), Android (`assembleRelease` + unit tests).
+- **Verify:** Green CI run on PR and release tag.
+
+### `V1-14` — V1.0 Release Candidate Sign-Off (`G1`–`G18`)
+- **Lane:** Coordinator | **Depends On:** `V1-01`–`V1-13`
+- **Files:** `artifacts/`, `CMakeLists.txt`
+- **Invariants:** Every gate `G1`–`G18` has fresh, post-edit evidence in `artifacts/` per [`14-v1-release-and-ops-runbook.md`](14-v1-release-and-ops-runbook.md).
+- **Verify:** Release artifacts built, clean-folder tested, and signed off.
