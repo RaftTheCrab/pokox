@@ -112,11 +112,42 @@ void test_export_to_directory_and_reload() {
   std::filesystem::remove_all(dir, ec);
 }
 
+void test_run_rule_preview() {
+  SceneEditor ed;
+  const char* kDemoRule =
+      "host 132 entity_at(tag_mask: i32, rank: i32) -> i32\n"
+      "host 133 entity_transform(handle: i32, field: i32) -> i32\n"
+      "host 134 entity_set_transform(handle: i32, x: i32, y: i32, z: i32, yaw: i32) -> i32\n"
+      "fn tick(n: i32) -> i32 {\n"
+      "  if entity_at(2, 0) == 0 { return 0; }\n"
+      "  if entity_at(4, 0) == 0 { return 0; }\n"
+      "  if entity_transform(entity_at(2, 0), 0) == entity_transform(entity_at(4, 0), 0) {\n"
+      "    entity_set_transform(entity_at(4, 0), 0, 0, 0, 16384);\n"
+      "    return 1;\n"
+      "  }\n"
+      "  return 0;\n"
+      "}\n";
+
+  // Without a rule assigned on root, preview fails closed.
+  assert(!ed.run_rule_preview(kDemoRule, 3).ok);
+
+  EditorError err;
+  assert(ed.place_object("player", "assets/poko.pmes", {}, std::nullopt, &err) != 0 && !err);
+  assert(ed.place_object("goal_pad", "assets/goal_pad.pmes", {}, std::nullopt, &err) != 0 && !err);
+  assert(!ed.set_rule(1, "demo_arena_score"));
+
+  const auto res = ed.run_rule_preview(kDemoRule, 4);
+  assert(res.ok);
+  assert(res.ticks_run == 4);
+  assert(res.score == 4);
+}
+
 }  // namespace
 
 int main() {
   test_place_rule_undo_and_export();
   test_export_to_directory_and_reload();
+  test_run_rule_preview();
   std::cout << "scene_editor_test: all checks passed\n";
   return 0;
 }

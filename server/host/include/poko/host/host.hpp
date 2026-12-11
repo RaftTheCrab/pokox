@@ -46,6 +46,7 @@
 #define POKO_HOST_HOST_HPP
 
 #include "poko/authority/pkb_schema.hpp"
+#include "poko/host/rule_runner.hpp"
 #include "poko/identity/sign_in.hpp"
 #include "poko/matchmaker/allocator.hpp"
 #include "poko/matchmaker/match_queue.hpp"
@@ -85,6 +86,7 @@ struct HostConfig {
   std::uint32_t platform_slots = 1; // registered at start (cap: 3 per game)
   std::string ticket_secret;        // required; fail closed when empty
   authority::PkbSchema schema;
+  std::string rule_source;          // optional Mute rule module (fn tick(n: i32) -> i32)
 };
 
 struct Outgoing {
@@ -99,7 +101,25 @@ public:
         signer_(cfg_.ticket_secret),
         reconnect_(registry_, signer_),
         allocator_(/*latency_weight=*/1.0, /*load_penalty=*/1.0, /*platform_ccu_now=*/0),
-        next_session_id_(first_session_id) {}
+        next_session_id_(first_session_id) {
+    if (!cfg_.rule_source.empty()) {
+      (void)rule_runner_.load(cfg_.rule_source);
+    }
+    for (std::size_t i = 0; i < cfg_.schema.fields.size(); ++i) {
+      const auto& f = cfg_.schema.fields[i];
+      const std::uint32_t fid = static_cast<std::uint32_t>(i + 1);
+      if (f.name == "score" && f.policy == authority::Policy::server_owned) {
+        score_field_id_ = fid;
+      } else if (f.name == "cube_x") {
+        cube_x_field_id_ = fid;
+      } else if (f.name == "cube_y") {
+        cube_y_field_id_ = fid;
+      }
+    }
+  }
+
+  [[nodiscard]] bool rule_loaded() const noexcept { return rule_runner_.is_ready(); }
+  [[nodiscard]] const std::string& rule_error() const noexcept { return rule_runner_.error(); }
 
   // Register one platform slot (Ready — this host is the slot process).
   // Numeric ids are 1-based; the registry caps platform slots at 3 per game.
@@ -159,6 +179,25 @@ public:
 
     for (auto& [id, session] : sessions_) {
       if (session.clients.empty()) continue;
+      if (rule_runner_.is_ready()) {
+        if (session.player_handle != mute::kWorldInvalidHandle &&
+            cube_x_field_id_ != 0 && cube_y_field_id_ != 0) {
+          const auto cx = session.game.authority().value_of(cube_x_field_id_).value_or(0);
+          const auto cy = session.game.authority().value_of(cube_y_field_id_).value_or(0);
+          (void)mute::world_write_transform(
+              session.script_world, session.player_handle,
+              math::FixedVec3{math::Fixed::from_int(static_cast<std::int32_t>(cx)),
+                              math::Fixed::zero(),
+                              math::Fixed::from_int(static_cast<std::int32_t>(cy))},
+              math::Fixed::zero());
+        }
+        const std::int32_t points =
+            rule_runner_.step(session.script_world, static_cast<std::int32_t>(now_tick));
+        if (points != 0 && score_field_id_ != 0) {
+          const std::int64_t cur = session.game.authority().value_of(score_field_id_).value_or(0);
+          (void)session.game.authority().set_authoritative(score_field_id_, cur + points);
+        }
+      }
       const authority::Snapshot snap = session.game.authority().tick();
       reconnect_.advance(id, now_sec);
       const auto payload = snapshot_payload(snap);
@@ -251,11 +290,16 @@ private:
     HostSession(std::uint32_t id, std::uint32_t slot, std::uint32_t version,
                 const authority::PkbSchema& schema)
         : session_id(id), slot_id(slot), version(version),
-          game(schema, static_cast<std::uint64_t>(id) * 0x9E3779B97F4A7C15ULL) {}
+          game(schema, static_cast<std::uint64_t>(id) * 0x9E3779B97F4A7C15ULL) {
+      player_handle = mute::world_spawn(script_world, /*tag_mask=*/2u, {}, math::Fixed::zero());
+      (void)mute::world_spawn(script_world, /*tag_mask=*/4u, {}, math::Fixed::zero());
+    }
     std::uint32_t session_id;
     std::uint32_t slot_id;
     std::uint32_t version;
     authority::PkbAuthority game;
+    mute::WorldHostContext script_world;
+    std::uint32_t player_handle = mute::kWorldInvalidHandle;
     std::map<std::string, std::uint32_t> clients; // peer key -> client id
     std::map<std::string, std::uint32_t> user_clients; // user id -> client id
   };
@@ -789,6 +833,10 @@ private:
   std::map<std::string, Peer> peers_;
   std::map<std::string, std::string> queued_peer_; // request id -> peer key
   std::map<std::uint32_t, HostSession> sessions_;
+  HostRuleRunner rule_runner_;
+  std::uint32_t score_field_id_ = 0;
+  std::uint32_t cube_x_field_id_ = 0;
+  std::uint32_t cube_y_field_id_ = 0;
 };
 
 } // namespace poko::host

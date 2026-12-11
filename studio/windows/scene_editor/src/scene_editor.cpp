@@ -1,6 +1,12 @@
 #include "poko/studio/scene_editor.hpp"
+#include "poko/mute/declaration.hpp"
+#include "poko/mute/emit.hpp"
+#include "poko/mute/lower.hpp"
+#include "poko/mute/register_vm.hpp"
+#include "poko/mute/stdlib_world.hpp"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <sstream>
 
@@ -310,6 +316,93 @@ EditorError SceneEditor::export_to_directory(
                       "failed writing " + pkb_path.string());
   }
   return {};
+}
+
+RulePreviewResult SceneEditor::run_rule_preview(std::string_view rule_source,
+                                                std::uint32_t ticks) const {
+  RulePreviewResult out;
+  const scene::Entity* root = find_entity(doc_.root);
+  if (!root || !root->rule.has_value() || root->rule->empty()) {
+    out.error = "root entity has no rule assigned";
+    return out;
+  }
+
+  const mute::DeclarationResult parsed = mute::parse_declarations(rule_source);
+  const auto* ast = std::get_if<mute::DeclarationAst>(&parsed);
+  if (!ast) {
+    out.error = "rule parse failed";
+    return out;
+  }
+  const mute::LowerModuleResult lowered = mute::lower_module(*ast);
+  if (!lowered.ok()) {
+    out.error = "rule lower failed";
+    return out;
+  }
+
+  std::uint32_t entry = 0;
+  bool found_tick = false;
+  for (std::size_t i = 0; i < lowered.module.functions.size(); ++i) {
+    if (lowered.module.functions[i].name == "tick") {
+      entry = static_cast<std::uint32_t>(i);
+      found_tick = true;
+      break;
+    }
+  }
+  if (!found_tick) {
+    out.error = "rule missing fn tick(n: i32) -> i32";
+    return out;
+  }
+
+  const mute::EmitResult emitted = mute::emit_bytecode(lowered.module);
+  if (!emitted.ok()) {
+    out.error = "rule emit failed";
+    return out;
+  }
+
+  mute::WorldHostContext script_world;
+  for (const scene::Entity& e : doc_.entities) {
+    if (e.id == doc_.root) continue;
+    std::uint32_t tag = 1u;
+    if (e.name == "player") tag = 2u;
+    else if (e.name == "goal_pad") tag = 4u;
+    else if (e.name.starts_with("pillar")) tag = 8u;
+    const math::FixedVec3 pos = e.transform.has_value() ? e.transform->translation : math::FixedVec3{};
+    (void)mute::world_spawn(script_world, tag, pos, math::Fixed::zero());
+  }
+
+  mute::HostcallTable table;
+  for (const mute::HostcallDef& def : mute::world_hostcall_defs(script_world)) {
+    if (table.add(def) != mute::HostcallTable::AddError::ok) {
+      out.error = "world hostcall registration failed";
+      return out;
+    }
+  }
+
+  const std::vector<std::uint32_t> caps(emitted.functions.size(), 0x3FFu);
+  mute::VmModule module{emitted.functions, caps};
+  mute::VmEnvironment env;
+  env.hostcalls = &table;
+  env.capabilities =
+      mute::capability_replicate | mute::capability_spawn | mute::capability_ui;
+
+  constexpr std::size_t kCallArgBase = 224;
+  constexpr std::size_t kTickBudget = 100'000;
+  for (std::uint32_t t = 0; t < ticks; ++t) {
+    std::array<std::int32_t, 256> regs{};
+    regs[kCallArgBase] = static_cast<std::int32_t>(t);
+    const mute::VmResult res = mute::run_register_module(module, entry, regs, kTickBudget, &env);
+    if (const auto* err = std::get_if<mute::VmError>(&res)) {
+      out.error = "mute vm trap code " + std::to_string(static_cast<int>(err->code));
+      return out;
+    }
+    (void)mute::world_flush(script_world);
+    if (const auto* pts = std::get_if<std::int32_t>(&res)) {
+      out.score += *pts;
+    }
+    ++out.ticks_run;
+  }
+  out.ok = true;
+  return out;
 }
 
 }  // namespace poko::studio
