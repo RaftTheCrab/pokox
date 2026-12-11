@@ -28,10 +28,13 @@ All original subsystem specifications, the legacy 313-row work queue, and early 
 - [`18-audio-animation-and-polish.md`](18-audio-animation-and-polish.md) — Presentation-only SDL3 audio mixer, `Poko.pmes` animation, and game feel.
 - [`19-observability-telemetry-and-incident-response.md`](19-observability-telemetry-and-incident-response.md) — Zero-PII JSON logging, alert thresholds, crash dumps, and incident runbook.
 - [`20-legal-privacy-and-compliance.md`](20-legal-privacy-and-compliance.md) — Privacy/deletion, DMCA/takedown, and third-party license notices (`NOTICE.txt`).
+- [`21-database-persistence-and-backups.md`](21-database-persistence-and-backups.md) — Durable SQLite/PostgreSQL storage adapters, migrations, and backup/restore drills.
+- [`22-anti-cheat-and-server-authority-deep-dive.md`](22-anti-cheat-and-server-authority-deep-dive.md) — Velocity/bounds clamping, anti-macro heuristics, and deterministic replay verification.
 
 ### Part 3 — Website & Version 2.0 Expansion
 - [`16-website-and-web-portal.md`](16-website-and-web-portal.md) — Public download/status site, creator/moderator dashboard, and web security controls.
 - [`17-v2-roadmap-and-expansion.md`](17-v2-roadmap-and-expansion.md) — V2.0 features (path tracing, VR, multi-region matchmaker, cross-slot migration, Order Book v2, SVG/HTML Studio import).
+- [`23-creator-sdk-and-mute-v2.md`](23-creator-sdk-and-mute-v2.md) — Mute V2 (`let`/loops/structs), Studio hot-reload, and creator starter templates.
 
 ### Execution Queue
 - [`08-execution-queue.md`](08-execution-queue.md) — Ordered, dependency-tracked task queue (`D22-01`–`D22-10`, `V1-01`–`V1-16`) with exact files and verification commands.
