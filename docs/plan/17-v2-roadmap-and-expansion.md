@@ -34,3 +34,11 @@
   - Add Steam, Discord, Apple, and Google Sign-In alongside Firebase Auth.
 - **Professional Localization at Scale:**
   - Expand beyond `en`/`zh`/`ar` to 15+ locales with automated pseudo-localization CI checks (`LOC-01`–`09`).
+
+## 5. Cross-Play, Creator Payouts & AI-Assisted Moderation
+- **Live Windows ↔ Android Cross-Play:**
+  - Unified matchmaker sessions where Windows x64 and Android arm64 players share the same `pokox_host` arena with verified tick-hash parity (`G2`).
+- **Creator Monetization & Payouts:**
+  - Connect `shares.cpp` revenue splits (`pokox_studio_revenue_dashboard_test`) to compliant payout rails (e.g., Stripe Connect) with `Step-Up` KYC & tax/ledger audit trails.
+- **AI-Assisted Moderation Triage:**
+  - Pre-screen reported text/replay clips for obvious toxicity or bot patterns, always routing enforcement to the 2-human-moderator audit queue (`G13`, never silent auto-bans without audit).

@@ -12,6 +12,8 @@ Never run two editing agents on the same lane concurrently:
 | **Lane B — Server, Matchmaker & Security** | `server/host/`, `server/matchmaker/`, `server/authority/`, `server/economy/`, `server/moderation/`, `server/publishing/`, `server/identity/`, `server/net/`, `server/tests/` | `client/`, `studio/`, `engine/` |
 | **Lane C — Engine, Physics & Studio** | `engine/foundation/`, `engine/render/`, `engine/rhi/`, `engine/physics/`, `engine/resource/`, `engine/scene/`, `studio/` | `server/`, `client/android/` |
 | **Lane D — Android & Mobile** | `client/android/` | `server/`, `client/windows/`, `studio/` |
+| **Lane E — Backend Control Plane & Infra** | `backend/` | `client/`, `engine/`, `studio/`, `mute/` |
+| **Lane F — Website & Web Portal** | `web/` | `engine/`, `mute/`, `client/` |
 | **Coordinator (Lead)** | `CMakeLists.txt`, `docs/plan/`, `tools/package/`, `tools/verify/`, `.github/` | — |
 
 ## 2. Hard Engineering Invariants (Fail-Closed)

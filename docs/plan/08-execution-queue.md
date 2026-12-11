@@ -313,3 +313,13 @@ Every AI agent picking up a row **must** follow [`13-v1-agent-protocol-and-bound
 - **Lane:** C (`mute/`, `studio/`) | **Depends On:** `V1-04`, `V1-14`
 - **Invariants:** Preserve V1 `.mute` golden parity (`23-creator-sdk-and-mute-v2.md`); zero heap allocation in VM; `< 200 ms` Studio hot-reload.
 - **Verify:** `mute_*_golden` + new Mute V2 struct/loop tests under ASan & `/W4 /WX` pass.
+
+### `V2-10` — Live Windows ↔ Android Cross-Play Multiplayer
+- **Lane:** A + D + B | **Depends On:** `V1-03`, `V1-06`, `V1-14`
+- **Invariants:** Windows x64 and Android arm64 clients join the same `pokox_host` session with identical tick hashes (`G2`).
+- **Verify:** Cross-device soak (`Windows` + `aykbwsgikzheyp7x`) passes with 0 desyncs.
+
+### `V2-11` — Creator Payouts & AI-Assisted Moderation Triage
+- **Lane:** E (`backend/`) + Web | **Depends On:** `V1-10`, `V1-11`, `V2-08`
+- **Invariants:** Payouts require `Step-Up` KYC + conserved ledger (`G10`); AI triage only queues/prioritizes for 2-moderator approval (`G13`).
+- **Verify:** Payout ledger conservation + moderation triage audit tests pass.
