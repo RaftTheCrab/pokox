@@ -68,8 +68,8 @@ int main() {
  const std::string valid_max="@state var x:i32=2147483647;fn f()->i32{return x;}f()";
  const auto valid_wire=compile_program_bytecode(valid_max);
  check(std::holds_alternative<std::vector<std::uint8_t>>(valid_wire),"valid maximum initializer compiles");
- if(const auto* encoded=std::get_if<std::vector<std::uint8_t>>(&valid_wire)) {
-  auto forged=*encoded;const auto pos=std::search(forged.begin(),forged.end(),valid_max.begin(),valid_max.end());
+ if(const auto* valid_encoded=std::get_if<std::vector<std::uint8_t>>(&valid_wire)) {
+  auto forged=*valid_encoded;const auto pos=std::search(forged.begin(),forged.end(),valid_max.begin(),valid_max.end());
   check(pos!=forged.end(),"embedded source found");
   if(pos!=forged.end()) {
    const auto digit=valid_max.find("2147483647")+9;*(pos+static_cast<std::ptrdiff_t>(digit))='8';

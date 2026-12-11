@@ -73,6 +73,7 @@ impl ExchangePanel {
     pub const MAX_TICKER_ENTRIES: usize = 128;
     pub const MAX_ORDERS: usize = 64;
 
+    #[allow(dead_code)] // Read by egui rendering layer.
     pub fn selected_game(&self) -> &str {
         &self.selected_game
     }

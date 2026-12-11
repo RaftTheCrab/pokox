@@ -34,7 +34,7 @@ bool compile_recursion(int n,EmitResult& em,std::size_t& entry) {
   return true;
 }
 VmResult run_recursion(const EmitResult& em,std::size_t entry,std::size_t limit,VmRunState* state) {
-  VmEnvironment env; env.state=state; env.max_call_depth=limit;
+  VmEnvironment env; env.state=state; env.max_call_depth=static_cast<std::uint32_t>(limit);
   VmModule module{em.functions,em.capabilities};
   return run_register_module(module,entry,{},100'000,&env);
 }

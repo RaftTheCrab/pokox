@@ -1689,12 +1689,12 @@ int main() {
     PrestigeState poor;
     poor.buns = 5'000;
     poor.level = 3;
-    const PrestigeResult denied = prestige_reset(poor);
-    check(!denied.prestiged, "below the threshold nothing resets");
-    check(denied.state.buns == 5'000 && denied.state.level == 3 &&
-              denied.state.prestige == 0,
+    const PrestigeResult reset_denied = prestige_reset(poor);
+    check(!reset_denied.prestiged, "below the threshold nothing resets");
+    check(reset_denied.state.buns == 5'000 && reset_denied.state.level == 3 &&
+              reset_denied.state.prestige == 0,
           "a denied reset leaves the bakery intact");
-    check(denied.multiplier == kMultiplierScale, "a denied reset banks nothing");
+    check(reset_denied.multiplier == kMultiplierScale, "a denied reset banks nothing");
 
     check(achievements_for(999) == 0, "no tier below 1k lifetime buns");
     check(achievements_for(1'000) == 1, "1k unlocks the first tier");
@@ -2338,10 +2338,10 @@ int main() {
           "an offboarded contributor cannot submit");
     check(ladder.accepted_commits() == 5,
           "a revoked-profile refusal leaves the gate tally at five (COM-03)");
-    const auto revoked = ladder.status("dev-6");
-    check(revoked.accepted_changes == 5 && revoked.rung == OnboardingRung::trusted,
+    const auto offboarded = ladder.status("dev-6");
+    check(offboarded.accepted_changes == 5 && offboarded.rung == OnboardingRung::trusted,
           "offboarding keeps the accepted count, the badges and the trust");
-    check(revoked.next_step == "access is revoked",
+    check(offboarded.next_step == "access is revoked",
           "a revoked contributor is told so instead of the next rung");
   }
 

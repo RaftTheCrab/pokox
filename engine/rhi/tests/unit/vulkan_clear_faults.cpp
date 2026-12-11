@@ -34,10 +34,23 @@ void DILIGENT_CALL_TYPE previous(Diligent::DEBUG_MESSAGE_SEVERITY, const char*, 
 void DILIGENT_CALL_TYPE foreign(Diligent::DEBUG_MESSAGE_SEVERITY, const char*, const char*, const char*, int) {
   ++foreign_forwarded;
 }
+std::string test_env(const char* name) {
+#ifdef _MSC_VER
+  char* val = nullptr;
+  std::size_t len = 0;
+  if (_dupenv_s(&val, &len, name) != 0 || !val) return {};
+  std::string out(val);
+  std::free(val);
+  return out;
+#else
+  const char* val = std::getenv(name);
+  return val ? std::string(val) : std::string{};
+#endif
+}
 void emit(const char* phase) {
-  const char* requested = std::getenv("POKO_TEST_GRAPHICS_MESSAGE");
-  if (!requested || !Diligent::DebugMessageCallback) return;
-  const std::string message{requested}; const auto split = message.find(':');
+  const std::string message = test_env("POKO_TEST_GRAPHICS_MESSAGE");
+  if (message.empty() || !Diligent::DebugMessageCallback) return;
+  const auto split = message.find(':');
   if (split == std::string::npos || message.substr(split + 1) != phase) return;
   Diligent::DebugMessageCallback(message.substr(0, split) == "warning" ? Diligent::DEBUG_MESSAGE_SEVERITY_WARNING :
     Diligent::DEBUG_MESSAGE_SEVERITY_ERROR, "test-owned diagnostic", "emit", "dependency-double", 1);
@@ -114,7 +127,7 @@ struct Context final : IDeviceContext {
     fake::emit("shutdown");
     if (fake::emit_shutdown_error && Diligent::DebugMessageCallback)
       Diligent::DebugMessageCallback(Diligent::DEBUG_MESSAGE_SEVERITY_ERROR, "teardown error", "WaitForIdle", "fake", 1);
-    if (fake::throw_idle || std::getenv("POKO_TEST_THROW_IDLE")) throw std::runtime_error("idle failed");
+    if (fake::throw_idle || !fake::test_env("POKO_TEST_THROW_IDLE").empty()) throw std::runtime_error("idle failed");
   }
   void Release() override { --fake::contexts; fake::releases.push_back("context"); delete this; }
 };
@@ -167,7 +180,7 @@ struct Factory final : IEngineFactoryVk {
 IEngineFactoryVk* GetEngineFactoryVk() {
   if (fake::throw_factory) throw std::runtime_error("factory retrieval failed");
   static Factory f;
-  return (fake::no_factory || std::getenv("POKO_TEST_VULKAN_UNAVAILABLE")) ? nullptr : &f;
+  return (fake::no_factory || !fake::test_env("POKO_TEST_VULKAN_UNAVAILABLE").empty()) ? nullptr : &f;
 }
 }
 #define CHECK(condition) do { if (!(condition)) { \

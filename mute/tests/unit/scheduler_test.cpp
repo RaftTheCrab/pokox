@@ -34,7 +34,7 @@ void cases() {
       return slow_steps<2 ? StepResult{StepKind::yield} : fin();
     });
     int waiter_steps=0;
-    (void)s.spawn([&,slow](Scheduler&,TaskId self){
+    (void)s.spawn([&,slow](Scheduler&,TaskId /*self*/){
       if (++waiter_steps==1) return StepResult{StepKind::await_task,slow};
       log.push_back("waiter done, slow="+std::to_string(s.state(slow)==TaskState::done));
       return fin();

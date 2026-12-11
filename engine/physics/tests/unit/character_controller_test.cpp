@@ -58,7 +58,7 @@ struct World {
   void add_collider(ConvexShape s) { colliders.push_back(std::move(s)); }
 
   void spawn_character(double x, double y, double z,
-                       const CharacterParams& p) {
+                       const CharacterParams& /*p*/) {
     SimBody b;
     b.index = char_index;
     b.position = v3(x, y, z);

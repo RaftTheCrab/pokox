@@ -41,6 +41,7 @@ impl TreasuryPanel {
         }
     }
 
+    #[allow(dead_code)] // Read by egui rendering layer.
     pub fn group_name(&self) -> &str {
         &self.group_name
     }
@@ -51,6 +52,7 @@ impl TreasuryPanel {
         if self.synced { Some(self.balance_pokoins) } else { None }
     }
 
+    #[allow(dead_code)] // Read by egui rendering layer.
     pub fn ledger_generation(&self) -> u64 {
         self.ledger_generation
     }
