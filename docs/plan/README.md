@@ -18,6 +18,10 @@ All original subsystem specifications, the legacy 313-row work queue, and early 
 - [`05-v1-games-and-studio.md`](05-v1-games-and-studio.md) — Slice A (*Poko Bakery*), Slice B (*Poko Playground*), visual Studio editor, and deferred engine features.
 - [`06-v1-android-and-g16.md`](06-v1-android-and-g16.md) — Android Slice A native render loop, touch input, and 30 fps hardware verification (`G16`).
 - [`07-v1-infra-security-and-g18.md`](07-v1-infra-security-and-g18.md) — Production VPS/TLS (`wss://`), live updater/publisher lane, and `PENT-01`–`07` (`G18`).
+- [`09-v1-economy-and-exchange.md`](09-v1-economy-and-exchange.md) — Server-authoritative faucets/sinks, `G10` conservation, and `G14` atomic Exchange.
+- [`10-v1-moderation-and-trust.md`](10-v1-moderation-and-trust.md) — Trust tiers (`G5`), `MOD-05`, replay clips, and 2-moderator audit (`G13`).
+- [`11-v1-ui-localization-a11y.md`](11-v1-ui-localization-a11y.md) — Full client navigation, `en`/`zh`/`ar` RTL localization (`LOC-01`–`09`), and UIA/TalkBack accessibility.
+- [`12-v1-test-and-ci-matrix.md`](12-v1-test-and-ci-matrix.md) — Automated test, `/W4 /WX`, ASan, `clippy`, soak, Android, and CI/CD release matrix.
 
 ### Execution Queue
 - [`08-execution-queue.md`](08-execution-queue.md) — Ordered, dependency-tracked task queue (`D22-01`–`D22-10`, `V1-01`–`V1-16`) with exact files and verification commands.
