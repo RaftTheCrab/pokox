@@ -4,6 +4,7 @@ import { GameArtwork } from '@/components/games/GameArtwork';
 import { GameCard } from '@/components/games/GameCard';
 import { Icon } from '@/components/ui/Icon';
 import { PlayLauncherButton } from '@/components/games/PlayLauncherButton';
+import { GameChatPanel } from '@/components/games/GameChatPanel';
 import { CATALOG_GAMES, findGameByWord } from '@/lib/data/catalog';
 import { isValidGameWord } from '@/lib/launcher/protocol';
 
@@ -62,6 +63,7 @@ export default async function GameDetailPage({ params }: { params: Promise<{ wor
             {game ? 'Original concept artwork' : 'Procedural world'}
           </span>
         </div>
+        <GameChatPanel gameTitle={title} />
       </article>
 
       <dl className="detail-facts">
