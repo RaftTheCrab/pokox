@@ -1,21 +1,21 @@
 :root {
-  --poko-bg: #121310;
-  --poko-grid-line: rgba(244, 234, 215, 0.035);
-  --poko-surface: #1a1c17;
-  --poko-surface-elevated: #22251e;
-  --poko-border: #30342a;
-  --poko-border-hover: #454b3c;
-  --poko-text: #f4efe3;
-  --poko-text-muted: #b3ad9f;
-  --poko-text-dim: #8c877a;
+  --poko-bg: #0a0a0b;
+  --poko-grid-line: rgba(255, 255, 255, 0.03);
+  --poko-surface: #161618;
+  --poko-surface-elevated: #1f1f23;
+  --poko-border: #2a2a2e;
+  --poko-border-hover: #3f3f46;
+  --poko-text: #f2f2f2;
+  --poko-text-muted: #9b9ba3;
+  --poko-text-dim: #7c7c85;
   --poko-red: #e53935;
-  --poko-blue: #2563eb;
-  --poko-blue-hover: #1d4ed8;
-  --poko-green: #16a34a;
-  --poko-green-hover: #15803d;
+  --poko-blue: #00a2ff;
+  --poko-blue-hover: #33b5ff;
+  --poko-green: #00b06f;
+  --poko-green-hover: #00c47e;
   --poko-gold: #eab308;
   --poko-radius-sm: 6px;
-  --poko-radius-md: 10px;
+  --poko-radius-md: 8px;
   --poko-radius-lg: 12px;
 }
 
@@ -1233,5 +1233,239 @@ input[type='range'] {
 @media (max-width: 640px) {
   .discovery-page .poko-btn {
     min-height: 44px;
+  }
+}
+
+/* ============================================================ */
+/* OD-1 D6: pin /login to its pre-OD-1 palette. The token retune  */
+/* above must not shift the auth pages (Jacob: "the login and     */
+/* sign in looks good"). The pin applies only to the dark theme;  */
+/* the light theme block below is untouched by OD-1 anyway.       */
+/* ============================================================ */
+html[data-auth-pin='1']:not([data-theme='light']) {
+  --poko-bg: #121310;
+  --poko-grid-line: rgba(244, 234, 215, 0.035);
+  --poko-surface: #1a1c17;
+  --poko-surface-elevated: #22251e;
+  --poko-border: #30342a;
+  --poko-border-hover: #454b3c;
+  --poko-text: #f4efe3;
+  --poko-text-muted: #b3ad9f;
+  --poko-text-dim: #8c877a;
+  --poko-blue: #2563eb;
+  --poko-blue-hover: #1d4ed8;
+  --poko-green: #16a34a;
+  --poko-green-hover: #15803d;
+  --poko-radius-sm: 6px;
+  --poko-radius-md: 10px;
+  --poko-radius-lg: 12px;
+}
+
+/* ============================================================ */
+/* OD-1 D2: Roblox-style portal chrome (home page)               */
+/* ============================================================ */
+
+.roblox-home {
+  padding-left: 2rem;
+}
+
+@media (min-width: 1024px) {
+  .roblox-home {
+    padding-left: 6.5rem;
+  }
+}
+
+/* Left icon rail */
+.poko-sidebar {
+  position: fixed;
+  left: 0;
+  top: 56px;
+  bottom: 0;
+  width: 72px;
+  z-index: 40;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding-top: 0.9rem;
+}
+
+@media (min-width: 1024px) {
+  .poko-sidebar {
+    display: flex;
+  }
+}
+
+.poko-sidebar-item {
+  width: 56px;
+  min-height: 52px;
+  border-radius: var(--poko-radius-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0.35rem 0;
+  color: var(--poko-text-muted);
+  font-size: 0.5625rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.poko-sidebar-item:hover {
+  background: var(--poko-surface-elevated);
+  color: var(--poko-text);
+}
+
+.poko-sidebar-item.active {
+  color: var(--poko-text);
+  background: var(--poko-surface-elevated);
+  border: 1px solid var(--poko-border);
+}
+
+/* Friends row */
+.friends-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding: 1rem 0.25rem 0.5rem;
+  scrollbar-width: none;
+}
+
+.friends-row::-webkit-scrollbar {
+  display: none;
+}
+
+.friend-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  width: 72px;
+  flex-shrink: 0;
+  color: var(--poko-text-muted);
+  font-size: 0.625rem;
+  text-align: center;
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+.friend-tile.friend-add {
+  cursor: pointer;
+  color: var(--poko-text-muted);
+}
+
+.friend-tile.friend-add:hover {
+  color: var(--poko-text);
+}
+
+.friend-avatar {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--poko-surface-elevated);
+  border: 1px solid var(--poko-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--poko-text);
+  flex-shrink: 0;
+}
+
+.friend-add-avatar {
+  border-style: dashed;
+  border-color: var(--poko-border-hover);
+  font-size: 1.4rem;
+  font-weight: 400;
+  color: var(--poko-text-muted);
+}
+
+.friend-status {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--poko-bg);
+}
+
+.friend-status.online,
+.friend-status.playing {
+  background: var(--poko-green);
+}
+
+.friend-status.offline {
+  background: var(--poko-text-dim);
+}
+
+/* Carousels */
+.carousel-section {
+  margin: 0.9rem 0 1.2rem;
+}
+
+.carousel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0.15rem 0.6rem;
+}
+
+.carousel-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.carousel-arrows {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.carousel-arrow {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--poko-border);
+  background: var(--poko-surface-elevated);
+  color: var(--poko-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.carousel-arrow:hover {
+  border-color: var(--poko-border-hover);
+  background: var(--poko-surface);
+}
+
+.carousel-scroller {
+  display: flex;
+  gap: 0.85rem;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  padding-bottom: 0.4rem;
+  scrollbar-width: none;
+}
+
+.carousel-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.carousel-scroller > * {
+  flex: 0 0 240px;
+}
+
+@media (max-width: 640px) {
+  .carousel-scroller > * {
+    flex-basis: 200px;
   }
 }
