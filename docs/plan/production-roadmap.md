@@ -36,3 +36,60 @@ OD-1 · written 2026-12-14 · order: what unlocks what. Every item names its cur
 ## Dependency chain
 
 1 unlocks 2; 2 gates 3 (release workflow) and 4 (deploy workflow); 5 is independent after 1 but blocks any public launch.
+
+---
+
+## From demo to real users (OD-2 extension, 2026-12-14)
+
+The sections above order the work by what unlocks what. Real users change the order: the biggest
+unknown is no longer infrastructure, it is whether a real multiplayer session works end to end.
+Until that is verified, everything else is decoration on an unproven core.
+
+### Phase 0 - Verify end-to-end multiplayer sessions (do this first)
+
+- **Current state:** unverified. The frontend launches games via the `pokox:` protocol
+  (`lib/launcher/protocol.ts`) into the native shell; the C++ `server/host` and engine exist, but no
+  documented, repeatable proof exists that two clients join the same world, see each other, and stay
+  synchronized. Catalog `playing: null` reflects that no live capacity feed exists.
+- **Why first:** every production decision (server hosting, persistence, chat) assumes sessions work.
+  If they do not, the fix is engine/server work that invalidates the rest of this plan.
+- **Blocker:** none - this is a verification task, not a build task.
+- **First steps:** (1) run the C++ server host locally, launch Poko Bakery in two shells (Windows +
+  Android if available), and record whether both players appear in-world; (2) script a repeatable
+  smoke check (two clients, one world, 60 seconds, positions exchanged) so it can run per-release;
+  (3) write the result into this roadmap before touching anything below.
+
+### Phase 1 - Deployed frontend (was section 4)
+
+- **Current state:** unchanged - OpenNext/wrangler config exists; `cf:deploy` unauthenticated.
+- **Order note:** deploy after Phase 0 passes. A deployed portal pointing at unverified sessions
+  produces bad first impressions, not feedback.
+- **First steps:** as section 4, plus: decide the production session-secret home (`wrangler secret`),
+  set `NODE_ENV=production` cookie flags, and point a staging URL at it before any public link exists.
+
+### Phase 2 - Server-persisted accounts and social (extends section 5)
+
+- **Current state:** accounts, wallet, avatar, inventory, and friends all live in signed cookies -
+  they exist per-device only. Real users on a new device see nothing.
+- **Why after deploy:** persistence needs a server-side store whose schema should be settled by real
+  usage patterns from the staging deploy, not guessed now.
+- **First steps:** stand up the store (SQLite on the C++ server host is the smallest honest step),
+  keep every existing API contract identical (`/api/auth/session`, `/api/player/*`), and migrate
+  cookie-backed reads to server reads behind those routes so no client code changes.
+
+### Phase 3 - Real chat and presence (completes section 5)
+
+- **Current state:** `GameChatPanel` is a simulated feed; no WebSocket anywhere.
+- **Transport decision:** WebSocket on the existing C++ `server/host` vs a separate realtime service.
+  Recommendation: on the C++ host first - one deployable, presence comes free from session state, and
+  a separate service is justified only when chat load outgrows game sessions.
+- **First steps:** presence endpoint (who is in which world) before chat messages; keep the
+  `GameChatPanel` data-source seam as the swap point; rate-limit and add moderation hooks before
+  opening chat to strangers.
+
+### Updated dependency chain
+
+Phase 0 (verify sessions) unlocks everything; 1 (deploy) gates 2 (persistence) which gates 3
+(chat/presence). Sections 1-3 of the original roadmap (GitHub, CI, signed releases) stay as written:
+CI before deploy, signing before distribution beyond testers.
+
