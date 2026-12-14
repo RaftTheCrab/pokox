@@ -19,7 +19,7 @@ This spec covers **D22-01** through **D22-04**: turning `pokox_demo_window.exe` 
     const float sy = std::sin(cam_yaw);
     const float cy = std::cos(cam_yaw);
     const float world_dx = local_x * cy - local_z * sy;
-    const float world_dz = local_x * sy + local_z * cy;
+    const float world_dz = -local_x * sy - local_z * cy;
     ```
   - Normalize `(world_dx, world_dz)` when magnitude > `1.0f` so diagonal movement is not faster than cardinal movement.
 

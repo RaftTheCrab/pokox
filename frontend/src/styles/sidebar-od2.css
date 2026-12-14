@@ -1,0 +1,151 @@
+/* OD-2 D1: persistent collapsible sidebar */
+.poko-sidebar {
+  position: fixed;
+  left: 0;
+  top: 56px;
+  bottom: 0;
+  width: 200px;
+  z-index: 40;
+  display: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.2rem;
+  padding: 0.9rem 0.6rem;
+  background: var(--poko-surface);
+  border-right: 1px solid var(--poko-border);
+  transition: width 0.15s ease;
+}
+
+@media (min-width: 1024px) {
+  .poko-sidebar {
+    display: flex;
+  }
+}
+
+.poko-sidebar.collapsed {
+  width: 72px;
+  align-items: center;
+  padding: 0.9rem 0.4rem;
+}
+
+.poko-sidebar-toggle {
+  align-self: flex-end;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--poko-text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.5rem;
+}
+
+.poko-sidebar.collapsed .poko-sidebar-toggle {
+  align-self: center;
+}
+
+.poko-sidebar-toggle:hover {
+  background: var(--poko-surface-elevated);
+  color: var(--poko-text);
+}
+
+.poko-sidebar-item {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--poko-radius-md);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.7rem;
+  padding: 0 0.75rem;
+  color: var(--poko-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.poko-sidebar.collapsed .poko-sidebar-item {
+  width: 56px;
+  min-height: 52px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0.35rem 0;
+  font-size: 0.5625rem;
+  text-align: center;
+}
+
+.poko-sidebar-item:hover {
+  background: var(--poko-surface-elevated);
+  color: var(--poko-text);
+}
+
+.poko-sidebar-item.active {
+  color: var(--poko-text);
+  background: var(--poko-surface-elevated);
+  border: 1px solid var(--poko-border);
+}
+
+.poko-sidebar.collapsed .poko-sidebar-item span {
+  display: none;
+}
+
+/* OD-2 D1: shell content offset follows the sidebar */
+@media (min-width: 1024px) {
+  .poko-shell-main {
+    padding-left: 200px;
+    transition: padding-left 0.15s ease;
+  }
+
+  html[data-sidebar='collapsed'] .poko-shell-main {
+    padding-left: 72px;
+  }
+}
+
+/* OD-2 D1: navbar dropdown panels */
+.poko-account-menu,
+.poko-notifications-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 180px;
+  background: var(--poko-surface-elevated);
+  border: 1px solid var(--poko-border);
+  border-radius: var(--poko-radius-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  padding: 0.4rem;
+  z-index: 70;
+}
+
+.poko-notifications-panel {
+  min-width: 240px;
+  padding: 0.75rem;
+}
+
+.poko-account-menu a,
+.poko-account-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.5rem 0.65rem;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--poko-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.poko-account-menu a:hover,
+.poko-account-menu button:hover {
+  background: var(--poko-surface);
+}
+

@@ -1,0 +1,59 @@
+{
+  "id": "libraryRoot",
+  "type": "Panel",
+  "layout": { "anchor": "Stretch", "width": "fill", "height": "fill" },
+  "style": { "theme": "color.window" },
+  "children": [
+    {
+      "id": "library.title",
+      "type": "Label",
+      "layout": { "anchor": "Top", "width": "fill", "height": 64, "offset": { "y": 48 } },
+      "style": { "theme": "color.text", "padding": 0 },
+      "text": "LIBRARY",
+      "font": "Inter SemiBold"
+    },
+    {
+      "id": "library.card.arena",
+      "type": "BevelButton",
+      "layout": { "anchor": "Top", "width": 440, "height": 96, "offset": { "y": 150 } },
+      "style": { "bevel": true },
+      "text": "ARENA · FIRST TO 3",
+      "font": "Inter SemiBold",
+      "events": { "onClick": "select_arena" }
+    },
+    {
+      "id": "library.card.koth",
+      "type": "Label",
+      "layout": { "anchor": "Top", "width": 440, "height": 56, "offset": { "y": 258 } },
+      "style": { "theme": "color.text.disabled", "padding": 12 },
+      "text": "KING OF THE HILL · COMING SOON",
+      "font": "Inter Regular"
+    },
+    {
+      "id": "library.play",
+      "type": "BevelButton",
+      "layout": { "anchor": "Top", "width": 440, "height": 60, "offset": { "y": 344 } },
+      "style": { "bevel": true },
+      "text": "PLAY ARENA",
+      "font": "Inter SemiBold",
+      "events": { "onClick": "start_match" }
+    },
+    {
+      "id": "library.best",
+      "type": "Label",
+      "layout": { "anchor": "Top", "width": "fill", "height": 28, "offset": { "y": 420 } },
+      "style": { "theme": "color.gold", "padding": 0 },
+      "text": "BEST 0",
+      "font": "Inter Regular"
+    },
+    {
+      "id": "library.back",
+      "type": "BevelButton",
+      "layout": { "anchor": "Bottom", "width": 220, "height": 52, "offset": { "y": 24 } },
+      "style": { "bevel": true },
+      "text": "BACK",
+      "font": "Inter Regular",
+      "events": { "onClick": "go_title" }
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "id": "arenaHudRoot",
+  "type": "Panel",
+  "layout": { "anchor": "Stretch", "width": "fill", "height": "fill" },
+  "style": { "theme": "flat", "bevel": false, "padding": 16 },
+  "children": [
+    {
+      "id": "topBar",
+      "type": "Panel",
+      "layout": { "anchor": "Top", "width": "60%", "height": 44 },
+      "style": { "bevel": true, "padding": 8 },
+      "children": [
+        {
+          "id": "roundTimer",
+          "type": "Label",
+          "layout": { "anchor": "Left", "width": 120, "height": 24 },
+          "text": "02:00",
+          "bind": "@state.round_timer"
+        },
+        {
+          "id": "scoreLabel",
+          "type": "Label",
+          "layout": { "anchor": "Right", "width": 140, "height": 24 },
+          "text": "Score: 0",
+          "bind": "@state.score"
+        }
+      ]
+    },
+    {
+      "id": "bottomHud",
+      "type": "Panel",
+      "layout": { "anchor": "BottomLeft", "width": 300, "height": 64 },
+      "style": { "bevel": true, "padding": 8 },
+      "children": [
+        {
+          "id": "healthBar",
+          "type": "ProgressBar",
+          "layout": { "anchor": "TopLeft", "width": "100%", "height": 18 },
+          "bind": "@state.health"
+        },
+        {
+          "id": "pauseBtn",
+          "type": "BevelButton",
+          "layout": { "anchor": "BottomRight", "width": 96, "height": 26 },
+          "style": { "bevel": true },
+          "text": "Pause",
+          "events": { "onClick": "onPauseToggle" }
+        }
+      ]
+    }
+  ]
+}

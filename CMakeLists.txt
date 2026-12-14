@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(PokoX LANGUAGES CXX)
+project(PokoX LANGUAGES C CXX)
 
 # Project-wide C++20: per-target cxx_std_20 features miss test/fault targets
 # and the VS generator then defaults them to C++14.
@@ -275,12 +275,30 @@ target_include_directories(poko_json PUBLIC engine/foundation/include)
 target_compile_features(poko_json PUBLIC cxx_std_20)
 set_target_properties(poko_json PROPERTIES CXX_EXTENSIONS OFF)
 
-# Dependency-free refcounted asset handles (ENG-16).
-add_library(poko_resource STATIC engine/resource/src/asset_store.cpp engine/resource/src/gltf_import.cpp engine/resource/src/ktx2.cpp engine/resource/src/pokomesh.cpp)
+# Vendored asset-pipeline codecs (Basis Universal, FreeType, msdfgen).
+add_subdirectory(engine/resource/third_party)
+
+# Dependency-free refcounted asset handles (ENG-16) + runtime Basis transcoder (AST-02).
+add_library(poko_resource STATIC
+  engine/resource/src/asset_store.cpp
+  engine/resource/src/audio_mixer.cpp
+  engine/resource/src/basis_codec.cpp
+  engine/resource/src/gltf_import.cpp
+  engine/resource/src/ktx2.cpp
+  engine/resource/src/pokomesh.cpp)
 target_include_directories(poko_resource PUBLIC engine/resource/include)
 target_compile_features(poko_resource PUBLIC cxx_std_20)
 set_target_properties(poko_resource PROPERTIES CXX_EXTENSIONS OFF)
-target_link_libraries(poko_resource PRIVATE poko_json)
+target_link_libraries(poko_resource PRIVATE poko_json poko_basis_transcoder)
+
+# Authoring-time assetpack codecs (AST-02 Basis encoder, AST-05 FreeType+msdfgen).
+add_library(poko_assetpack STATIC
+  tools/assetpack/src/texture_encoder.cpp
+  tools/assetpack/src/font_rasterizer.cpp)
+target_include_directories(poko_assetpack PUBLIC tools/assetpack/include)
+target_compile_features(poko_assetpack PUBLIC cxx_std_20)
+set_target_properties(poko_assetpack PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_assetpack PUBLIC poko_resource PRIVATE poko_basis_encoder poko_msdfgen)
 
 # AST-04: GLB -> runtime PMES v2, the conversion step between the Blender
 # character export and the mesh a frame draws.
@@ -288,6 +306,32 @@ add_executable(poko_glb2pmes tools/assetpack/glb_to_pmes.cpp)
 target_link_libraries(poko_glb2pmes PRIVATE poko_resource)
 target_compile_features(poko_glb2pmes PRIVATE cxx_std_20)
 set_target_properties(poko_glb2pmes PROPERTIES CXX_EXTENSIONS OFF)
+
+# AST-02/03/05/06/08: header-only asset pipeline acceptance targets + codec tests.
+if(BUILD_TESTING)
+  include(engine/resource/tests/asset_pipeline_tests.cmake)
+
+  add_executable(pokox_asset_basis_codec_test engine/resource/tests/unit/basis_codec_test.cpp)
+  target_link_libraries(pokox_asset_basis_codec_test PRIVATE poko_resource poko_assetpack)
+  target_compile_features(pokox_asset_basis_codec_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_asset_basis_codec_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_asset_basis_codec_test COMMAND pokox_asset_basis_codec_test)
+  set_tests_properties(pokox_asset_basis_codec_test PROPERTIES TIMEOUT 60)
+
+  add_executable(pokox_assetpack_font_rasterizer_test tools/assetpack/tests/font_rasterizer_test.cpp)
+  target_link_libraries(pokox_assetpack_font_rasterizer_test PRIVATE poko_resource poko_assetpack)
+  target_compile_features(pokox_assetpack_font_rasterizer_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_assetpack_font_rasterizer_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_assetpack_font_rasterizer_test COMMAND pokox_assetpack_font_rasterizer_test)
+  set_tests_properties(pokox_assetpack_font_rasterizer_test PROPERTIES TIMEOUT 60)
+
+  add_executable(pokox_audio_mixer_test engine/resource/tests/unit/audio_mixer_test.cpp)
+  target_link_libraries(pokox_audio_mixer_test PRIVATE poko_resource)
+  target_compile_features(pokox_audio_mixer_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_audio_mixer_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_audio_mixer_test COMMAND pokox_audio_mixer_test)
+  set_tests_properties(pokox_audio_mixer_test PROPERTIES TIMEOUT 15)
+endif()
 
 # Dependency-free frame statistics (ENG-15): rolling CPU/GPU ms and FPS.
 add_library(poko_stats STATIC engine/foundation/src/frame_stats.cpp)
@@ -361,7 +405,11 @@ if(WIN32)
 endif()
 
 # Spec 27 scene document: `.pkx` load/save, hierarchy validation, migrations.
-add_library(poko_scene STATIC engine/scene/src/scene.cpp engine/scene/src/runtime.cpp engine/scene/src/c_abi.cpp)
+add_library(poko_scene STATIC
+  engine/scene/src/scene.cpp
+  engine/scene/src/runtime.cpp
+  engine/scene/src/c_abi.cpp
+  engine/scene/src/poko_anim.cpp)
 target_include_directories(poko_scene PUBLIC engine/scene/include)
 target_compile_features(poko_scene PUBLIC cxx_std_20)
 set_target_properties(poko_scene PROPERTIES CXX_EXTENSIONS OFF)
@@ -400,6 +448,20 @@ if(POKO_WITH_SDL_PLATFORM)
   add_library(poko_platform_sdl STATIC engine/platform/src/window/sdl_platform.cpp)
   target_link_libraries(poko_platform_sdl PUBLIC poko_platform PRIVATE SDL3::SDL3)
   set_target_properties(poko_platform_sdl PROPERTIES CXX_EXTENSIONS OFF)
+
+  # RC-1 / AST-05: the deterministic TrueType coverage atlas and the SDL
+  # backend that tessellates a laid-out PKUI tree into SDL_RenderGeometry
+  # batches. The window demo and the renderer test both consume this library.
+  add_library(poko_ui_sdl STATIC
+    engine/render/src/ui_font_atlas.cpp
+    engine/render/src/sdl_ui_renderer.cpp)
+  target_include_directories(poko_ui_sdl
+    PUBLIC engine/render/include
+    PRIVATE third_party/stb)
+  target_compile_features(poko_ui_sdl PUBLIC cxx_std_20)
+  set_target_properties(poko_ui_sdl PROPERTIES CXX_EXTENSIONS OFF)
+  target_link_libraries(poko_ui_sdl PUBLIC poko_studio_ui_document poko_pkui_pass SDL3::SDL3)
+
   add_executable(pokox_window_demo engine/platform/src/window/sdl_window_demo.cpp)
   target_link_libraries(pokox_window_demo PRIVATE poko_platform_sdl SDL3::SDL3)
   set_target_properties(pokox_window_demo PROPERTIES CXX_EXTENSIONS OFF)
@@ -407,16 +469,34 @@ if(POKO_WITH_SDL_PLATFORM)
   # host camera that tracks the player.
   add_executable(pokox_demo_window
     client/windows/bridge/tools/demo_window.cpp
+    client/windows/bridge/src/match_state.cpp
+    client/windows/bridge/src/save_store.cpp
+    client/windows/bridge/src/ui_screens.cpp
     engine/render/src/camera.cpp)
-  target_include_directories(pokox_demo_window PRIVATE engine/render/include)
+  target_include_directories(pokox_demo_window PRIVATE engine/render/include
+    client/windows/bridge/include)
   target_link_libraries(pokox_demo_window PRIVATE poko_client_demo_loop poko_physics
-    poko_resource SDL3::SDL3)
+    poko_resource poko_ui_sdl SDL3::SDL3)
   set_target_properties(pokox_demo_window PROPERTIES CXX_EXTENSIONS OFF)
+  # RC-1 criterion 1: the exe must launch straight from the build tree, so the
+  # SDL runtime DLL lands next to it on every link. With the imported package
+  # the DLL is the IMPORTED_LOCATION; a from-source SDL3 copy already sits next
+  # to the exe because the SDL3 target builds there.
+  get_target_property(POKO_SDL3_RUNTIME_DLL SDL3::SDL3 IMPORTED_LOCATION)
+  if(POKO_SDL3_RUNTIME_DLL)
+    add_custom_command(TARGET pokox_demo_window POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+              "${POKO_SDL3_RUNTIME_DLL}"
+              "$<TARGET_FILE_DIR:pokox_demo_window>/SDL3.dll"
+      VERBATIM)
+  endif()
 endif()
 
 # CPU-only frame graph skeleton, independent of SDL and graphics SDKs.
-add_library(poko_framegraph STATIC engine/render/src/framegraph/frame_graph.cpp
-    engine/render/src/framegraph/transient_pool.cpp)
+add_library(poko_framegraph STATIC
+  engine/render/src/framegraph/frame_graph.cpp
+  engine/render/src/framegraph/transient_pool.cpp
+  engine/render/src/passes/mesh_batcher.cpp)
 target_include_directories(poko_framegraph PUBLIC engine/render/include)
 target_compile_features(poko_framegraph PUBLIC cxx_std_20)
 set_target_properties(poko_framegraph PROPERTIES CXX_EXTENSIONS OFF)
@@ -1734,17 +1814,43 @@ add_test(NAME pokox_net_ws_handshake_test COMMAND pokox_net_ws_handshake_test)
 set_tests_properties(pokox_net_ws_handshake_test PROPERTIES TIMEOUT 15)
 
 add_library(poko_client_control STATIC
-  client/windows/net/control/src/session_client.cpp)
+  client/windows/net/control/src/session_client.cpp
+  client/windows/net/control/src/http_control_client.cpp)
 target_include_directories(poko_client_control PUBLIC
   client/windows/net/control/include server/net/include)
 target_compile_features(poko_client_control PUBLIC cxx_std_20)
 set_target_properties(poko_client_control PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_client_control PRIVATE poko_json)
 if(WIN32)
   target_link_libraries(poko_client_control PUBLIC ws2_32)
 endif()
 
 add_executable(pokox_ws_client client/windows/net/control/examples/connect_demo.cpp)
 target_link_libraries(pokox_ws_client PRIVATE poko_client_control)
+
+add_executable(pokox_e2e_probe client/windows/net/control/examples/e2e_probe.cpp)
+target_link_libraries(pokox_e2e_probe PRIVATE poko_client_control poko_client_transport)
+target_compile_features(pokox_e2e_probe PRIVATE cxx_std_20)
+set_target_properties(pokox_e2e_probe PROPERTIES CXX_EXTENSIONS OFF)
+
+add_library(poko_client_transport STATIC
+  client/windows/net/transport/src/game_transport.cpp)
+target_include_directories(poko_client_transport PUBLIC
+  client/windows/net/transport/include
+  client/windows/core/entitlement/include)
+target_compile_features(poko_client_transport PUBLIC cxx_std_20)
+set_target_properties(poko_client_transport PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_client_transport PUBLIC poko_client_control)
+
+if(BUILD_TESTING)
+  add_executable(pokox_client_transport_test
+    client/windows/net/transport/tests/game_transport_test.cpp)
+  target_link_libraries(pokox_client_transport_test PRIVATE poko_client_transport)
+  target_compile_features(pokox_client_transport_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_client_transport_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_client_transport_test COMMAND pokox_client_transport_test)
+  set_tests_properties(pokox_client_transport_test PROPERTIES TIMEOUT 15)
+endif()
 
 add_executable(pokox_client_control_test
   client/windows/net/control/tests/unit/session_client_test.cpp)
@@ -1984,6 +2090,18 @@ if(POKO_WITH_SHELL_BRIDGE)
   set_target_properties(pokox_shell_panic_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_shell_panic_test COMMAND pokox_shell_panic_test)
 
+  # SHL-15 — composite the shell's tessellated UI into the arena demo window.
+  # Only wired when the bridge is built: the window's UI code is behind
+  # POKO_DEMO_WITH_SHELL, so a shell-less configuration still builds.
+  if(TARGET pokox_demo_window)
+    target_sources(pokox_demo_window PRIVATE
+      client/windows/bridge/src/ui_compositor.cpp)
+    target_include_directories(pokox_demo_window PRIVATE ${POKO_SHELL_C_ABI_DIR})
+    target_compile_definitions(pokox_demo_window PRIVATE POKO_DEMO_WITH_SHELL=1)
+    target_link_libraries(pokox_demo_window PRIVATE ${POKO_SHELL_LINK_LIBS})
+    add_dependencies(pokox_demo_window poko_shell_bridge)
+  endif()
+
   # SHL-09 — SDL3 event bridge in engine (mouse/keyboard drive egui).
   add_executable(pokox_shell_sdl_bridge_test
     engine/platform/src/window/sdl_platform.cpp
@@ -2160,6 +2278,88 @@ target_include_directories(poko_studio_ui_document
 target_compile_features(poko_studio_ui_document PUBLIC cxx_std_20)
 set_target_properties(poko_studio_ui_document PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(poko_studio_ui_document PUBLIC poko_json poko_mute_parser)
+
+# Native PKUI retained-mode UI compositor pass (engine/render).
+add_library(poko_pkui_pass STATIC
+  engine/render/src/passes/pkui_pass.cpp)
+target_include_directories(poko_pkui_pass PUBLIC engine/render/include)
+target_compile_features(poko_pkui_pass PUBLIC cxx_std_20)
+set_target_properties(poko_pkui_pass PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_pkui_pass PUBLIC poko_framegraph poko_resource poko_studio_ui_document)
+
+if(BUILD_TESTING)
+  add_executable(pokox_pkui_pass_test
+    engine/render/tests/unit/pkui_pass_test.cpp)
+  target_link_libraries(pokox_pkui_pass_test PRIVATE poko_pkui_pass)
+  target_compile_definitions(pokox_pkui_pass_test PRIVATE
+    POKO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  # RC-1: the SDL backend checks live beside the retained PKUI pass test —
+  # one test binary for the compositor's two backends.
+  if(TARGET poko_ui_sdl)
+    target_link_libraries(pokox_pkui_pass_test PRIVATE poko_ui_sdl)
+    target_compile_definitions(pokox_pkui_pass_test PRIVATE POKO_WITH_UI_SDL=1)
+    get_target_property(POKO_SDL3_RUNTIME_DLL_PKUI_TEST SDL3::SDL3 IMPORTED_LOCATION)
+    if(POKO_SDL3_RUNTIME_DLL_PKUI_TEST)
+      add_custom_command(TARGET pokox_pkui_pass_test POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${POKO_SDL3_RUNTIME_DLL_PKUI_TEST}"
+                "$<TARGET_FILE_DIR:pokox_pkui_pass_test>/SDL3.dll"
+        VERBATIM)
+    endif()
+  endif()
+  target_compile_features(pokox_pkui_pass_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_pkui_pass_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_pkui_pass_test COMMAND pokox_pkui_pass_test)
+  set_tests_properties(pokox_pkui_pass_test PROPERTIES TIMEOUT 15)
+endif()
+
+# Studio authoring pipeline: UIMaker hot-reload + ProjectPublisher (.pkx + PKUI -> Control Plane).
+add_library(poko_studio_pipeline STATIC
+  studio/windows/uimaker/src/uimaker_session.cpp
+  studio/windows/project/src/project_publisher.cpp)
+target_include_directories(poko_studio_pipeline PUBLIC
+  studio/windows/uimaker/include
+  studio/windows/project/include)
+target_compile_features(poko_studio_pipeline PUBLIC cxx_std_20)
+set_target_properties(poko_studio_pipeline PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_studio_pipeline PUBLIC
+  poko_studio_min poko_studio_ui_document poko_client_control poko_json)
+
+if(BUILD_TESTING)
+  add_executable(pokox_studio_pipeline_test
+    studio/windows/tests/unit/studio_pipeline_test.cpp)
+  target_link_libraries(pokox_studio_pipeline_test PRIVATE poko_studio_pipeline)
+  target_compile_features(pokox_studio_pipeline_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_studio_pipeline_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_studio_pipeline_test COMMAND pokox_studio_pipeline_test)
+  set_tests_properties(pokox_studio_pipeline_test PROPERTIES TIMEOUT 15)
+
+  add_executable(pokox_poko_anim_test engine/scene/tests/unit/poko_anim_test.cpp)
+  target_link_libraries(pokox_poko_anim_test PRIVATE poko_scene)
+  target_compile_features(pokox_poko_anim_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_poko_anim_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_poko_anim_test COMMAND pokox_poko_anim_test)
+  set_tests_properties(pokox_poko_anim_test PROPERTIES TIMEOUT 15)
+
+  add_executable(pokox_mesh_batcher_test engine/render/tests/unit/mesh_batcher_test.cpp)
+  target_link_libraries(pokox_mesh_batcher_test PRIVATE poko_framegraph)
+  target_compile_features(pokox_mesh_batcher_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_mesh_batcher_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_mesh_batcher_test COMMAND pokox_mesh_batcher_test)
+  set_tests_properties(pokox_mesh_batcher_test PROPERTIES TIMEOUT 15)
+endif()
+
+add_executable(pokox_client client/windows/core/session/examples/pokox_client.cpp)
+target_link_libraries(pokox_client PRIVATE
+  poko_client_core
+  poko_client_control
+  poko_client_transport
+  poko_pkui_pass
+  poko_framegraph
+  poko_resource
+  poko_studio_ui_document)
+target_compile_features(pokox_client PRIVATE cxx_std_20)
+set_target_properties(pokox_client PROPERTIES CXX_EXTENSIONS OFF)
 
 if(BUILD_TESTING)
   add_executable(pokox_ui_document_test
@@ -2361,7 +2561,9 @@ if(BUILD_TESTING)
   target_link_libraries(poko_client_demo_determinism PRIVATE poko_client_demo_loop)
 
   add_executable(pokox_demo_loop_test
-    client/windows/bridge/tests/unit/demo_loop_test.cpp)
+    client/windows/bridge/tests/unit/demo_loop_test.cpp
+    client/windows/bridge/src/match_state.cpp
+    client/windows/bridge/src/save_store.cpp)
   target_link_libraries(pokox_demo_loop_test PRIVATE poko_client_demo_loop)
   target_compile_definitions(pokox_demo_loop_test PRIVATE
     POKO_ARENA_DEMO_PKX_PATH="${CMAKE_CURRENT_SOURCE_DIR}/assets/scenes/arena_demo.pkx"
@@ -2780,6 +2982,7 @@ install(FILES
   assets/goal_pad.pmes
   assets/pillar.pmes
   DESTINATION assets)
+install(FILES assets/characters/Poko.pmes DESTINATION assets/characters)
 install(FILES assets/scenes/arena_demo.pkx DESTINATION assets/scenes)
 install(FILES assets/rules/demo_arena_score.mute DESTINATION assets/rules)
 

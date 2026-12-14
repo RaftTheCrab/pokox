@@ -1,0 +1,60 @@
+{
+  "id": "settingsRoot",
+  "type": "Panel",
+  "layout": { "anchor": "Stretch", "width": "fill", "height": "fill" },
+  "style": { "theme": "color.window" },
+  "children": [
+    {
+      "id": "settings.panel",
+      "type": "Dialog",
+      "layout": { "anchor": "Center", "width": 560, "height": 400 },
+      "style": { "theme": "color.panel", "padding": 0 },
+      "children": [
+        {
+          "id": "settings.title",
+          "type": "Label",
+          "layout": { "anchor": "Top", "width": "fill", "height": 48, "offset": { "y": 32 } },
+          "style": { "theme": "color.text", "padding": 0 },
+          "text": "SETTINGS",
+          "font": "Inter SemiBold"
+        },
+        {
+          "id": "settings.name",
+          "type": "GlossInput",
+          "layout": { "anchor": "Top", "width": 420, "height": 52, "offset": { "y": 100 } },
+          "style": { "theme": "color.text", "padding": 12 },
+          "text": "Player",
+          "font": "Inter Regular",
+          "bind": "player.name"
+        },
+        {
+          "id": "settings.track",
+          "type": "Checkbox",
+          "layout": { "anchor": "Top", "width": 420, "height": 40, "offset": { "y": 168 } },
+          "style": { "theme": "color.text", "padding": 0 },
+          "text": "CAMERA TRACKING",
+          "font": "Inter Regular",
+          "events": { "onClick": "toggle_track" }
+        },
+        {
+          "id": "settings.difficulty",
+          "type": "BevelButton",
+          "layout": { "anchor": "Top", "width": 420, "height": 48, "offset": { "y": 220 } },
+          "style": { "bevel": true },
+          "text": "DIFFICULTY · NORMAL",
+          "font": "Inter Regular",
+          "events": { "onClick": "cycle_difficulty" }
+        },
+        {
+          "id": "settings.back",
+          "type": "BevelButton",
+          "layout": { "anchor": "Bottom", "width": 420, "height": 48, "offset": { "y": 28 } },
+          "style": { "bevel": true },
+          "text": "BACK",
+          "font": "Inter Regular",
+          "events": { "onClick": "back" }
+        }
+      ]
+    }
+  ]
+}
