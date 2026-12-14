@@ -54,6 +54,20 @@ export function LegalDocView({ slug }: { slug: string }) {
       </aside>
 
       <article className="poko-card" style={{ padding: '1.5rem 1.75rem' }}>
+        <div
+          role="note"
+          style={{
+            padding: '0.55rem 0.85rem',
+            marginBottom: '1.1rem',
+            borderRadius: 8,
+            background: 'rgba(234, 179, 8, 0.1)',
+            border: '1px solid rgba(234, 179, 8, 0.35)',
+            color: 'var(--poko-text-muted)',
+            fontSize: '0.75rem',
+          }}
+        >
+          Draft - these policies are maintained by the PokoX team and are pending professional legal review.
+        </div>
         <MarkdownView content={doc.content} />
       </article>
     </main>
