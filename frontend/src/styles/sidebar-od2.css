@@ -385,6 +385,33 @@
   color: var(--poko-text-muted);
 }
 
+/* OD-2 D5: settings category nav */
+.settings-nav-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--poko-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-nav-item:hover {
+  color: var(--poko-text);
+  background: var(--poko-surface-elevated);
+}
+
+.settings-nav-item.active {
+  color: var(--poko-text);
+  background: var(--poko-surface-elevated);
+  border-color: var(--poko-border);
+}
+
+
 
 
 
