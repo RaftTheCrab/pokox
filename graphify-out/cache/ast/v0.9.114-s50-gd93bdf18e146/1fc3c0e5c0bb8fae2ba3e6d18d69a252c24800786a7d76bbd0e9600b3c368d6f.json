@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_engine_resource_third_party_freetype_include_freetype_fterrdef_h", "label": "fterrdef.h", "file_type": "code", "source_file": "engine/resource/third_party/freetype/include/freetype/fterrdef.h", "source_location": "L1"}], "edges": [], "raw_calls": [], "parse_errors": {"first_error_line": 59, "multiline_error": false}}

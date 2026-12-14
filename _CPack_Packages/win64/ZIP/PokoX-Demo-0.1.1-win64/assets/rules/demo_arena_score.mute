@@ -1,0 +1,55 @@
+// G2-RERUN: the one demo rule the arena scene names ("demo_arena_score").
+//
+// The rule reaches the world only through the MUT-43/44 hostcall surface: it
+// asks for the player, the goal pad and the hazard pillar by tag, reads their
+// Q16.16 transforms, queues one push when the player is inside the pillar's
+// radius and spins the pad on a scoring tick. Both writes go through the
+// projection back onto the scene entities the renderer draws. It returns the
+// points this tick earned; the client loop accumulates the score, so the rule
+// holds no state and replays exactly.
+//
+// This subset of Mute has functions and `if` but no local variables yet, so
+// hostcall reads are spelled out at each use instead of being bound to names.
+//
+// `host <id>` ids and arities repeat mute/data/stdlib/world.mute, which
+// stdlib_world_cpp_test pins against mute/include/poko/mute/stdlib_world.hpp; a
+// wrong id here fails at the first tick with a VM trap, never silently.
+host 132 entity_at(tag_mask: i32, rank: i32) -> i32
+host 133 entity_transform(handle: i32, field: i32) -> i32
+host 134 entity_set_transform(handle: i32, x: i32, y: i32, z: i32, yaw: i32) -> i32
+
+// 1 when |a - b| <= r, 0 otherwise. Field order for entity_transform is
+// 0 = x, 1 = y, 2 = z, 3 = yaw.
+fn near(a: i32, b: i32, r: i32) -> i32 {
+  if a - b > r { return 0; }
+  if b - a > r { return 0; }
+  return 1;
+}
+
+// Q16.16 lengths: 49152 = 0.75 m (pillar radius), 32768 = 0.5 m (pad radius),
+// 4915 = 0.075 m (one push), 16384 = 0.25 rad (the yaw a write leaves behind).
+fn tick(n: i32) -> i32 {
+  if entity_at(2, 0) == 0 { return 0; }
+
+  if near(entity_transform(entity_at(2, 0), 2), entity_transform(entity_at(8, 0), 2), 49152) == 1 {
+    if entity_transform(entity_at(2, 0), 2) < entity_transform(entity_at(8, 0), 2) {
+      entity_set_transform(entity_at(2, 0), entity_transform(entity_at(2, 0), 0),
+                           entity_transform(entity_at(2, 0), 1),
+                           entity_transform(entity_at(2, 0), 2) - 4915, 16384);
+    } else {
+      entity_set_transform(entity_at(2, 0), entity_transform(entity_at(2, 0), 0),
+                           entity_transform(entity_at(2, 0), 1),
+                           entity_transform(entity_at(2, 0), 2) + 4915, 16384);
+    }
+  }
+
+  if near(entity_transform(entity_at(2, 0), 0), entity_transform(entity_at(4, 0), 0), 32768) == 1 {
+    if near(entity_transform(entity_at(2, 0), 2), entity_transform(entity_at(4, 0), 2), 32768) == 1 {
+      entity_set_transform(entity_at(4, 0), entity_transform(entity_at(4, 0), 0),
+                           entity_transform(entity_at(4, 0), 1),
+                           entity_transform(entity_at(4, 0), 2), 16384);
+      return 1;
+    }
+  }
+  return 0;
+}

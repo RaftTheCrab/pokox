@@ -5,8 +5,9 @@ All original subsystem specifications, the legacy 313-row work queue, and early 
 
 ## Structure
 
-### Baseline
+### Baseline & End-State
 - [`00-current-baseline.md`](00-current-baseline.md) — Verified state of the codebase, builds, tests, and real remaining gaps.
+- [`32-target-architecture-and-end-state.md`](32-target-architecture-and-end-state.md) — Master target topology, layer responsibilities, trust boundaries, and Dec 22 → V1.0 → V2.0 evolution path.
 
 ### Part 1 — December 22 Playable Demo (Friends & Family)
 - [`01-dec22-demo-overview.md`](01-dec22-demo-overview.md) — Scope, cut list, architecture, and "done when" acceptance for a real playable build.

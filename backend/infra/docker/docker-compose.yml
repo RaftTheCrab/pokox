@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: poko
+      POSTGRES_PASSWORD: poko_dev_password
+      POSTGRES_DB: pokox
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../../storage/postgres/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U poko -d pokox"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  control-plane:
+    image: node:24-alpine
+    working_dir: /app
+    command: ["node", "backend/workers/control/src/server.ts"]
+    environment:
+      PORT: "8787"
+      POKO_TICKET_SECRET: "dev_local_secret_change_me"
+      POKO_D1_DIR: "/app/backend/storage/d1/schema"
+      POKO_DATA_DIR: "/data"
+    ports:
+      - "8787:8787"
+    volumes:
+      - ../../../:/app:ro
+      - ctrldata:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  ctrldata:

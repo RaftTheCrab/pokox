@@ -52,9 +52,11 @@ int main() {
     CHECK(!contains_glyph(plan, U'\u9FFF'));
     CHECK(!contains_glyph(plan, U'\u65E5'));
 
-    // The source advertises tens of thousands of glyphs; the subset carries
-    // only the unique characters from the two inputs plus tofu.
-    CHECK(advertised_glyph_count(face) > 30000);
+    // The source advertises tens of thousands of glyphs (this face covers
+    // 29,664: Latin 95 + tofu 1 + kana 192 + CJK ext A 6,592 + CJK unified
+    // 20,992 + emoji 1,792); the subset carries only the unique characters
+    // from the two inputs plus tofu.
+    CHECK(advertised_glyph_count(face) > 20000);
     CHECK(plan.glyphs.size() < 16);
     CHECK(plan.glyphs.size() * 1000 < advertised_glyph_count(face));
 
