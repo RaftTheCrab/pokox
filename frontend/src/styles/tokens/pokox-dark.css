@@ -1,0 +1,63 @@
+/*
+ * Roblox-2026 shared design tokens — canonical palette for OD-1.
+ * Web consumes this file via @import from globals.css; the native shells
+ * port the same values:
+ *   Windows: client/windows/bridge/poko-shell/src/theme.rs (Flat theme)
+ *   Android: client/android/ui/theme/dark/Roblox2026Theme.kt
+ * Keep all three in sync when retuning.
+ */
+
+:root {
+  --poko-bg: #0a0a0b;
+  --poko-grid-line: rgba(255, 255, 255, 0.03);
+  --poko-surface: #161618;
+  --poko-surface-elevated: #1f1f23;
+  --poko-border: #2a2a2e;
+  --poko-border-hover: #3f3f46;
+  --poko-text: #f2f2f2;
+  --poko-text-muted: #9b9ba3;
+  --poko-text-dim: #7c7c85;
+  --poko-red: #e53935;
+  --poko-blue: #00a2ff;
+  --poko-blue-hover: #33b5ff;
+  --poko-green: #00b06f;
+  --poko-green-hover: #00c47e;
+  --poko-gold: #eab308;
+  --poko-radius-sm: 6px;
+  --poko-radius-md: 8px;
+  --poko-radius-lg: 12px;
+}
+
+[data-theme='light'] {
+  --poko-bg: #f3eee3;
+  --poko-grid-line: rgba(29, 39, 36, 0.05);
+  --poko-surface: #fffaf0;
+  --poko-surface-elevated: #faf4e7;
+  --poko-border: #d8cfbd;
+  --poko-border-hover: #b7ac97;
+  --poko-text: #1d2724;
+  --poko-text-muted: #56615b;
+  --poko-text-dim: #6e786f;
+}
+
+/* D6 pin: /login keeps its pre-OD-1 palette (Jacob: "the login and sign in
+   looks good"). Applies only to the dark theme; the light block above is
+   untouched by OD-1. */
+html[data-auth-pin='1']:not([data-theme='light']) {
+  --poko-bg: #121310;
+  --poko-grid-line: rgba(244, 234, 215, 0.035);
+  --poko-surface: #1a1c17;
+  --poko-surface-elevated: #22251e;
+  --poko-border: #30342a;
+  --poko-border-hover: #454b3c;
+  --poko-text: #f4efe3;
+  --poko-text-muted: #b3ad9f;
+  --poko-text-dim: #8c877a;
+  --poko-blue: #2563eb;
+  --poko-blue-hover: #1d4ed8;
+  --poko-green: #16a34a;
+  --poko-green-hover: #15803d;
+  --poko-radius-sm: 6px;
+  --poko-radius-md: 10px;
+  --poko-radius-lg: 12px;
+}
