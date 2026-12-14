@@ -193,7 +193,7 @@ input[type='range'] {
    Discovery surface — warm editorial system
    ============================================================ */
 :root {
-  --disc-display: 'Palatino Linotype', 'Book Antiqua', Palatino, 'Iowan Old Style', Georgia, serif;
+  --disc-display: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --disc-pine-900: #0a211c;
   --disc-pine-800: #103029;
   --disc-pine-700: #17463c;
@@ -238,7 +238,7 @@ input[type='range'] {
 }
 
 .discovery-page :focus-visible {
-  outline-color: var(--disc-terracotta);
+  outline-color: var(--poko-accent);
 }
 
 .page-heading {
@@ -273,7 +273,7 @@ input[type='range'] {
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--disc-terracotta);
+  color: var(--poko-accent);
 }
 
 /* Detail hero art */
@@ -359,7 +359,7 @@ input[type='range'] {
 }
 .text-link:hover {
   color: var(--disc-ink);
-  border-bottom-color: var(--disc-terracotta);
+  border-bottom-color: var(--poko-accent);
 }
 .text-link svg {
   transition: transform 160ms ease;
@@ -379,18 +379,18 @@ input[type='range'] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--disc-surface);
   border: 1px solid var(--disc-line);
   box-shadow: var(--disc-shadow-sm);
 }
 .game-card:hover {
   transform: translateY(-3px);
-  border-color: rgba(224, 138, 95, 0.5);
+  border-color: rgba(0, 162, 255, 0.5);
   box-shadow: var(--disc-shadow-lg);
 }
 .game-card:focus-visible {
-  outline: 2px solid var(--disc-terracotta);
+  outline: 2px solid var(--poko-accent);
   outline-offset: 3px;
 }
 
@@ -470,12 +470,12 @@ input[type='range'] {
 .game-card-kicker span:last-child {
   text-align: right;
   letter-spacing: 0.06em;
-  color: var(--disc-terracotta);
+  color: var(--poko-accent);
 }
 
 .game-card-body h3 {
   margin: 0;
-  font-size: 1.32rem;
+  font-size: 1.15rem;
   line-height: 1.1;
   letter-spacing: -0.01em;
 }
@@ -616,7 +616,7 @@ input[type='range'] {
 }
 .aside-link > svg:first-child {
   flex-shrink: 0;
-  color: var(--disc-terracotta);
+  color: var(--poko-accent);
 }
 .aside-link > span {
   display: flex;
@@ -639,7 +639,7 @@ input[type='range'] {
   transition: color 160ms ease, transform 160ms ease;
 }
 .aside-link:hover > svg:last-child {
-  color: var(--disc-terracotta);
+  color: var(--poko-accent);
   transform: translateX(2px);
 }
 
@@ -656,7 +656,7 @@ input[type='range'] {
   border: 1px solid var(--disc-line);
   border-radius: 18px;
   background:
-    radial-gradient(90% 140% at 0% 0%, rgba(224, 138, 95, 0.16), transparent 60%),
+    radial-gradient(90% 140% at 0% 0%, rgba(0, 162, 255, 0.16), transparent 60%),
     var(--disc-surface);
 }
 
@@ -665,7 +665,7 @@ input[type='range'] {
   font-size: clamp(2.2rem, 4vw, 3.2rem);
   line-height: 1;
   letter-spacing: -0.1em;
-  color: var(--disc-terracotta);
+  color: var(--poko-accent);
 }
 
 .creator-strip h2 {
@@ -714,7 +714,7 @@ input[type='range'] {
   transition: border-color 160ms ease;
 }
 .catalog-search:focus-within {
-  border-color: var(--disc-terracotta);
+  border-color: var(--poko-accent);
 }
 .catalog-search > svg {
   flex-shrink: 0;
@@ -907,8 +907,8 @@ input[type='range'] {
   text-transform: uppercase;
 }
 .tag-accent {
-  border-color: rgba(224, 138, 95, 0.45);
-  color: var(--disc-terracotta);
+  border-color: rgba(0, 162, 255, 0.45);
+  color: var(--poko-accent);
 }
 
 .detail-title {
@@ -941,7 +941,7 @@ input[type='range'] {
   background: var(--disc-terracotta-fill);
   color: #ffffff;
   font-size: 0.85rem;
-  box-shadow: 0 8px 20px rgba(224, 138, 95, 0.2);
+  box-shadow: 0 8px 20px rgba(0, 162, 255, 0.2);
 }
 .detail-actions .poko-btn-green:hover {
   background: var(--disc-terracotta-fill-hover);
@@ -951,7 +951,7 @@ input[type='range'] {
   align-items: flex-start;
 }
 .detail-actions .play-error {
-  color: var(--disc-terracotta);
+  color: var(--poko-accent);
 }
 
 .detail-art {
@@ -1012,7 +1012,7 @@ input[type='range'] {
   line-height: 1.5;
 }
 .launch-note a {
-  color: var(--disc-terracotta);
+  color: var(--poko-accent);
   font-weight: 600;
 }
 
@@ -1275,7 +1275,7 @@ input[type='range'] {
   align-items: flex-start;
   gap: 0.75rem;
   overflow-x: auto;
-  padding: 1rem 0.25rem 0.5rem;
+  padding: 0.35rem 0.25rem 0.25rem;
   scrollbar-width: none;
 }
 
