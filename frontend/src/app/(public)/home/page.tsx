@@ -3,7 +3,7 @@ import { Icon } from '@/components/ui/Icon';
 import { GameCarousel } from '@/components/games/GameCarousel';
 import { ContinueCarousel } from '@/components/games/ContinueCarousel';
 import { FriendsRow } from '@/components/social/FriendsRow';
-import { CATALOG_GAMES } from '@/lib/data/catalog';
+import { CATALOG_CATEGORIES, CATALOG_GAMES } from '@/lib/data/catalog';
 
 export default function HomePage() {
   return (
@@ -11,6 +11,20 @@ export default function HomePage() {
       <FriendsRow />
       <GameCarousel title="Recommended For You" games={CATALOG_GAMES} />
       <ContinueCarousel />
+
+      <section className="category-grid-section" aria-label="Browse by category">
+        {CATALOG_CATEGORIES.filter((category) => category.value !== 'all').map((category) => (
+          <div key={category.value} className="category-block">
+            <h2>{category.label}</h2>
+            <div className="game-grid">
+              {CATALOG_GAMES.filter((game) => game.category === category.value).map((game) => (
+                <GameCard key={game.word} game={game} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+
       <p className="catalog-note">An early look at our first two experiences. Live player counts and ratings aren&apos;t connected yet.</p>
 
       <div className="discovery-layout">

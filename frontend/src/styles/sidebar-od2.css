@@ -149,3 +149,87 @@
   background: var(--poko-surface);
 }
 
+/* OD-2 D2: category browse grid */
+.category-grid-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.6rem;
+  margin-top: 2.2rem;
+}
+
+.category-block h2 {
+  margin: 0 0 0.8rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.category-block .game-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1020px) {
+  .category-block .game-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .category-block .game-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* OD-2 D2: friend interaction menu */
+.friend-tile-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.friend-tile-button {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.friend-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 160px;
+  background: var(--poko-surface-elevated);
+  border: 1px solid var(--poko-border);
+  border-radius: var(--poko-radius-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  padding: 0.4rem;
+  z-index: 60;
+}
+
+.friend-menu a,
+.friend-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.5rem 0.65rem;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--poko-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.friend-menu a:hover,
+.friend-menu button:not(:disabled):hover {
+  background: var(--poko-surface);
+}
+
+.friend-menu button:disabled {
+  color: var(--poko-text-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+
