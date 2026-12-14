@@ -411,6 +411,14 @@
   border-color: var(--poko-border);
 }
 
+/* OD-2 D6: auth input focus */
+.poko-input:focus {
+  outline: none;
+  border-color: var(--poko-accent);
+  box-shadow: 0 0 0 2px rgba(0, 162, 255, 0.25);
+}
+
+
 
 
 

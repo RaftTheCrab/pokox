@@ -91,8 +91,8 @@ export function LoginForm() {
             fontSize: '0.8125rem',
             fontWeight: 600,
             cursor: 'pointer',
-            background: mode === 'login' ? 'var(--poko-surface)' : 'transparent',
-            color: mode === 'login' ? 'var(--poko-text)' : 'var(--poko-text-muted)',
+            background: mode === 'login' ? 'var(--poko-blue)' : 'transparent',
+            color: mode === 'login' ? '#ffffff' : 'var(--poko-text-muted)',
           }}
         >
           Log In
@@ -110,8 +110,8 @@ export function LoginForm() {
             fontSize: '0.8125rem',
             fontWeight: 600,
             cursor: 'pointer',
-            background: mode === 'signup' ? 'var(--poko-surface)' : 'transparent',
-            color: mode === 'signup' ? 'var(--poko-text)' : 'var(--poko-text-muted)',
+            background: mode === 'signup' ? 'var(--poko-blue)' : 'transparent',
+            color: mode === 'signup' ? '#ffffff' : 'var(--poko-text-muted)',
           }}
         >
           Sign Up
@@ -125,6 +125,7 @@ export function LoginForm() {
           </span>
           <input
             type="text"
+            className="poko-input"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Enter username or email"
@@ -148,9 +149,10 @@ export function LoginForm() {
           <div style={{ position: 'relative', display: 'flex' }}>
             <input
               type={showPassword ? 'text' : 'password'}
+              className="poko-input"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder='Enter password'
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               style={{
                 width: '100%',
@@ -217,7 +219,7 @@ export function LoginForm() {
           className="poko-btn poko-btn-green"
           style={{ width: '100%', height: 40, marginTop: '0.2rem' }}
         >
-          {submitting ? 'Signing in…' : mode === 'login' ? 'Log In →' : 'Create Account →'}
+          {submitting ? 'Signing in...' : mode === 'login' ? 'Log In' : 'Create Account'}
         </button>
       </form>
 
