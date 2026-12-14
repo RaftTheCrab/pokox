@@ -14,6 +14,8 @@ export interface GameEntry {
   cap: number;
   platforms: ('Windows' | 'Android')[];
   offlineSupported: boolean;
+  /** Rendered on the detail page only when a game actually defines links. */
+  socialLinks?: { label: string; href: string }[];
 }
 
 /** Development catalog, not a live popularity or availability feed. */

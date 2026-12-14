@@ -4,6 +4,8 @@ import { GameArtwork } from '@/components/games/GameArtwork';
 import { GameCard } from '@/components/games/GameCard';
 import { Icon } from '@/components/ui/Icon';
 import { PlayLauncherButton } from '@/components/games/PlayLauncherButton';
+import { FavoriteButton } from '@/components/games/FavoriteButton';
+import { DetailTabs } from '@/components/games/DetailTabs';
 import { GameChatPanel } from '@/components/games/GameChatPanel';
 import { CATALOG_GAMES, findGameByWord } from '@/lib/data/catalog';
 import { isValidGameWord } from '@/lib/launcher/protocol';
@@ -55,6 +57,7 @@ export default async function GameDetailPage({ params }: { params: Promise<{ wor
           </p>
           <div className="detail-actions">
             <PlayLauncherButton word={word} valid={valid} />
+            <FavoriteButton word={game?.word ?? word} />
           </div>
         </div>
         <div className="detail-art">
@@ -66,20 +69,14 @@ export default async function GameDetailPage({ params }: { params: Promise<{ wor
         <GameChatPanel gameTitle={title} />
       </article>
 
-      <dl className="detail-facts">
-        <div className="fact">
-          <dt>Active players</dt>
-          <dd>{activePlayers}</dd>
-        </div>
-        <div className="fact">
-          <dt>Creator</dt>
-          <dd>{game ? game.creator : 'Community'}</dd>
-        </div>
-        <div className="fact">
-          <dt>Platforms</dt>
-          <dd>{game ? game.platforms.join(' · ') : 'Windows · Android'}</dd>
-        </div>
-      </dl>
+      <DetailTabs
+        description={game ? game.description : 'A deterministic Mute world launched from your own word. Up to 20 players per slot on Windows and Android.'}
+        genre={game ? game.genre : 'Custom word'}
+        tags={game ? game.tags : []}
+        platforms={game ? game.platforms : ['Windows', 'Android']}
+        offlineSupported={game ? game.offlineSupported : true}
+        serversNote={activePlayers === 'Not live yet' ? 'Multiplayer hosting is not live yet.' : `${activePlayers} across slots.`}
+      />
 
       {moreGames.length > 0 && (
         <section className="detail-more" aria-labelledby="more-games-heading">
