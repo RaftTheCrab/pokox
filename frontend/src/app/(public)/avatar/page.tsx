@@ -39,6 +39,7 @@ export default function AvatarEditorPage() {
   const [equippedIds, setEquippedIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [username, setUsername] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -47,6 +48,7 @@ export default function AvatarEditorPage() {
     ])
       .then(([avatarData, invData]) => {
         if (avatarData.colors) setColors(avatarData.colors);
+        if (avatarData.authenticated && avatarData.user) setUsername(avatarData.user.username);
         if (Array.isArray(invData.ownedIds)) setOwnedIds(invData.ownedIds);
         if (Array.isArray(invData.equippedIds)) setEquippedIds(invData.equippedIds);
       })
@@ -129,6 +131,19 @@ export default function AvatarEditorPage() {
 
   return (
     <main style={{ maxWidth: 1180, margin: '1.5rem auto', padding: '0 1.25rem' }}>
+      <section className='poko-card profile-header'>
+        <div className='profile-header-avatar'>
+          <PokoAvatarPreview headColor={colors.head} torsoColor={colors.torso} armsColor={colors.arms} legsColor={colors.legs} rotation={rotation} mode='2D' size={84} />
+        </div>
+        <div className='profile-header-meta'>
+          <h1>{username ?? 'Guest'}</h1>
+          <p>
+            {username
+              ? 'This is how other players see you across PokoX.'
+              : 'Sign in to save this avatar to your account.'}
+          </p>
+        </div>
+      </section>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
         <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Avatar Editor</h1>
         <div style={{ display: 'flex', gap: '0.5rem' }}>

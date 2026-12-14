@@ -4,10 +4,10 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { StudioApiKeyMeta } from '@/app/api/studio/keys/route';
 
-const STUDIO_TABS = ['Overview', 'My Games', 'Access Keys', 'Preflight'] as const;
+const STUDIO_TABS = ['Home', 'Creations', 'Access Keys', 'Preflight', 'Analytics', 'Finances', 'Store', 'Learn', 'Updates'] as const;
 
 export default function StudioPortalPage() {
-  const [tab, setTab] = useState<(typeof STUDIO_TABS)[number]>('Overview');
+  const [tab, setTab] = useState<(typeof STUDIO_TABS)[number]>('Home');
   const [authenticated, setAuthenticated] = useState(false);
   const [keys, setKeys] = useState<StudioApiKeyMeta[]>([]);
   const [label, setLabel] = useState('');
@@ -69,18 +69,22 @@ export default function StudioPortalPage() {
         </div>
       </div>
 
+      <div style={{ display: 'flex', gap: '1.4rem', alignItems: 'flex-start' }}>
       <div
         role="tablist"
         aria-label="Creator Hub Sections"
         style={{
-          display: 'inline-flex',
+          display: 'flex',
+          flexDirection: 'column',
           gap: '0.35rem',
-          flexWrap: 'wrap',
-          padding: 4,
+          width: 190,
+          flexShrink: 0,
+          padding: 6,
           background: 'var(--poko-surface)',
           border: '1px solid var(--poko-border)',
           borderRadius: 10,
-          marginBottom: '1.25rem',
+          position: 'sticky',
+          top: 70,
         }}
       >
         {STUDIO_TABS.map((t) => {
@@ -95,6 +99,8 @@ export default function StudioPortalPage() {
               className="poko-btn"
               style={{
                 height: 32,
+                width: '100%',
+                justifyContent: 'flex-start',
                 padding: '0 0.9rem',
                 borderRadius: 7,
                 fontSize: '0.8125rem',
@@ -110,7 +116,7 @@ export default function StudioPortalPage() {
         })}
       </div>
 
-      {tab === 'Overview' && (
+      {tab === 'Home' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '1rem' }}>
           <section className="poko-card" style={{ padding: '1.25rem' }}>
             <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--poko-text-dim)' }}>PUBLISHED WORLDS</div>
@@ -127,9 +133,52 @@ export default function StudioPortalPage() {
         </div>
       )}
 
-      {tab === 'My Games' && (
+      {tab === 'Creations' && (
         <section className="poko-card" style={{ padding: '2rem 1.25rem', color: 'var(--poko-text-muted)', fontSize: '0.875rem' }}>
           No published games yet. Package a <code>.pkx</code> bundle in Poko Studio and submit it for automated preflight.
+        </section>
+      )}
+
+      {tab === 'Analytics' && (
+        <section className="poko-card" style={{ padding: '1.5rem', flex: 1 }}>
+          <div style={{ fontWeight: 700 }}>Analytics</div>
+          <div style={{ fontSize: '0.8125rem', color: 'var(--poko-text-muted)', marginTop: 6 }}>
+            Coming soon - concurrent players and daily active users arrive with live hosting.
+          </div>
+        </section>
+      )}
+
+      {tab === 'Finances' && (
+        <section className="poko-card" style={{ padding: '1.5rem', flex: 1 }}>
+          <div style={{ fontWeight: 700 }}>Finances</div>
+          <div style={{ fontSize: '0.8125rem', color: 'var(--poko-text-muted)', marginTop: 6 }}>
+            Coming soon - creator revenue appears once payments exist. PokoX takes no payments today.
+          </div>
+        </section>
+      )}
+
+      {tab === 'Store' && (
+        <section className="poko-card" style={{ padding: '1.5rem', flex: 1 }}>
+          <div style={{ fontWeight: 700 }}>Store</div>
+          <div style={{ fontSize: '0.8125rem', color: 'var(--poko-text-muted)', marginTop: 6 }}>Manage creator store items - coming soon.</div>
+          <Link href="/store" className="poko-btn poko-btn-blue" style={{ marginTop: 10 }}>Browse the Store</Link>
+        </section>
+      )}
+
+      {tab === 'Learn' && (
+        <section className="poko-card" style={{ padding: '1.5rem', flex: 1 }}>
+          <div style={{ fontWeight: 700 }}>Learn</div>
+          <div style={{ fontSize: '0.8125rem', color: 'var(--poko-text-muted)', marginTop: 6 }}>Mute language and Poko Studio guides.</div>
+          <Link href="/docs?topic=mute" className="poko-btn poko-btn-blue" style={{ marginTop: 10 }}>Open the Docs</Link>
+        </section>
+      )}
+
+      {tab === 'Updates' && (
+        <section className="poko-card" style={{ padding: '1.5rem', flex: 1 }}>
+          <div style={{ fontWeight: 700 }}>Updates</div>
+          <div style={{ fontSize: '0.8125rem', color: 'var(--poko-text-muted)', marginTop: 6 }}>
+            Development is active on the web portal, native shells, and the Mute language. See the production roadmap for what ships next.
+          </div>
         </section>
       )}
 
@@ -228,6 +277,7 @@ export default function StudioPortalPage() {
           <div>3. Content-addressed <code>.pkx</code> SHA-256 manifest signature</div>
         </section>
       )}
+      </div>
     </main>
   );
 }
