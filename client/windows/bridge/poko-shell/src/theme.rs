@@ -1,6 +1,10 @@
 //! SHL-12: theme tokens for PokoX Windows shell (`Classic` 2008 bevel and
 //! `Flat` modern). Zero corner rounding, 1 px bevel strokes, WCAG-legible
 //! contrast, and deterministic `egui::Style` construction.
+//!
+//! OD-1 D4: the `Flat` theme is retuned to the shared Roblox-2026 palette
+//! (canonical values: frontend/src/styles/tokens/roblox-2026.css; Android
+//! port: client/android/ui/theme/dark/Roblox2026Theme.kt). Keep in sync.
 
 use egui::{Color32, CornerRadius, Stroke, Style, Visuals};
 
@@ -49,17 +53,20 @@ impl ThemeTokens {
     pub const fn flat() -> Self {
         Self {
             kind: ThemeKind::Flat,
-            bg_panel: Color32::from_rgb(30, 32, 36),
-            bg_widget: Color32::from_rgb(44, 47, 54),
-            bg_widget_hover: Color32::from_rgb(56, 60, 70),
-            bg_widget_active: Color32::from_rgb(36, 38, 44),
-            gradient_top: Color32::from_rgb(44, 47, 54),
-            gradient_bottom: Color32::from_rgb(44, 47, 54),
-            bevel_light: Color32::from_rgb(72, 76, 86),
-            bevel_dark: Color32::from_rgb(72, 76, 86),
-            text_primary: Color32::from_rgb(240, 242, 245),
-            text_muted: Color32::from_rgb(168, 174, 184),
-            accent: Color32::from_rgb(76, 142, 245),
+            // Roblox-2026 shared palette: bg #0a0a0b, surface #161618,
+            // elevated #1f1f23, border #2a2a2e, text #f2f2f2 / muted #9b9ba3,
+            // accent #00a2ff.
+            bg_panel: Color32::from_rgb(10, 10, 11),
+            bg_widget: Color32::from_rgb(22, 22, 24),
+            bg_widget_hover: Color32::from_rgb(31, 31, 35),
+            bg_widget_active: Color32::from_rgb(26, 26, 30),
+            gradient_top: Color32::from_rgb(22, 22, 24),
+            gradient_bottom: Color32::from_rgb(10, 10, 11),
+            bevel_light: Color32::from_rgb(63, 63, 70),
+            bevel_dark: Color32::from_rgb(42, 42, 46),
+            text_primary: Color32::from_rgb(242, 242, 242),
+            text_muted: Color32::from_rgb(155, 155, 163),
+            accent: Color32::from_rgb(0, 162, 255),
             stroke_width: 1.0,
         }
     }
