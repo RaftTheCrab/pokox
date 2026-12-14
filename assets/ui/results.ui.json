@@ -1,0 +1,66 @@
+{
+  "id": "resultsRoot",
+  "type": "Panel",
+  "layout": { "anchor": "Stretch", "width": "fill", "height": "fill" },
+  "style": { "theme": "color.scrim" },
+  "children": [
+    {
+      "id": "results.card",
+      "type": "Dialog",
+      "layout": { "anchor": "Center", "width": 560, "height": 420 },
+      "style": { "theme": "color.panel", "padding": 0 },
+      "children": [
+        {
+          "id": "results.headline",
+          "type": "Label",
+          "layout": { "anchor": "Top", "width": "fill", "height": 72, "offset": { "y": 44 } },
+          "style": { "theme": "color.accent", "padding": 0 },
+          "text": "VICTORY",
+          "font": "Inter SemiBold"
+        },
+        {
+          "id": "results.detail",
+          "type": "Label",
+          "layout": { "anchor": "Top", "width": "fill", "height": 30, "offset": { "y": 124 } },
+          "style": { "theme": "color.text", "padding": 0 },
+          "text": "FINAL 3 - 1",
+          "font": "Inter Regular"
+        },
+        {
+          "id": "results.points",
+          "type": "Label",
+          "layout": { "anchor": "Top", "width": "fill", "height": 30, "offset": { "y": 162 } },
+          "style": { "theme": "color.gold", "padding": 0 },
+          "text": "BEST 0",
+          "font": "Inter Regular"
+        },
+        {
+          "id": "results.again",
+          "type": "BevelButton",
+          "layout": { "anchor": "Top", "width": 420, "height": 56, "offset": { "y": 216 } },
+          "style": { "bevel": true },
+          "text": "PLAY AGAIN",
+          "font": "Inter SemiBold",
+          "events": { "onClick": "again" }
+        },
+        {
+          "id": "results.title",
+          "type": "BevelButton",
+          "layout": { "anchor": "Top", "width": 420, "height": 52, "offset": { "y": 284 } },
+          "style": { "bevel": true },
+          "text": "TITLE SCREEN",
+          "font": "Inter Regular",
+          "events": { "onClick": "go_title" }
+        },
+        {
+          "id": "results.hint",
+          "type": "Label",
+          "layout": { "anchor": "Bottom", "width": "fill", "height": 24, "offset": { "y": 24 } },
+          "style": { "theme": "color.text.disabled", "padding": 0 },
+          "text": "ENTER PLAY AGAIN · ESC TITLE",
+          "font": "Inter Regular"
+        }
+      ]
+    }
+  ]
+}

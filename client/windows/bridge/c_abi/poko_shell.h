@@ -19,8 +19,10 @@
  * `poko_shell_texture_delta` exports with their result structs.
  * Version 5: SHL-12 added `POKO_THEME_*` and `poko_shell_set_theme`.
  * Version 6: SHL-14 added `poko_shell_set_dpi_scale`.
+ * Version 7: SHL-15 added `poko_shell_ui_mesh` with `PokoUiVertex` and
+ * `PokoUiDraw`. The PMES v1 `poko_shell_mesh` layout is unchanged.
  */
-#define POKO_SHELL_ABI_VERSION 6
+#define POKO_SHELL_ABI_VERSION 7
 
 #define POKO_THEME_CLASSIC 0
 
@@ -178,6 +180,39 @@ typedef struct PokoTextureUpdate {
 } PokoTextureUpdate;
 
 /**
+ * SHL-15: one vertex of a UI draw batch, in physical pixels.
+ *
+ * `rgba` is premultiplied RGBA8 packed little-endian
+ * (`r | g << 8 | b << 16 | a << 24`), which is what egui's tessellator
+ * produces and what a compositor's premultiplied blend mode expects.
+ * Straight (non-premultiplied) alpha here gives every glyph a dark halo.
+ */
+typedef struct PokoUiVertex {
+  float x;
+  float y;
+  float u;
+  float v;
+  uint32_t rgba;
+} PokoUiVertex;
+
+/**
+ * SHL-15: one draw batch — a texture, a contiguous run of the shared index
+ * buffer, and a clip rect in physical pixels.
+ */
+typedef struct PokoUiDraw {
+  /**
+   * Texture id, encoded exactly as `PokoTextureUpdate::id`.
+   */
+  uint64_t texture_id;
+  uint32_t index_offset;
+  uint32_t index_count;
+  float clip_min_x;
+  float clip_min_y;
+  float clip_max_x;
+  float clip_max_y;
+} PokoUiDraw;
+
+/**
  * SHL-02: create a shell handle. `out_shell` must not be null (-1); a
  * caller built against a different ABI gets -4 with the out handle left
  * null. On success stores an owning handle and returns 0.
@@ -250,6 +285,33 @@ int32_t poko_shell_mesh(struct PokoShell *shell,
                         uint32_t *out_indices,
                         uint32_t index_cap,
                         uint32_t *out_i_written);
+
+/**
+ * SHL-15: tessellate the last frame into textured, vertex-coloured draw
+ * batches for an immediate-mode compositor.
+ *
+ * Positions and clip rects are **physical pixels** — egui's points scaled
+ * by the frame's `pixels_per_point` — so the host draws 1:1 with no render
+ * scale. `rgba` is premultiplied RGBA8; a compositor must bind a
+ * premultiplied blend mode or every glyph gets a dark halo. Batches are in
+ * painting order (back to front): draw them in array order.
+ *
+ * Call with all three output pointers null for a sizing call: the counts
+ * are written and the frame survives. A successful full copy consumes the
+ * frame. Nothing tessellated yet is -2. Caps too small is -2 with the
+ * counts still written. Nulls are -1, a stale-ABI handle -4.
+ */
+int32_t poko_shell_ui_mesh(struct PokoShell *shell,
+                           struct PokoUiVertex *out_vertices,
+                           uint32_t vertex_cap,
+                           uint32_t *out_v_written,
+                           uint32_t *out_indices,
+                           uint32_t index_cap,
+                           uint32_t *out_i_written,
+                           struct PokoUiDraw *out_draws,
+                           uint32_t draw_cap,
+                           uint32_t *out_d_written,
+                           float *out_pixels_per_point);
 
 /**
  * SHL-06: drain the texture updates queued by frames (the font atlas

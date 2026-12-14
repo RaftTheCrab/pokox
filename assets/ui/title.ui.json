@@ -1,0 +1,68 @@
+{
+  "id": "titleRoot",
+  "type": "Panel",
+  "layout": { "anchor": "Stretch", "width": "fill", "height": "fill" },
+  "style": { "theme": "color.window" },
+  "children": [
+    {
+      "id": "title.logo",
+      "type": "Label",
+      "layout": { "anchor": "Top", "width": "fill", "height": 96, "offset": { "y": 96 } },
+      "style": { "theme": "color.text", "padding": 0 },
+      "text": "POKOX",
+      "font": "Inter SemiBold"
+    },
+    {
+      "id": "title.tagline",
+      "type": "Label",
+      "layout": { "anchor": "Top", "width": "fill", "height": 28, "offset": { "y": 188 } },
+      "style": { "theme": "color.text.disabled", "padding": 0 },
+      "text": "ARENA DEMO · BUILD RC-1",
+      "font": "Inter Regular"
+    },
+    {
+      "id": "title.play",
+      "type": "BevelButton",
+      "layout": { "anchor": "Top", "width": 440, "height": 60, "offset": { "y": 328 } },
+      "style": { "bevel": true },
+      "text": "PLAY",
+      "font": "Inter SemiBold",
+      "events": { "onClick": "go_library" }
+    },
+    {
+      "id": "title.settings",
+      "type": "BevelButton",
+      "layout": { "anchor": "Top", "width": 440, "height": 52, "offset": { "y": 400 } },
+      "style": { "bevel": true },
+      "text": "SETTINGS",
+      "font": "Inter Regular",
+      "events": { "onClick": "go_settings" }
+    },
+    {
+      "id": "title.quit",
+      "type": "BevelButton",
+      "layout": { "anchor": "Top", "width": 440, "height": 52, "offset": { "y": 462 } },
+      "style": { "bevel": true },
+      "text": "QUIT",
+      "font": "Inter Regular",
+      "events": { "onClick": "quit" }
+    },
+    {
+      "id": "title.hint",
+      "type": "Label",
+      "layout": { "anchor": "Bottom", "width": "fill", "height": 24, "offset": { "y": 18 } },
+      "style": { "theme": "color.text.disabled", "padding": 0 },
+      "text": "ARROWS SELECT · ENTER CONFIRM · ESC QUIT",
+      "font": "Inter Regular"
+    },
+    {
+      "id": "title.name",
+      "type": "GlossInput",
+      "layout": { "anchor": "Top", "width": 440, "height": 56, "offset": { "y": 252 } },
+      "style": { "theme": "color.text", "padding": 14 },
+      "text": "Player",
+      "font": "Inter Regular",
+      "bind": "player.name"
+    }
+  ]
+}

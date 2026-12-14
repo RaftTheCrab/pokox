@@ -108,6 +108,12 @@ the first release tag exists.
   `ClearConfig::adapter_id` for explicit Vulkan physical-device selection.
 - `.github/workflows/ci.yml`: MinGW job passes `-DMINGW_BUILD=TRUE` so
   Diligent skips its DXC/ATL path that MinGW cannot compile.
+- `engine/render/README.md` (ENG-11/ENG-12): the native UI reference now
+  matches the code. The configure command includes the flags CMake actually
+  requires, SDL input feeding is documented in full (including the fixed
+  scancode map), and the pass contract, exit codes and `POKO_IMGUI_RESULT`
+  fields are described; stale progress links point at
+  `docs/plan/old/eng-progress.md`.
 
 ### Added (continued)
 

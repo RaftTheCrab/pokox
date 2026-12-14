@@ -18,16 +18,26 @@
 
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+pub mod account;
 pub mod credits;
+pub mod dashboard;
+pub mod discovery;
 pub mod scene;
+pub mod search;
+pub mod status;
 pub mod theme;
+pub mod version_ux;
 pub mod widgets;
 
+use account::{CharacterProfile, WalletPanel};
 use credits::{CreditsPanel, CreditsProfile, CREDITS_TABS};
+use dashboard::DashboardAnatomy;
+use discovery::{DiscoveryRows, GameCard};
+use status::{ConnectionState, StatusBar};
 
 use egui::{Context, MouseWheelUnit, PointerButton, Pos2, RawInput, TouchPhase, Vec2};
 use theme::{ThemeKind, ThemeTokens};
-use widgets::{PokoBevelButton, PokoGlossPanel, PokoTabStrip};
+use widgets::{PokoBadge, PokoBevelButton, PokoCard, PokoGlossPanel, PokoTabStrip};
 
 /// Bumped whenever the C ABI in `client/windows/bridge/c_abi/poko_shell.h`
 /// changes shape; `poko_shell_create` (SHL-02) refuses mismatches with -4.
@@ -39,7 +49,11 @@ use widgets::{PokoBevelButton, PokoGlossPanel, PokoTabStrip};
 /// `poko_shell_texture_delta` exports with their result structs.
 /// Version 5: SHL-12 added `POKO_THEME_*` and `poko_shell_set_theme`.
 /// Version 6: SHL-14 added `poko_shell_set_dpi_scale`.
-pub const POKO_SHELL_ABI_VERSION: u32 = 6;
+/// Version 7: SHL-15 added `poko_shell_ui_mesh` — textured,
+/// vertex-coloured draw batches for an immediate-mode compositor. The
+/// PMES v1 `poko_shell_mesh` export keeps its exact layout and is not
+/// replaced: it carries no UVs or colours, so it cannot render text.
+pub const POKO_SHELL_ABI_VERSION: u32 = 7;
 
 pub const POKO_THEME_CLASSIC: u32 = 0;
 pub const POKO_THEME_FLAT: u32 = 1;
@@ -126,6 +140,25 @@ impl PokoEvent {
     }
 }
 
+/// SHL-15: one frame's UI batches, held between the sizing call and the
+/// drain so the frame is tessellated once, not twice.
+struct UiCache {
+    vertices: Vec<PokoUiVertex>,
+    indices: Vec<u32>,
+    draws: Vec<PokoUiDraw>,
+    pixels_per_point: f32,
+}
+
+/// SHL-15: the on-the-wire texture id. `poko_shell_texture_delta` and
+/// `poko_shell_ui_mesh` must encode ids identically or the compositor binds
+/// the wrong image (a missing glyph atlas is a blank UI).
+fn texture_id_num(id: egui::TextureId) -> u64 {
+    match id {
+        egui::TextureId::Managed(v) => v,
+        egui::TextureId::User(v) => v | 0x8000_0000_0000_0000,
+    }
+}
+
 /// The opaque shell handle (SHL-02). C++ never dereferences it; the stored
 /// ABI version lets later rows assert a handle was created by a matching
 /// build of this crate.
@@ -144,6 +177,10 @@ pub struct PokoShell {
     /// SHL-06: texture updates not yet drained by
     /// `poko_shell_texture_delta`, as (id, width, height, rgba8 bytes).
     pending_textures: Vec<(u64, u32, u32, Vec<u8>)>,
+    /// SHL-15: the last frame's UI batches, tessellated once so that the
+    /// sizing call and the drain share one tessellation. Cleared when a new
+    /// frame tessellates, and when the drain succeeds.
+    ui_cache: Option<UiCache>,
     /// SHL-10: single-line text field backing IME and CJK text input.
     input_text: String,
     /// SHL-12: active theme tokens (`Classic` or `Flat`) and selected tab.
@@ -153,6 +190,16 @@ pub struct PokoShell {
     credits: CreditsPanel,
     /// SHL-14: active DPI scale (`pixels_per_point`), driving atlas regen.
     dpi_scale: f32,
+    /// Tier 0 launcher view-models wired into `poko_shell_frame`.
+    anatomy: DashboardAnatomy,
+    discovery: DiscoveryRows,
+    wallet: WalletPanel,
+    status_bar: StatusBar,
+    selected_game_id: String,
+    signed_in_handle: Option<String>,
+    show_settings: bool,
+    font_scale_pct: u32,
+    reduced_motion: bool,
     /// SHL-13: active-call flag preventing nested reentrant calls (-5).
     in_call: std::sync::atomic::AtomicBool,
 }
@@ -262,6 +309,25 @@ pub extern "C" fn poko_shell_create(
         egui_ctx.set_style_of(egui::Theme::Light, ThemeTokens::classic().to_egui_style());
         egui_ctx.set_style_of(egui::Theme::Dark, ThemeTokens::flat().to_egui_style());
         egui_ctx.set_theme(egui::Theme::Light);
+        let default_cards = vec![
+            GameCard {
+                game_id: "poko-arena".to_owned(),
+                title: "PokoX Arena".to_owned(),
+                thumbnail_url: "asset://poko-arena/thumb.ktx2".to_owned(),
+                tags: vec!["arena".to_owned(), "multiplayer".to_owned()],
+                rating_percent: 96,
+            },
+            GameCard {
+                game_id: "poko-sandbox".to_owned(),
+                title: "Mute Sandbox".to_owned(),
+                thumbnail_url: "asset://poko-sandbox/thumb.ktx2".to_owned(),
+                tags: vec!["sandbox".to_owned(), "scripting".to_owned()],
+                rating_percent: 91,
+            },
+        ];
+        let mut status_bar = StatusBar::default();
+        status_bar.set_connection(ConnectionState::Offline);
+        status_bar.set_build("0.1.0", "dev-local");
         let shell = Box::into_raw(Box::new(PokoShell {
             abi_version: POKO_SHELL_ABI_VERSION,
             events: Vec::new(),
@@ -269,11 +335,25 @@ pub extern "C" fn poko_shell_create(
             last_shapes: None,
             last_ppp: 1.0,
             pending_textures: Vec::new(),
+            ui_cache: None,
             input_text: String::new(),
             theme: ThemeKind::Classic,
             active_tab: 0,
             credits: CreditsPanel::new(CreditsProfile::default()),
             dpi_scale: 1.0,
+            anatomy: DashboardAnatomy::default(),
+            discovery: DiscoveryRows::bind(default_cards.clone(), default_cards),
+            wallet: WalletPanel::new(CharacterProfile {
+                display_name: "Guest".to_owned(),
+                level: 1,
+                avatar_item_ids: Vec::new(),
+            }),
+            status_bar,
+            selected_game_id: "poko-arena".to_owned(),
+            signed_in_handle: None,
+            show_settings: false,
+            font_scale_pct: 100,
+            reduced_motion: false,
             in_call: std::sync::atomic::AtomicBool::new(false),
         }));
         unsafe { *out_shell = shell };
@@ -590,25 +670,213 @@ pub extern "C" fn poko_shell_frame(
         let output = shell.egui.run_ui(raw, |ui| {
             egui::Frame::NONE.inner_margin(8.0).show(ui, |ui| {
                 PokoGlossPanel::new(&tokens).show(ui, |ui| {
-                    PokoTabStrip::new(&CREDITS_TABS, &mut shell.active_tab, &tokens)
-                        .show(ui);
+                    // Row 1: Tab strip + compact top controls (keeps TextEdit at y ~ 66).
+                    ui.horizontal(|ui| {
+                        PokoTabStrip::new(&CREDITS_TABS, &mut shell.active_tab, &tokens)
+                            .show(ui);
+                        if width >= 480 {
+                            if PokoBevelButton::new(
+                                if shell.show_settings { "Back" } else { "Settings" },
+                                &tokens,
+                            )
+                            .show(ui)
+                            .clicked()
+                            {
+                                shell.show_settings = !shell.show_settings;
+                            }
+                            if PokoBevelButton::new(
+                                match shell.theme {
+                                    ThemeKind::Classic => "Flat",
+                                    ThemeKind::Flat => "Classic",
+                                },
+                                &tokens,
+                            )
+                            .show(ui)
+                            .clicked()
+                            {
+                                shell.theme = match shell.theme {
+                                    ThemeKind::Classic => ThemeKind::Flat,
+                                    ThemeKind::Flat => ThemeKind::Classic,
+                                };
+                            }
+                        }
+                    });
+
+                    // Row 2: Brand label (keeps label_rendered == 1 and TextEdit at y ~ 66).
                     let label = ui.label("PokoX");
                     if label.rect.area() > 0.0 {
                         label_rendered = 1;
                     }
-                    ui.add(
-                        egui::TextEdit::singleline(&mut shell.input_text)
-                            .desired_width(160.0),
-                    );
-                    let _ = PokoBevelButton::new("Play", &tokens).show(ui);
-                    if shell.active_tab == credits::CREDITS_TAB {
+
+                    // Row 3: Search / Handle field + Play / Guest button.
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut shell.input_text)
+                                .desired_width(160.0),
+                        );
+                        if PokoBevelButton::new("Play", &tokens).show(ui).clicked() {
+                            shell.status_bar.push_notification(status::Notification {
+                                id: "launch".to_owned(),
+                                kind: status::NotificationKind::Info,
+                                message: format!("Launching {}", shell.selected_game_id),
+                            });
+                        }
+                        if width >= 480 && shell.signed_in_handle.is_none() {
+                            if PokoBevelButton::new("Guest", &tokens).show(ui).clicked() {
+                                let h = if shell.input_text.trim().is_empty() {
+                                    "Guest".to_owned()
+                                } else {
+                                    shell.input_text.trim().to_owned()
+                                };
+                                shell.signed_in_handle = Some(h.clone());
+                                shell.wallet.set_character(CharacterProfile {
+                                    display_name: h,
+                                    level: 1,
+                                    avatar_item_ids: Vec::new(),
+                                });
+                            }
+                        }
+                    });
+
+                    if shell.show_settings {
+                        ui.separator();
+                        PokoCard::new(&tokens, false).show(ui, |ui| {
+                            ui.heading("Client Settings");
+                            ui.add_space(4.0);
+                            ui.label(format!("Theme: {:?}", shell.theme));
+                            ui.label(format!("Font Scale (LOC-08): {}%", shell.font_scale_pct));
+                            ui.horizontal(|ui| {
+                                for pct in [100u32, 125, 150, 200] {
+                                    if PokoBevelButton::new(&format!("{pct}%"), &tokens)
+                                        .with_size(56.0, 22.0)
+                                        .primary(shell.font_scale_pct == pct)
+                                        .show(ui)
+                                        .clicked()
+                                    {
+                                        shell.font_scale_pct = pct;
+                                    }
+                                }
+                            });
+                            ui.add_space(4.0);
+                            ui.checkbox(&mut shell.reduced_motion, "Reduced motion");
+                        });
+                    } else if shell.active_tab == credits::CREDITS_TAB {
                         shell.credits.show(ui);
+                    } else if shell.active_tab == 1 && width >= 600 {
+                        // Store tab: Featured Hero + 3-column DashboardAnatomy (Library | Store | Account).
+                        ui.separator();
+                        let cols = shell.anatomy.titles();
+                        ui.columns(3, |columns| {
+                            // Column 0: Library
+                            columns[0].heading(cols[0]);
+                            columns[0].add_space(4.0);
+                            for card in shell.discovery.featured() {
+                                let selected = shell.selected_game_id == card.game_id;
+                                PokoCard::new(&tokens, selected).show(&mut columns[0], |ui| {
+                                    ui.horizontal(|ui| {
+                                        if ui.selectable_label(selected, &card.title).clicked() {
+                                            shell.selected_game_id = card.game_id.clone();
+                                        }
+                                        PokoBadge::show(ui, "Ready", &tokens, selected);
+                                    });
+                                });
+                                columns[0].add_space(4.0);
+                            }
+
+                            // Column 1: Store Discovery + Search
+                            columns[1].heading(cols[1]);
+                            columns[1].add_space(4.0);
+                            let q = shell.input_text.trim().to_ascii_lowercase();
+                            for card in shell.discovery.popular() {
+                                if !q.is_empty()
+                                    && !card.title.to_ascii_lowercase().contains(&q)
+                                    && !card.tags.iter().any(|t| t.to_ascii_lowercase().contains(&q))
+                                {
+                                    continue;
+                                }
+                                let selected = shell.selected_game_id == card.game_id;
+                                PokoCard::new(&tokens, selected).show(&mut columns[1], |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.strong(&card.title);
+                                        PokoBadge::show(
+                                            ui,
+                                            &format!("{}%", card.rating_percent),
+                                            &tokens,
+                                            true,
+                                        );
+                                    });
+                                    ui.horizontal_wrapped(|ui| {
+                                        for tag in &card.tags {
+                                            PokoBadge::show(ui, tag, &tokens, false);
+                                        }
+                                    });
+                                    ui.add_space(4.0);
+                                    if PokoBevelButton::new("Select", &tokens)
+                                        .with_size(76.0, 22.0)
+                                        .primary(selected)
+                                        .show(ui)
+                                        .clicked()
+                                    {
+                                        shell.selected_game_id = card.game_id.clone();
+                                    }
+                                });
+                                columns[1].add_space(4.0);
+                            }
+
+                            // Column 2: Account & Selected Game
+                            columns[2].heading(cols[2]);
+                            columns[2].add_space(4.0);
+                            PokoCard::new(&tokens, false).show(&mut columns[2], |ui| {
+                                ui.strong(shell.wallet.character().display_name.as_str());
+                                let bal = match shell.wallet.balance() {
+                                    Some(b) => format!("Pokoins: {b}"),
+                                    None => "Pokoins: Offline".to_owned(),
+                                };
+                                ui.label(bal);
+                                ui.separator();
+                                ui.label(format!("Selected: {}", shell.selected_game_id));
+                                if PokoBevelButton::new("Launch Now", &tokens)
+                                    .with_size(104.0, 26.0)
+                                    .primary(true)
+                                    .show(ui)
+                                    .clicked()
+                                {
+                                    shell.status_bar.push_notification(status::Notification {
+                                        id: "launch".to_owned(),
+                                        kind: status::NotificationKind::Info,
+                                        message: format!("Launching {}", shell.selected_game_id),
+                                    });
+                                }
+                            });
+                        });
+                    } else if width >= 480 {
+                        // Library tab (active_tab == 0): clean Library card + StatusBar.
+                        ui.add_space(4.0);
+                        PokoCard::new(&tokens, false).show(ui, |ui| {
+                            for card in shell.discovery.featured() {
+                                let selected = shell.selected_game_id == card.game_id;
+                                let text = if selected {
+                                    format!("> {} [Installed]", card.title)
+                                } else {
+                                    card.title.clone()
+                                };
+                                if ui.selectable_label(selected, text).clicked() {
+                                    shell.selected_game_id = card.game_id.clone();
+                                }
+                            }
+                        });
+                        ui.small(format!(
+                            "Status: {} | {}",
+                            shell.status_bar.connection().label(),
+                            shell.status_bar.build_label().unwrap_or_else(|| "dev".to_owned())
+                        ));
                     }
                 });
             });
         });
         // SHL-05: keep the shapes for the mesh export to tessellate.
         shell.last_shapes = Some(output.shapes.clone());
+        shell.ui_cache = None;
         shell.last_ppp = output.pixels_per_point;
         // SHL-06: queue texture uploads (the font atlas arrives on the
         // first frame) as RGBA8. egui 0.35 images are ColorImage only.
@@ -619,10 +887,7 @@ pub extern "C" fn poko_shell_frame(
                 .iter()
                 .flat_map(|p| [p.r(), p.g(), p.b(), p.a()])
                 .collect::<Vec<u8>>();
-            let id_num = match id {
-                egui::TextureId::Managed(v) => v,
-                egui::TextureId::User(v) => v | 0x8000_0000_0000_0000,
-            };
+            let id_num = texture_id_num(id);
             shell
                 .pending_textures
                 .push((id_num, c.width() as u32, c.height() as u32, rgba));
@@ -709,6 +974,123 @@ pub extern "C" fn poko_shell_mesh(
     })
 }
 
+/// SHL-15: tessellate the last frame into textured, vertex-coloured draw
+/// batches for an immediate-mode compositor.
+///
+/// Positions and clip rects are **physical pixels** — egui's points scaled by
+/// the frame's `pixels_per_point` — so the host draws 1:1 with no render
+/// scale. `rgba` is premultiplied RGBA8; a compositor must bind a
+/// premultiplied blend mode or every glyph gets a dark halo. Batches are in
+/// painting order (back to front): draw them in array order.
+///
+/// Call with all three output pointers null for a sizing call: the counts are
+/// written and the frame survives. A successful full copy consumes the frame.
+#[no_mangle]
+pub extern "C" fn poko_shell_ui_mesh(
+    shell: *mut PokoShell,
+    out_vertices: *mut PokoUiVertex,
+    vertex_cap: u32,
+    out_v_written: *mut u32,
+    out_indices: *mut u32,
+    index_cap: u32,
+    out_i_written: *mut u32,
+    out_draws: *mut PokoUiDraw,
+    draw_cap: u32,
+    out_d_written: *mut u32,
+    out_pixels_per_point: *mut f32,
+) -> i32 {
+    if shell.is_null()
+        || out_v_written.is_null()
+        || out_i_written.is_null()
+        || out_d_written.is_null()
+        || out_pixels_per_point.is_null()
+    {
+        return POKO_SHELL_ERROR_NULL;
+    }
+    panic_boundary(|| unsafe {
+        let (shell, _guard) = match enter_shell(shell) {
+            Ok(v) => v,
+            Err(rc) => return rc,
+        };
+        // Build once per frame; a sizing call followed by the drain must not
+        // tessellate the same shapes twice.
+        if shell.ui_cache.is_none() {
+            let Some(shapes) = shell.last_shapes.as_ref() else {
+                return POKO_SHELL_ERROR_SHELL;
+            };
+            let ppp = shell.last_ppp;
+            let primitives = shell.egui.tessellate(shapes.clone(), ppp);
+            let mut cache = UiCache {
+                vertices: Vec::new(),
+                indices: Vec::new(),
+                draws: Vec::new(),
+                pixels_per_point: ppp,
+            };
+            for prim in primitives {
+                let egui::epaint::Primitive::Mesh(mesh) = prim.primitive else {
+                    continue;
+                };
+                if mesh.indices.is_empty() || mesh.vertices.is_empty() {
+                    continue;
+                }
+                let base = cache.vertices.len() as u32;
+                let index_offset = cache.indices.len() as u32;
+                for v in &mesh.vertices {
+                    let [r, g, b, a] = v.color.to_array();
+                    cache.vertices.push(PokoUiVertex {
+                        x: v.pos.x * ppp,
+                        y: v.pos.y * ppp,
+                        u: v.uv.x,
+                        v: v.uv.y,
+                        rgba: u32::from_le_bytes([r, g, b, a]),
+                    });
+                }
+                cache.indices.extend(mesh.indices.iter().map(|i| base + *i));
+                let clip = prim.clip_rect;
+                cache.draws.push(PokoUiDraw {
+                    texture_id: texture_id_num(mesh.texture_id),
+                    index_offset,
+                    index_count: mesh.indices.len() as u32,
+                    clip_min_x: clip.min.x * ppp,
+                    clip_min_y: clip.min.y * ppp,
+                    clip_max_x: clip.max.x * ppp,
+                    clip_max_y: clip.max.y * ppp,
+                });
+            }
+            shell.ui_cache = Some(cache);
+        }
+        let cache = shell.ui_cache.as_ref().expect("cache built above");
+        *out_v_written = cache.vertices.len() as u32;
+        *out_i_written = cache.indices.len() as u32;
+        *out_d_written = cache.draws.len() as u32;
+        *out_pixels_per_point = cache.pixels_per_point;
+        if out_vertices.is_null() && out_indices.is_null() && out_draws.is_null() {
+            // Sizing call: counts only, the frame's shapes survive.
+            return POKO_SHELL_OK;
+        }
+        if out_vertices.is_null()
+            || out_indices.is_null()
+            || out_draws.is_null()
+            || (vertex_cap as usize) < cache.vertices.len()
+            || (index_cap as usize) < cache.indices.len()
+            || (draw_cap as usize) < cache.draws.len()
+        {
+            return POKO_SHELL_ERROR_SHELL;
+        }
+        std::ptr::copy_nonoverlapping(
+            cache.vertices.as_ptr(),
+            out_vertices,
+            cache.vertices.len(),
+        );
+        std::ptr::copy_nonoverlapping(cache.indices.as_ptr(), out_indices, cache.indices.len());
+        std::ptr::copy_nonoverlapping(cache.draws.as_ptr(), out_draws, cache.draws.len());
+        // Only a successful copy consumes the frame.
+        shell.ui_cache = None;
+        shell.last_shapes = None;
+        POKO_SHELL_OK
+    })
+}
+
 /// One queued texture upload from `poko_shell_texture_delta`: egui's
 /// texture id, the image size, and RGBA8 bytes at `pixels_offset` in
 /// the caller's flat pixel buffer.
@@ -720,6 +1102,37 @@ pub struct PokoTextureUpdate {
     pub height: u32,
     pub pixels_offset: u32,
     pub pixels_len: u32,
+}
+
+/// SHL-15: one vertex of a UI draw batch, in physical pixels.
+///
+/// `rgba` is premultiplied RGBA8 packed little-endian
+/// (`r | g << 8 | b << 16 | a << 24`), which is what egui's tessellator
+/// produces and what a compositor's premultiplied blend mode expects.
+/// Straight (non-premultiplied) alpha here gives every glyph a dark halo.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PokoUiVertex {
+    pub x: f32,
+    pub y: f32,
+    pub u: f32,
+    pub v: f32,
+    pub rgba: u32,
+}
+
+/// SHL-15: one draw batch — a texture, a contiguous run of the shared index
+/// buffer, and a clip rect in physical pixels.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PokoUiDraw {
+    /// Texture id, encoded exactly as `PokoTextureUpdate::id`.
+    pub texture_id: u64,
+    pub index_offset: u32,
+    pub index_count: u32,
+    pub clip_min_x: f32,
+    pub clip_min_y: f32,
+    pub clip_max_x: f32,
+    pub clip_max_y: f32,
 }
 
 /// SHL-06: drain the texture updates queued by frames (the font atlas
@@ -1098,6 +1511,28 @@ mod tests {
             assert_eq!((*shell).credits.public_handle(), credits::ANONYMOUS_HANDLE);
             assert_eq!((*shell).credits.public_role(), None);
         }
+        poko_shell_destroy(shell);
+    }
+
+    #[test]
+    fn tier0_store_dashboard_and_settings_render() {
+        let mut shell: *mut PokoShell = std::ptr::null_mut();
+        assert_eq!(poko_shell_create(POKO_SHELL_ABI_VERSION, &mut shell), POKO_SHELL_OK);
+        let mut info = frame_info();
+        unsafe {
+            (*shell).active_tab = 1; // Store -> 3-column DashboardAnatomy
+            (*shell).input_text = "arena".to_owned();
+        }
+        assert_eq!(poko_shell_frame(shell, 0.016, 1024, 720, &mut info), POKO_SHELL_OK);
+        assert_eq!(info.label_rendered, 1);
+        let store_shapes = info.shape_count;
+        assert!(store_shapes > 10);
+
+        unsafe {
+            (*shell).show_settings = true;
+        }
+        assert_eq!(poko_shell_frame(shell, 0.032, 1024, 720, &mut info), POKO_SHELL_OK);
+        assert!(info.shape_count > 5);
         poko_shell_destroy(shell);
     }
 }

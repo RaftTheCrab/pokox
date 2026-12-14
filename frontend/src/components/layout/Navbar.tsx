@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
 function NavIcon({ name }: { name: 'games' | 'store' | 'avatar' | 'create' | 'social' }) {
@@ -82,6 +82,9 @@ export function Navbar() {
   const [username, setUsername] = useState<string | null>(null);
   const [balance, setBalance] = useState<number>(0);
   const [avatarColors, setAvatarColors] = useState({ head: '#facc15', torso: '#2563eb' });
+  const router = useRouter();
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const refreshState = useCallback(() => {
     fetch('/api/auth/session', { cache: 'no-store' })
@@ -217,6 +220,27 @@ export function Navbar() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              aria-label="Notifications"
+              title="Notifications"
+              onClick={() => { setNotificationsOpen((v) => !v); setAccountMenuOpen(false); }}
+              className="poko-btn poko-btn-ghost"
+              style={{ width: 34, height: 34, padding: 0, borderRadius: 999, cursor: 'pointer' }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+              </svg>
+            </button>
+            {notificationsOpen && (
+              <div className="poko-notifications-panel" role="dialog" aria-label="Notifications">
+                <p style={{ margin: 0, color: 'var(--poko-text-muted)', fontSize: '0.8125rem' }}>No new notifications.</p>
+              </div>
+            )}
+          </div>
+
           <Link
             href="/app/wallet"
             title="Pokoins Balance"
@@ -262,20 +286,40 @@ export function Navbar() {
           </Link>
 
           {username ? (
-            <Link
-              href="/app"
-              title="Go to Profile"
-              className="poko-btn poko-btn-ghost"
-              style={{
-                height: 34,
-                padding: '0 0.75rem 0 0.3rem',
-                borderRadius: 999,
-                gap: '0.45rem',
-              }}
-            >
-              <MiniCharacterAvatar headColor={avatarColors.head} torsoColor={avatarColors.torso} />
-              <span className="poko-hide-xs">{username}</span>
-            </Link>
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                onClick={() => { setAccountMenuOpen((v) => !v); setNotificationsOpen(false); }}
+                title="Account menu"
+                className="poko-btn poko-btn-ghost"
+                style={{ height: 34, padding: '0 0.75rem 0 0.3rem', borderRadius: 999, gap: '0.45rem', cursor: 'pointer' }}
+              >
+                <MiniCharacterAvatar headColor={avatarColors.head} torsoColor={avatarColors.torso} />
+                <span className="poko-hide-xs">{username}</span>
+              </button>
+              {accountMenuOpen && (
+                <div className="poko-account-menu" role="menu">
+                  <Link href="/app" role="menuitem" onClick={() => setAccountMenuOpen(false)}>Profile</Link>
+                  <Link href="/app/settings" role="menuitem" onClick={() => setAccountMenuOpen(false)}>Settings</Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      fetch('/api/auth/logout', { method: 'POST' })
+                        .then(() => {
+                          window.dispatchEvent(new Event('pokox-state-changed'));
+                          router.push('/login');
+                          router.refresh();
+                        })
+                        .catch(() => {});
+                    }}
+                  >
+                    Logout
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
             <Link
               href="/login"

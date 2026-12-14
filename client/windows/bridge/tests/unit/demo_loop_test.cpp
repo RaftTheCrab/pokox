@@ -112,8 +112,12 @@ void test_camera_aim_is_outside_the_tick_hash(const std::string& scene,
   const auto default_aim = plain.camera();
   check(default_aim.has_value(), "the viewport camera is readable");
   if (!default_aim.has_value()) return;
-  check(default_aim->yaw.raw() == 39322, "viewport yaw starts at the shell default");
-  check(default_aim->distance.raw() == 157286, "viewport distance starts at the shell default");
+  check(default_aim->yaw.raw() == poko::shell::kDemoViewYawRaw,
+        "viewport yaw starts at the shell default");
+  check(default_aim->distance.raw() == poko::shell::kDemoFollowDistanceRaw,
+        "viewport distance starts at the shell default");
+  check(default_aim->target.y.raw() == poko::shell::kDemoFollowHeightRaw,
+        "viewport target starts at the follow height, not the arena floor");
 
   // Same rule, one extra hostcall: orbit the camera a quarter radian per tick and
   // then run the unmodified body.
@@ -193,6 +197,85 @@ void test_host_aim_write(const std::string& scene, const std::string& rule) {
   check(!closed.set_camera_aim(*view), "a closed loop refuses a host aim");
 }
 
+// D22-01: camera-relative input walks the player at 4.5 m/s,
+// stays inside the arena, and two loops fed the same input agree tick for tick.
+void test_player_input_walks(const std::string& scene, const std::string& rule) {
+  const auto player_axis = [](poko::shell::DemoLoop& loop, bool x_axis) -> std::int32_t {
+    const auto players = poko::mute::world_query(loop.world(), 2);
+    if (players.empty()) return 0;
+    const poko::mute::WorldEntity* entity = poko::mute::world_find(loop.world(), players.front());
+    if (entity == nullptr) return 0;
+    return static_cast<std::int32_t>(x_axis ? entity->position.x.raw() : entity->position.z.raw());
+  };
+
+  std::string error;
+  poko::shell::DemoLoop scripted;
+  check(scripted.open(scene, "demo_arena_score", rule, &error), "scripted loop opens");
+  check(!scripted.has_player_input(), "a loop without input stays scripted");
+  check(run(scripted, 1).size() == 1 && player_axis(scripted, false) == -524288,
+        "the scripted path starts the player at -8 m");
+
+  // Strafe right from the spawn: +x at 4.5 m/s (0.075 m per tick), seeded z kept.
+  poko::shell::DemoLoop walker;
+  check(walker.open(scene, "demo_arena_score", rule, &error), "walker loop opens");
+  auto straight = walker.camera();
+  check(straight.has_value(), "the walker reads its camera");
+  if (straight.has_value()) {
+    straight->yaw = poko::math::Fixed::zero();
+    check(walker.set_camera_aim(*straight), "the walker squares the camera up");
+  }
+  check(walker.set_player_input(poko::math::Fixed::from_int(1), poko::math::Fixed::zero()),
+        "the walk input is accepted");
+  check(walker.has_player_input(), "the walker reports its input");
+  check(run(walker, 10).size() == 10, "ten input ticks run");
+  check(player_axis(walker, true) == 10 * 4915, "strafe right walks +x at 0.075 m per tick");
+  check(player_axis(walker, false) == -524288, "a strafe leaves the seeded z alone");
+
+  // Held against the wall the walk stops at the arena edge.
+  check(run(walker, 300).size() == 300, "the wall run completes");
+  check(player_axis(walker, true) == 524288, "the walk clamps at the 8 m arena half");
+
+  // The same input twice is the same run.
+  poko::shell::DemoLoop twin;
+  check(twin.open(scene, "demo_arena_score", rule, &error), "twin loop opens");
+  check(twin.set_player_input(poko::math::Fixed::from_int(1), poko::math::Fixed::zero()),
+        "the twin takes the same input");
+  poko::shell::DemoLoop twin_again;
+  check(twin_again.open(scene, "demo_arena_score", rule, &error), "second twin opens");
+  check(twin_again.set_player_input(poko::math::Fixed::from_int(1), poko::math::Fixed::zero()),
+        "the second twin takes the same input");
+  check(run(twin, 120) == run(twin_again, 120), "identical input hashes identically");
+
+  // Camera-relative: with the camera a quarter turn round, forward walks -x.
+  poko::shell::DemoLoop aimed;
+  check(aimed.open(scene, "demo_arena_score", rule, &error), "aimed loop opens");
+  auto view = aimed.camera();
+  check(view.has_value(), "the aimed loop reads its camera");
+  if (view.has_value()) {
+    // A quarter turn round: yaw is radians in Q16.16, so pi/2 is raw 102944.
+    view->yaw = poko::math::Fixed::from_raw(102944);
+    check(aimed.set_camera_aim(*view), "the aimed camera write lands");
+    check(aimed.set_player_input(poko::math::Fixed::zero(), poko::math::Fixed::from_int(1)),
+          "forward input is accepted");
+    check(run(aimed, 10).size() == 10, "ten aimed ticks run");
+    const std::int32_t walked = player_axis(aimed, true);
+    check(walked <= -49150 + 300 && walked >= -49150 - 300,
+          "forward input walks away from the camera, not along +z");
+  }
+
+  // Clearing the input puts the player back on the scripted path.
+  walker.clear_player_input();
+  check(!walker.has_player_input(), "clearing the input ends interactive play");
+  check(run(walker, 1).size() == 1, "a scripted tick runs after the clear");
+  const std::int32_t scripted_again = player_axis(walker, false);
+  check(scripted_again >= -524288 && scripted_again <= 524288,
+        "the cleared loop is back inside the scripted sweep");
+
+  poko::shell::DemoLoop closed;
+  check(!closed.set_player_input(poko::math::Fixed::from_int(1), poko::math::Fixed::zero()),
+        "a closed loop refuses player input");
+}
+
 }  // namespace
 
 int main() {
@@ -205,6 +288,7 @@ int main() {
   test_open_rejects_the_wrong_rule(scene, rule);
   test_camera_aim_is_outside_the_tick_hash(scene, rule);
   test_host_aim_write(scene, rule);
+  test_player_input_walks(scene, rule);
 
   if (failures != 0) {
     std::cerr << failures << " failure(s)\n";

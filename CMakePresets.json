@@ -1,0 +1,55 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "demo-windows",
+      "displayName": "PokoX demo window (Windows, MSVC + SDL3)",
+      "description": "Configures the launchable arena demo: Ninja + MSVC with the vendored SDL3 package and its runtime DLL.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-sdl-msvc",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "POKO_WITH_SDL_PLATFORM": "ON",
+        "SDL3_DIR": "${sourceDir}/build-tmp/sdl-msvc-package"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "demo-tests-windows",
+      "displayName": "PokoX demo tests (Windows, MSVC + SDL3)",
+      "description": "Same toolchain as demo-windows with BUILD_TESTING on, so the compositor and match checks compile against the SDL backend.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-sdl-tests",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "POKO_WITH_SDL_PLATFORM": "ON",
+        "SDL3_DIR": "${sourceDir}/build-tmp/sdl-msvc-package",
+        "BUILD_TESTING": "ON"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "demo-windows",
+      "configurePreset": "demo-windows"
+    },
+    {
+      "name": "demo-tests-windows",
+      "configurePreset": "demo-tests-windows"
+    }
+  ]
+}

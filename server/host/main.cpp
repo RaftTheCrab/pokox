@@ -13,6 +13,7 @@
 #include "poko/host/host.hpp"
 #include "poko/host/ws_host.hpp"
 
+#include "poko/net/tcp_socket.hpp"
 #include "poko/net/udp_echo.hpp"
 
 #include <algorithm>
@@ -42,6 +43,37 @@ std::uint64_t elapsed_ms_since(const std::chrono::steady_clock::time_point& t0) 
       std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
 }
 
+bool register_slot_with_control(const std::string& control_host,
+                                std::uint16_t control_port,
+                                const std::string& slot_id,
+                                const std::string& game_id,
+                                std::uint16_t udp_port,
+                                std::uint16_t ws_port) noexcept {
+  if (control_host.empty() || control_port == 0) return false;
+  try {
+    auto sock = poko::net::tcp_connect(control_host, control_port, 1000);
+    const std::string body =
+        std::string("{\"slot_id\":\"") + slot_id +
+        "\",\"game_id\":\"" + game_id +
+        "\",\"udp_port\":" + std::to_string(udp_port) +
+        ",\"ws_port\":" + std::to_string(ws_port) + "}";
+    const std::string req =
+        "POST /v1/slots/register HTTP/1.1\r\nHost: " + control_host + ":" +
+        std::to_string(control_port) +
+        "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
+        std::to_string(body.size()) + "\r\n\r\n" + body;
+    sock.write_all(reinterpret_cast<const std::uint8_t*>(req.data()), req.size(), 1000);
+    std::uint8_t buf[256];
+    if (sock.wait_readable(1000) > 0) {
+      const auto r = sock.read_some(buf, sizeof(buf));
+      return r.bytes > 0;
+    }
+    return false;
+  } catch (...) {
+    return false;
+  }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -51,6 +83,9 @@ int main(int argc, char** argv) {
 
   std::uint16_t port = 7777;
   std::uint16_t ws_port = 7778; // 0 disables the WebSocket listener
+  std::string control_host;
+  std::uint16_t control_port = 0;
+  std::string slot_id = "slot_local_1";
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     const auto next = [&]() -> std::string {
@@ -87,6 +122,13 @@ int main(int argc, char** argv) {
       if (rule_path.empty()) { std::cerr << "--rule needs a path\n"; return 2; }
     } else if (arg == "--secret") {
       cfg.ticket_secret = next();
+    } else if (arg == "--control-host") {
+      control_host = next();
+    } else if (arg == "--control-port") {
+      const std::string v = next();
+      control_port = static_cast<std::uint16_t>(std::strtoul(v.c_str(), nullptr, 10));
+    } else if (arg == "--slot-id") {
+      slot_id = next();
     } else if (arg == "--help" || arg == "-h") {
       std::cout << "usage: pokox_host [--port N] [--ws-port N] [--tick-hz N] [--slots N]"
                    " [--schema file] [--rule file] [--secret S]   (secret falls back to $POKO_TICKET_SECRET,"
@@ -181,6 +223,15 @@ int main(int argc, char** argv) {
     std::cout << "listening on ws/" << ws->port() << "\n";
   }
 
+  const std::uint16_t effective_ws_port = ws ? ws->port() : 0;
+  std::uint64_t last_heartbeat_ms = 0;
+  if (!control_host.empty() && control_port != 0) {
+    const bool ok = register_slot_with_control(
+        control_host, control_port, slot_id, schema.game_id, port, effective_ws_port);
+    std::cout << "control-plane registration (" << control_host << ":" << control_port
+              << "): " << (ok ? "ok" : "deferred") << std::endl;
+  }
+
   const auto t0 = std::chrono::steady_clock::now();
   std::uint64_t last_tick = 0;
   while (g_stop == 0) {
@@ -190,6 +241,11 @@ int main(int argc, char** argv) {
       if (ws_handled > 0) std::cout << "ws: " << ws_handled << " payload(s)\n";
     }
     const auto now_ms = elapsed_ms_since(t0);
+    if (!control_host.empty() && control_port != 0 && now_ms - last_heartbeat_ms >= 20000) {
+      last_heartbeat_ms = now_ms;
+      (void)register_slot_with_control(
+          control_host, control_port, slot_id, schema.game_id, port, effective_ws_port);
+    }
     const auto now_tick = now_ms * host.config().tick_hz / 1000;
     if (now_tick > last_tick) {
       last_tick = now_tick;

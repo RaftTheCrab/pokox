@@ -1,5 +1,6 @@
 #pragma once
 
+#include "poko/foundation/fixed.hpp"
 #include "poko/mute/stdlib_camera.hpp"
 #include "poko/mute/stdlib_world.hpp"
 #include "poko/scene/runtime.hpp"
@@ -12,6 +13,14 @@
 #include <string_view>
 
 namespace poko::shell {
+
+// Third-person view framing the loop opens its viewport camera with. Poko stands
+// 1.47 m, so the target sits at mid-torso; aiming at the arena centre instead
+// opens the demo on the inside face of the pillar standing on the origin.
+inline constexpr std::int32_t kDemoViewYawRaw = 39322;
+inline constexpr std::int32_t kDemoViewPitchRaw = 22938;
+inline constexpr std::int32_t kDemoFollowDistanceRaw = 393216;  // 6.0 m
+inline constexpr std::int32_t kDemoFollowHeightRaw = 58982;     // 0.9 m
 
 // G2-RERUN: the client's demo tick loop, headless and deterministic.
 //
@@ -56,6 +65,24 @@ class DemoLoop {
   // the windowed shell uses it to track the player and to take mouse input.
   // Pitch and distance are clamped like any other aim; a closed loop refuses.
   [[nodiscard]] bool set_camera_aim(const mute::CameraView& view) noexcept;
+  // D22-01: interactive player input in camera space — x strafes right, z walks
+  // away from the camera. The loop resolves it against the viewport camera's
+  // yaw, normalizes it when longer than unit length, and walks the player at
+  // 4.5 m/s inside the 16 m arena. Until the first call the loop keeps its
+  // scripted path, so a headless run that never feeds input hashes exactly as
+  // before; a closed loop refuses and returns false.
+  [[nodiscard]] bool set_player_input(math::Fixed x, math::Fixed z) noexcept;
+  // Drops the input and the position it built up; the next tick resumes the
+  // scripted path.
+  void clear_player_input() noexcept;
+  [[nodiscard]] bool has_player_input() const noexcept;
+  // RC-1 Phase 3: the demo bot. Spawns a second player-tag entity after the
+  // player (the rule only ever reads tag rank 0, so a second rank is inert to
+  // scoring) and moves it host-side like any other transform write, so bot
+  // motion is covered by the tick hash and replicates like the player's.
+  [[nodiscard]] std::uint32_t spawn_bot(math::FixedVec3 position) noexcept;
+  [[nodiscard]] bool move_bot(std::uint32_t handle, math::FixedVec3 position,
+                              math::Fixed yaw) noexcept;
   [[nodiscard]] const scene::World& scene_world() const noexcept;
   // Mesh keys interned by the scene world, so a renderer can resolve each
   // entity's mesh handle to the file that backs it.

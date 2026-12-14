@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
 const ITEMS = [
   { href: '/home', label: 'Home', icon: 'home' as const },
@@ -9,7 +10,6 @@ const ITEMS = [
   { href: '/avatar', label: 'Avatar', icon: 'avatar' as const },
   { href: '/app/studio', label: 'Create', icon: 'create' as const },
   { href: '/social', label: 'Social', icon: 'social' as const },
-  { href: '/social', label: 'Chat', icon: 'chat' as const },
 ];
 
 function Icon({ name }: { name: (typeof ITEMS)[number]['icon'] }) {
@@ -62,31 +62,81 @@ function Icon({ name }: { name: (typeof ITEMS)[number]['icon'] }) {
           <path d="M15 20a4.5 4.5 0 0 1 6 0" />
         </svg>
       );
-    case 'chat':
-      return (
-        <svg {...common}>
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-        </svg>
-      );
   }
 }
 
 /**
- * OD-1 D2: Roblox-style left icon rail for the home page.
- * Desktop (>=1024px): fixed icon rail. Below 1024px it hides entirely —
- * the Navbar top bar and its mobile nav already cover navigation.
+ * OD-2 D1: persistent collapsible sidebar mounted in the root layout.
+ * Desktop (>=1024px): labeled sidebar, collapsible to an icon rail
+ * (preference persisted in localStorage). Below 1024px it hides - the
+ * Navbar top bar and its mobile nav cover navigation. Hidden on /login.
  */
 export function SidebarNav() {
   const pathname = usePathname();
+  const [expanded, setExpanded] = useState(true);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('pokox_sidebar');
+      if (saved === 'collapsed' || saved === 'expanded') {
+        setExpanded(saved === 'expanded');
+        document.documentElement.setAttribute('data-sidebar', saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  function toggleExpanded() {
+    setExpanded((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('pokox_sidebar', next ? 'expanded' : 'collapsed');
+      } catch {
+        // ignore
+      }
+      document.documentElement.setAttribute('data-sidebar', next ? 'expanded' : 'collapsed');
+      return next;
+    });
+  }
+
+  if (pathname === '/login') {
+    return null;
+  }
+
+  const isActive = (href: string) =>
+    href === '/home'
+      ? pathname.startsWith('/home') || pathname.startsWith('/games')
+      : pathname.startsWith(href);
 
   return (
-    <nav aria-label="Portal" className="poko-sidebar">
-      {ITEMS.map((item, index) => {
-        const active =
-          item.label === 'Chat' ? false : item.href === '/home' ? pathname.startsWith('/home') || pathname.startsWith('/games') : pathname.startsWith(item.href);
+    <nav aria-label="Portal" className={`poko-sidebar ${expanded ? 'expanded' : 'collapsed'}`}>
+      <button
+        type="button"
+        className="poko-sidebar-toggle"
+        onClick={toggleExpanded}
+        aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+        title={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ display: 'block' }}
+        >
+          {expanded ? <path d="m15 18-6-6 6-6" /> : <path d="m9 18 6-6-6-6" />}
+        </svg>
+      </button>
+      {ITEMS.map((item) => {
+        const active = isActive(item.href);
         return (
           <Link
-            key={`${item.href}-${item.label}`}
+            key={item.href}
             href={item.href}
             className={active ? 'poko-sidebar-item active' : 'poko-sidebar-item'}
             aria-current={active ? 'page' : undefined}

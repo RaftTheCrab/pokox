@@ -37,7 +37,7 @@ python3 engine/render/tests/unit/check_framegraph_mutations.py --cxx c++
 
 ## Boundaries
 
-The graph itself does not create or version real textures/buffers, derive barriers, track read-write/present states, pool transient resources, submit GPU commands, manage RHI lifetimes, parallelize passes or recover from device loss. The triangle demonstration invokes the RHI inside a callback rather than providing a general graph-to-GPU executor. These remain future work. The current strict single-writer rule rejects even explicitly ordered multiple writes rather than guessing version semantics. See `../../docs/eng06-progress.md`.
+The graph itself does not create or version real textures/buffers, derive barriers, track read-write/present states, pool transient resources, submit GPU commands, manage RHI lifetimes, parallelize passes or recover from device loss. The triangle demonstration invokes the RHI inside a callback rather than providing a general graph-to-GPU executor. These remain future work. The current strict single-writer rule rejects even explicitly ordered multiple writes rather than guessing version semantics. See `../../docs/plan/old/eng-progress.md#eng06-progress`.
 
 ## ENG-07: build-time SPIR-V
 
@@ -55,8 +55,7 @@ If the executable option is omitted, CMake searches the host PATH. The target `p
 
 Source, build-rule, compiler executable and selected tool identity changes trigger rebuilding. When the compilation rule runs and fails, it removes the old artifact rather than leaving stale output. A build system can fail before the rule runs (for example, if an input is missing), so consume outputs only after a successful build. Includes are unsupported until transitive dependency tracking is implemented. The build checks only the basic SPIR-V header/size, not full module semantics. Compiler versions are not pinned by this project, so outputs may vary across installations.
 
-ENG-08 loads these sample artifacts in the experimental Vulkan triangle demo described below. General shader-interface reflection, runtime shader management and OpenGL/ES shader translation are not included. See `../../docs/eng07-progress.md` and `../../docs/eng08-progress.md`.
-
+ENG-08 loads these sample artifacts in the experimental Vulkan triangle demo described below. General shader-interface reflection, runtime shader management and OpenGL/ES shader translation are not included. See `../../docs/plan/old/eng-progress.md#eng07-progress` and `../../docs/plan/old/eng-progress.md#eng08-progress`.
 
 ## ENG-08: Vulkan triangle through the frame graph
 
@@ -91,7 +90,7 @@ ctest --test-dir build-triangle -C Debug --output-on-failure
 
 Ensure SDL3 and the Vulkan loader are available at runtime. Use `--adapter INDEX` when a known Vulkan adapter needs explicit selection; the actual index depends on the machine. Omit `--frames` for an interactive run. Validation is requested by default; `--no-validation` explicitly disables it for diagnostic runs and is not validation evidence. Only use SPIR-V produced by a successful shader build. Loading checks size and magic, not full SPIR-V validity.
 
-The demo registers one forward pass whose callback clears, draws and presents. The graph tracks the logical color name only; the RHI owns the real backbuffer, its transitions and presentation. This triangle path has no depth attachment. The separate ENG-09 depth prototype is described below; a general resource-graph executor, OpenGL/ES fallback, device-loss handling and target-device acceptance remain future work. See `../../docs/eng08-progress.md` for evidence and Linux/X11 visual-test prerequisites.
+The demo registers one forward pass whose callback clears, draws and presents. The graph tracks the logical color name only; the RHI owns the real backbuffer, its transitions and presentation. This triangle path has no depth attachment. The separate ENG-09 depth prototype is described below; a general resource-graph executor, OpenGL/ES fallback, device-loss handling and target-device acceptance remain future work. See `../../docs/plan/old/eng-progress.md#eng08-progress` for evidence and Linux/X11 visual-test prerequisites.
 
 ## ENG-09: experimental depth test
 
@@ -116,7 +115,7 @@ ctest --test-dir build-triangle -C Debug --output-on-failure
   --fragment .\build-triangle\shaders\Debug\depth.frag.spv --frames 120
 ```
 
-The red near triangle is submitted before the green far triangle; red should remain in front in the overlap. Add `--show-no-depth` as an intentional control: green should then overwrite the overlap. Omit `--frames` to interactively resize the window. Select a device with `--adapter INDEX` if needed. Vulkan validation is requested by default; `--no-validation` disables it and is not validation-layer evidence. The demonstration requires a supported D32 float depth attachment and has no format fallback. Linux software Vulkan has been checked; Windows hardware and validation layers remain to be verified. `../../docs/eng09-progress.md` describes limits and evidence.
+The red near triangle is submitted before the green far triangle; red should remain in front in the overlap. Add `--show-no-depth` as an intentional control: green should then overwrite the overlap. Omit `--frames` to interactively resize the window. Select a device with `--adapter INDEX` if needed. Vulkan validation is requested by default; `--no-validation` disables it and is not validation-layer evidence. The demonstration requires a supported D32 float depth attachment and has no format fallback. Linux software Vulkan has been checked; Windows hardware and validation layers remain to be verified. `../../docs/plan/old/eng-progress.md#eng09-progress` describes limits and evidence.
 
 ## ENG-10: per-frame uniform-buffer demo
 
@@ -151,14 +150,18 @@ python3 engine/render/tests/integration/test_uniform_x11_visual.py \
   --screenshot-red ./uniform-red.png --screenshot-blue ./uniform-blue.png
 ```
 
-The script manipulates windows and explicitly disables validation; do not run it on a shared desktop. See `../../docs/eng10-progress.md` for evidence and remaining limitations.
+The script manipulates windows and explicitly disables validation; do not run it on a shared desktop. See `../../docs/plan/old/eng-progress.md#eng10-progress` for evidence and remaining limitations.
 
 ## ENG-11: ImGui pass in the frame graph
 
-`POKO_WITH_IMGUI_DEMO=ON` (requires dependencies, Vulkan and shader artifacts) builds `pokox_imgui_demo` with `imgui.vert`/`imgui.frag` SPIR-V artifacts. A two-node frame graph runs a CPU `ui imgui` pass (`NewFrame`, demo window, `Render`) before a `forward frame` pass that composites the triangle scene and the ImGui draw data inside one presented frame.
+`POKO_WITH_IMGUI_DEMO=ON` builds `pokox_imgui_demo`. The demo needs `POKO_WITH_SDL_PLATFORM=ON`, `POKO_WITH_VULKAN_DEMO=ON` and `POKO_WITH_SHADER_ARTIFACTS=ON` (configure fails without the last two), a findable `imgui` package, and `POKO_DEBUG=ON`, which compiles the ImGui paths in and builds the `imgui.vert`/`imgui.frag` SPIR-V artifacts. A two-node frame graph runs a CPU `ui imgui` pass (`NewFrame`, demo window, `Render`) before a `forward frame` pass that composites the triangle scene and the ImGui draw data inside one presented frame.
 
 ```sh
-cmake -S . -B build-imgui -DPOKO_WITH_IMGUI_DEMO=ON
+cmake -S . -B build-imgui -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+  -DPOKO_WITH_SDL_PLATFORM=ON -DPOKO_WITH_VULKAN_DEMO=ON \
+  -DPOKO_WITH_SHADER_ARTIFACTS=ON -DPOKO_WITH_IMGUI_DEMO=ON \
+  -DPOKO_DEBUG=ON \
+  -DPOKO_GLSLANG_EXECUTABLE=/absolute/path/to/glslangValidator
 cmake --build build-imgui --parallel 2
 ctest --test-dir build-imgui --output-on-failure
 ./build-imgui/pokox_imgui_demo \
@@ -168,18 +171,32 @@ ctest --test-dir build-imgui --output-on-failure
   --imgui-fragment ./build-imgui/shaders/Debug/imgui.frag.spv --adapter 0
 ```
 
-Only the font atlas texture is supported; other `ImTextureID`s and non-reset draw callbacks fail. Mouse state is fed from SDL; keyboard/text input, `RendererHasTextures` updates and non-Vulkan backends are future work. See `../../docs/eng11-progress.md`.
+For Visual Studio, start from the Windows/MSVC triangle block above, swap `POKO_WITH_TRIANGLE_DEMO=ON` for `POKO_WITH_IMGUI_DEMO=ON`, add `POKO_DEBUG=ON`, and run `.\build-imgui\Debug\pokox_imgui_demo.exe` with `shaders\Debug\` artifact paths. `ctest` registers `pokox_imgui_demo_missing_shader`, `pokox_imgui_demo_bad_args` and `pokox_imgui_demo_inputs` (plus the same three for the strip build, below). The input test rejects bad arguments, unreadable shaders and malformed SPIR-V before any window exists, so it runs headless; do not run the demo command itself on a shared desktop.
+
+Input comes from SDL for this window only. The pointer position and five buttons are sampled from `SDL_GetMouseState` each frame, and the pointer is parked off-screen with buttons released while another window has mouse focus. Wheel, focus gained/lost, modifier state and UTF-8 text arrive through events; SDL text input is enabled only while `ImGui::GetIO().WantTextInput` is set. Keyboard events are mapped from a fixed scancode set — letters, digits, `Enter`/keypad `Enter`, `Escape`, `Backspace`, `Delete`, `Tab`, the four arrows, `Home`, `End`, `Page Up`, `Page Down` — so function keys and punctuation are not ImGui keys. The F1 toggle is read separately from `SDL_GetKeyboardState`. `io.DisplaySize` is the logical window size and `io.DisplayFramebufferScale` the per-axis framebuffer/logical ratio, so resize and DPI scaling need no second font atlas.
+
+The pass draws `ImGui::GetDrawData()` into an already-acquired target: it does not acquire, clear or present, it is bound to the first render device it sees, and it leaves its pipeline, vertex/index buffers, viewport and last scissor bound, so it must be the last pass in the frame or followed by an explicit state reset. Only the font atlas texture is supported: a command referencing any other `ImTextureID` fails instead of binding an arbitrary texture, and draw callbacks other than `ImDrawCallback_ResetRenderState` are rejected. `RendererHasTextures` (per-frame font/texture rebuild), multi-viewport, general texture binding and non-Vulkan backends are not implemented. See `../../docs/plan/old/eng-progress.md#eng11-progress`.
+
+Exit codes and diagnostics: `2` for a rejected argument, an unreadable or malformed shader artifact, or a `--frames N` run that presented fewer than `N` frames; `1` for an SDL, diagnostics, frame-graph, ImGui or cleanup failure — stderr names the stage, for example `ImGui frame failed (stage 1)`, `Vulkan setup failed (stage 2)` or `Vulkan cleanup failed` — and whenever the closing `POKO_IMGUI_RESULT` line reports a nonzero `graphics_errors`. That line also carries `submitted`, `validation_requested`, `graphics_warnings`, `cpu_ms`, `gpu_ms` and `gpu_available`; without a GPU timing sample `gpu_ms` is `0.00` and `gpu_available=false`. A minimised window reports `not_drawable` and the loop waits instead of presenting until it can draw again.
 
 ## ENG-12: ImGui F1 toggle and release strip
 
-With `POKO_DEBUG=ON`, the `pokox_imgui_demo` window's demo panel can be toggled with **F1** (edge-triggered via `SDL_GetKeyboardState`); hiding it still runs an empty ImGui frame so no stale draw data is presented. With `POKO_DEBUG=OFF` every ImGui path is compiled out — `vulkan_imgui_pass.cpp` is excluded, `imgui::imgui` is not linked, and the demo runs the scene-only frame graph — so release binaries contain no ImGui symbols. See `../../docs/eng12-progress.md`.
+With `POKO_DEBUG=ON`, the demo panel in the `pokox_imgui_demo` window toggles with **F1** (edge-triggered via `SDL_GetKeyboardState` while the window has keyboard focus). Hiding it still runs an empty ImGui frame, so no stale draw data is presented. With `POKO_DEBUG=OFF` every ImGui path is compiled out — `vulkan_imgui_pass.cpp` is excluded, `imgui::imgui` is not linked, the shader artifacts are not built, and the demo runs the scene-only frame graph — so release binaries carry no ImGui symbols. A `POKO_DEBUG=ON` configuration also builds `pokox_imgui_demo_strip`, the same demo compiled with `POKO_DEBUG=0`, so both paths can be diffed from one tree:
+
+```sh
+./build-imgui/pokox_imgui_demo_strip \
+  --vertex ./build-imgui/shaders/Debug/triangle.vert.spv \
+  --fragment ./build-imgui/shaders/Debug/triangle.frag.spv --frames 1
+```
+
+See `../../docs/plan/old/eng-progress.md#eng12-progress`.
 
 ## ENG-21: Directional light prototype
 
 Rebuild the `pokox_cube` target and shader artifacts together. Run `pokox_cube --light 0 0 1` to set a world-space direction from the surface toward the light; left/right arrows rotate it live. Left-drag orbits the camera and the wheel zooms. Zero or non-finite directions are rejected. The default direction is approximately `(0.4, 0.7, 0.6)`, with a fixed ambient component.
 
-The Vulkan-only prototype assumes identity model transforms and does not provide shadows or a material system. Software-Vulkan evidence, audit findings and outstanding target-device gates are in `../../docs/eng01-eng21-audit-2026-11-22.md`.
+The Vulkan-only prototype assumes identity model transforms and does not provide shadows or a material system. Software-Vulkan evidence, audit findings and outstanding target-device gates are in `../../docs/plan/old/eng01-eng21-audit-2026-11-22.md`.
 
 ## ENG-22: Lit-cube golden (opt-in)
 
-`POKO_WITH_CUBE_GOLDEN=ON` registers a real Vulkan screenshot comparison on Linux/X11. It is byte-exact and specific to the pinned llvmpipe software stack, not a universal GPU golden. `pokox_cube --golden-view` fixes the camera and disables interactive orbit/light changes for capture. See `../../docs/eng22-progress.md` for setup, verification, deliberate updates and open CI/platform gates.
+`POKO_WITH_CUBE_GOLDEN=ON` registers a real Vulkan screenshot comparison on Linux/X11. It is byte-exact and specific to the pinned llvmpipe software stack, not a universal GPU golden. `pokox_cube --golden-view` fixes the camera and disables interactive orbit/light changes for capture. See `../../docs/plan/old/eng-progress.md#eng22-progress` for setup, verification, deliberate updates and open CI/platform gates.

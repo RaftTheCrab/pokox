@@ -25,6 +25,8 @@ constexpr std::uint32_t kHazardTag = 8;
 
 // Scripted movement: 0.05 m per tick, 8 m either side of the origin.
 constexpr std::int32_t kStepRaw = 3277;
+// D22-01 interactive movement: 4.5 m/s at the 60 Hz tick, 0.075 m per tick.
+constexpr std::int32_t kMoveStepRaw = 4915;
 constexpr std::int32_t kArenaHalfRaw = 8 * 65536;
 constexpr std::uint32_t kLegTicks = 160;
 
@@ -54,6 +56,15 @@ std::int32_t scripted_z(std::uint32_t tick) {
   }
   return static_cast<std::int32_t>(kArenaHalfRaw -
                                    static_cast<std::int64_t>(leg - kLegTicks) * kStepRaw);
+}
+
+// D22-01: the interactive walk stays inside the same 16 m square the scripted
+// path sweeps, so a demo player can never leave the arena the rule draws.
+math::Fixed clamp_arena(math::Fixed value) {
+  const math::Fixed half = math::Fixed::from_raw(kArenaHalfRaw);
+  if (value > half) return half;
+  if (value < -half) return -half;
+  return value;
 }
 
 std::string_view vm_error_name(mute::VmErrorCode code) {
@@ -104,6 +115,12 @@ struct DemoLoop::Impl {
   std::uint32_t tick = 0;
   std::int32_t score = 0;
   bool open = false;
+  bool interactive = false;
+  bool input_seeded = false;
+  math::Fixed input_x = math::Fixed::zero();
+  math::Fixed input_z = math::Fixed::zero();
+  math::Fixed player_x = math::Fixed::zero();
+  math::Fixed player_z = math::Fixed::zero();
 
   std::uint64_t hash_tick(std::int32_t points, std::size_t applied) const {
     std::vector<std::uint8_t> bytes;
@@ -260,11 +277,12 @@ bool DemoLoop::open(std::string_view pkx_bytes, std::string_view rule_name,
   // The viewport camera the windowed shell draws through. A rule can re-aim it
   // but cannot open or close one, so the camera set stays the host's.
   s.camera_handle = mute::camera_open(
-      s.camera, mute::CameraView{math::Fixed::from_raw(39322),
-                                 math::Fixed::from_raw(22938),
-                                 math::Fixed::from_raw(157286),
-                                 math::FixedVec3{math::Fixed::zero(), math::Fixed::zero(),
-                                                 math::Fixed::zero()}});
+      s.camera, mute::CameraView{math::Fixed::from_raw(kDemoViewYawRaw),
+                                 math::Fixed::from_raw(kDemoViewPitchRaw),
+                                 math::Fixed::from_raw(kDemoFollowDistanceRaw),
+                                 math::FixedVec3{math::Fixed::zero(),
+                                                 math::Fixed::from_raw(kDemoFollowHeightRaw),
+                                                 math::Fixed::from_raw(-kArenaHalfRaw)}});
   if (s.camera_handle == mute::kCameraInvalidHandle) {
     return fail(out_error, "loop: camera slot unavailable");
   }
@@ -285,10 +303,38 @@ std::optional<std::uint64_t> DemoLoop::tick(std::string* out_error) {
     return std::nullopt;
   }
 
+  math::Fixed player_x = math::Fixed::zero();
+  math::Fixed player_z = math::Fixed::from_raw(scripted_z(s.tick));
+  if (s.interactive) {
+    if (!s.input_seeded) {
+      // The first input starts from wherever the scripted path left the player.
+      s.player_x = math::Fixed::zero();
+      s.player_z = player_z;
+      s.input_seeded = true;
+    }
+    const mute::CameraSlot* slot = mute::camera_find(s.camera, s.camera_handle);
+    const math::Fixed yaw = slot != nullptr ? slot->view.yaw : math::Fixed::zero();
+    const math::Fixed cos_yaw = math::cos(yaw);
+    const math::Fixed sin_yaw = math::sin(yaw);
+    math::Fixed ix = s.input_x;
+    math::Fixed iz = s.input_z;
+    const math::Fixed length = math::sqrt(ix * ix + iz * iz);
+    if (length > math::Fixed::one()) {
+      const auto inverse = math::divide(math::Fixed::one(), length);
+      if (inverse.has_value()) {
+        ix = ix * *inverse;
+        iz = iz * *inverse;
+      }
+    }
+    const math::Fixed step = math::Fixed::from_raw(kMoveStepRaw);
+    s.player_x = clamp_arena(s.player_x + (ix * cos_yaw - iz * sin_yaw) * step);
+    s.player_z = clamp_arena(s.player_z + (ix * -sin_yaw - iz * cos_yaw) * step);
+    player_x = s.player_x;
+    player_z = s.player_z;
+  }
+
   (void)mute::world_write_transform(
-      s.script, s.player,
-      math::FixedVec3{math::Fixed::zero(), math::Fixed::zero(),
-                      math::Fixed::from_raw(scripted_z(s.tick))},
+      s.script, s.player, math::FixedVec3{player_x, math::Fixed::zero(), player_z},
       math::Fixed::zero());
 
   std::array<std::int32_t, 256> registers{};
@@ -334,6 +380,38 @@ bool DemoLoop::set_camera_aim(const mute::CameraView& view) noexcept {
   if (!is_open()) return false;
   return mute::camera_write_view(impl_->camera, impl_->camera_handle, view);
 }
+
+bool DemoLoop::set_player_input(math::Fixed x, math::Fixed z) noexcept {
+  if (!is_open()) return false;
+  impl_->interactive = true;
+  impl_->input_x = x;
+  impl_->input_z = z;
+  return true;
+}
+
+void DemoLoop::clear_player_input() noexcept {
+  if (!is_open()) return;
+  impl_->interactive = false;
+  impl_->input_seeded = false;
+  impl_->input_x = math::Fixed::zero();
+  impl_->input_z = math::Fixed::zero();
+}
+
+bool DemoLoop::has_player_input() const noexcept {
+  return impl_ != nullptr && impl_->interactive;
+}
+
+std::uint32_t DemoLoop::spawn_bot(math::FixedVec3 position) noexcept {
+  if (!is_open()) return mute::kWorldInvalidHandle;
+  return mute::world_spawn(impl_->script, kPlayerTag, position, math::Fixed::zero());
+}
+
+bool DemoLoop::move_bot(std::uint32_t handle, math::FixedVec3 position,
+                        math::Fixed yaw) noexcept {
+  if (!is_open() || handle == mute::kWorldInvalidHandle) return false;
+  return mute::world_write_transform(impl_->script, handle, position, yaw);
+}
+
 const scene::World& DemoLoop::scene_world() const noexcept { return impl_->world; }
 
 const scene::AssetTable& DemoLoop::assets() const noexcept { return impl_->assets; }

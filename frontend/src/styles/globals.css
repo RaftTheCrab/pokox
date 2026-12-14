@@ -1215,12 +1215,6 @@ input[type='range'] {
   padding-left: 2rem;
 }
 
-@media (min-width: 1024px) {
-  .roblox-home {
-    padding-left: 6.5rem;
-  }
-}
-
 /* Left icon rail */
 .poko-sidebar {
   position: fixed;

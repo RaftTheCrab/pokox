@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_engine_resource_third_party_freetype_src_psaux_pshints_h", "label": "pshints.h", "file_type": "code", "source_file": "engine/resource/third_party/freetype/src/psaux/pshints.h", "source_location": "L1"}], "edges": [], "raw_calls": [], "parse_errors": {"first_error_line": 42, "multiline_error": true, "lossy_error_line": 42}}

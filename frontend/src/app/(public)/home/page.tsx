@@ -3,13 +3,11 @@ import { Icon } from '@/components/ui/Icon';
 import { GameCarousel } from '@/components/games/GameCarousel';
 import { ContinueCarousel } from '@/components/games/ContinueCarousel';
 import { FriendsRow } from '@/components/social/FriendsRow';
-import { SidebarNav } from '@/components/layout/SidebarNav';
 import { CATALOG_GAMES } from '@/lib/data/catalog';
 
 export default function HomePage() {
   return (
     <main className="discovery-page roblox-home">
-      <SidebarNav />
       <FriendsRow />
       <GameCarousel title="Recommended For You" games={CATALOG_GAMES} />
       <ContinueCarousel />

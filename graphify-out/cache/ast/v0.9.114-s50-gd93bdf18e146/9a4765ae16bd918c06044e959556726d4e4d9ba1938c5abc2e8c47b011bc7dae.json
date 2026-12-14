@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_engine_resource_third_party_freetype_src_sfnt_ttcmapc_h", "label": "ttcmapc.h", "file_type": "code", "source_file": "engine/resource/third_party/freetype/src/sfnt/ttcmapc.h", "source_location": "L1"}], "edges": [], "raw_calls": [], "parse_errors": {"first_error_line": 20, "multiline_error": false}}

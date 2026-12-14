@@ -1,25 +1,43 @@
-// The arena demo in a real window: DemoLoop ticks at 60 Hz while the viewport
-// camera tracks the player through the MUT-45 surface, with mouse orbit and
-// wheel zoom on top of the track.
-//
-// The same tool draws the scene's PMES meshes (floor, pillar, goal pad) as
-// shaded triangles through SDL's geometry renderer, so the arena the rule
-// plays on is the arena on screen without pulling in the GPU renderer. The
-// player has no mesh asset and stays a wireframe box.
+// RC-1: the arena demo as a product shell. The 3D arena still draws through
+// SDL's geometry renderer, but everything on top of it is PKUI: a real title
+// screen, library, in-match HUD, pause, results and settings, all authored as
+// assets/ui/*.ui.json and tessellated by sdl_ui_renderer. The match has a bot
+// opponent, a 60-second clock and first-to-3 scoring, and a local save keeps
+// the player's name, best score and settings between launches.
 //
 //   pokox_demo_window [--frames N] [--capture out.bmp|out.png] [--size WxH]
+//                     [--screen title|library|play|pause|results|settings]
+//                     [--autoplay] [--match-seconds S] [--yaw R] [--pitch R] [--dist M]
 //
 // `--frames N` stops after N presented frames and, with `--capture`, writes the
-// last frame as a BMP or PNG for evidence runs.
+// last frame as a BMP or PNG for evidence runs. `--autoplay` walks Title ->
+// Library -> Play without input so a capture can show a finished match.
+//
+//   WASD walk · mouse drag orbit · wheel zoom · ESC pause/back · UI: mouse or
+//   arrows + Enter.
 
 #include "poko/mute/stdlib_camera.hpp"
 #include "poko/mute/stdlib_world.hpp"
 #include "poko/physics/soft_body.hpp"
+#include "poko/render/arena_theme.hpp"
 #include "poko/render/camera.hpp"
+#include "poko/render/sdl_ui_renderer.hpp"
+#include "poko/render/ui_font_atlas.hpp"
 #include "poko/resource/pokomesh.hpp"
 #include "poko/shell/demo_loop.hpp"
+#include "poko/shell/match_state.hpp"
+#include "poko/shell/save_store.hpp"
+#include "poko/shell/ui_screens.hpp"
 
 #include <SDL3/SDL.h>
+
+#if defined(POKO_DEMO_WITH_SHELL)
+#include "poko/shell/ui_compositor.hpp"
+
+extern "C" {
+#include "poko_shell.h"
+}
+#endif
 
 #include <algorithm>
 #include <array>
@@ -27,8 +45,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -42,6 +63,45 @@ constexpr std::uint32_t kStaticTag = 1;
 constexpr std::uint32_t kPlayerTag = 2;
 constexpr std::uint32_t kGoalTag = 4;
 constexpr std::uint32_t kPillarTag = 8;
+
+// RC-1 product shell: Title -> Library -> Play, with Pause/Settings overlays
+// and Results when the match ends.
+enum class AppScreen { Title, Library, Play, Pause, Results, Settings };
+
+poko::shell::ScreenId ui_screen(AppScreen screen) {
+  switch (screen) {
+    case AppScreen::Library:
+      return poko::shell::ScreenId::Library;
+    case AppScreen::Play:
+      return poko::shell::ScreenId::PlayHud;
+    case AppScreen::Pause:
+      return poko::shell::ScreenId::Pause;
+    case AppScreen::Results:
+      return poko::shell::ScreenId::Results;
+    case AppScreen::Settings:
+      return poko::shell::ScreenId::Settings;
+    case AppScreen::Title:
+      break;
+  }
+  return poko::shell::ScreenId::Title;
+}
+
+std::optional<AppScreen> screen_from_name(std::string_view name) {
+  if (name == "title") return AppScreen::Title;
+  if (name == "library") return AppScreen::Library;
+  if (name == "play") return AppScreen::Play;
+  if (name == "pause") return AppScreen::Pause;
+  if (name == "results") return AppScreen::Results;
+  if (name == "settings") return AppScreen::Settings;
+  return std::nullopt;
+}
+
+// The window follows the same framing the loop opens its camera with, so a rule
+// that leaves the camera alone draws what the shell intended.
+constexpr float kFollowHeight =
+    static_cast<float>(poko::shell::kDemoFollowHeightRaw) / 65536.0f;
+constexpr std::int32_t kFollowHeightRaw = poko::shell::kDemoFollowHeightRaw;
+constexpr std::int32_t kFollowDistanceRaw = poko::shell::kDemoFollowDistanceRaw;
 
 bool read_file(const char* path, std::string* out) {
   std::FILE* file = std::fopen(path, "rb");
@@ -57,6 +117,10 @@ bool read_file(const char* path, std::string* out) {
 }
 
 float fx(poko::math::Fixed value) { return static_cast<float>(value.raw()) / 65536.0f; }
+
+poko::math::Fixed fixed_from_double(double value) {
+  return poko::math::Fixed::from_raw(static_cast<std::int32_t>(value * 65536.0));
+}
 
 struct ScreenPoint {
   float x = 0.0f;
@@ -146,6 +210,26 @@ std::array<float, 3> mesh_tint(const std::string& key) {
   if (key.find("pillar") != std::string::npos) return {0.88f, 0.88f, 0.84f};
   if (key.find("arena_floor") != std::string::npos) return {0.62f, 0.65f, 0.72f};
   return {0.72f, 0.74f, 0.78f};
+}
+
+// D22-02: the player entity carries no mesh asset in the arena document, so the
+// window loads the character mesh itself and draws it at the entity transform.
+constexpr const char* kPlayerMeshPath = "assets/characters/Poko.pmes";
+
+// Poko.md authors the character in studs (5.25 tall); the arena is in metres, so
+// one stud becomes 0.28 m and the character stands 1.47 m in the arena.
+constexpr float kStudMeters = 0.28f;
+
+// All four player slots share that one mesh; the tint is the only thing that
+// tells them apart, so slot N always gets the same colour.
+std::array<float, 3> slot_tint(std::size_t slot) {
+  static constexpr std::array<std::array<float, 3>, 4> kSlots{{
+      {0.94f, 0.80f, 0.36f},
+      {0.38f, 0.72f, 0.94f},
+      {0.56f, 0.90f, 0.52f},
+      {0.94f, 0.52f, 0.62f},
+  }};
+  return kSlots[slot % kSlots.size()];
 }
 
 // Meshes baked with colour carry one RGB triple per vertex; the per-key tint
@@ -354,6 +438,11 @@ int main(int argc, char** argv) {
   float view_yaw = std::numeric_limits<float>::quiet_NaN();
   float view_pitch = std::numeric_limits<float>::quiet_NaN();
   float view_distance = std::numeric_limits<float>::quiet_NaN();
+  AppScreen start_screen = AppScreen::Title;
+  bool autoplay = false;
+  bool show_cloth = false;
+  bool show_shell = false;
+  double match_seconds = 60.0;
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg = argv[i];
     if (arg == "--frames" && i + 1 < argc) {
@@ -367,6 +456,22 @@ int main(int argc, char** argv) {
         width = std::atoi(size.substr(0, x).c_str());
         height = std::atoi(size.substr(x + 1).c_str());
       }
+    } else if (arg == "--screen" && i + 1 < argc) {
+      const auto named = screen_from_name(argv[++i]);
+      if (!named.has_value()) {
+        std::fprintf(stderr, "demo window: unknown screen name (title, library, play, "
+                             "pause, results, settings)\n");
+        return 1;
+      }
+      start_screen = *named;
+    } else if (arg == "--autoplay") {
+      autoplay = true;
+    } else if (arg == "--egui") {
+      show_shell = true;
+    } else if (arg == "--cloth") {
+      show_cloth = true;
+    } else if (arg == "--match-seconds" && i + 1 < argc) {
+      match_seconds = std::atof(argv[++i]);
     } else if (arg == "--yaw" && i + 1 < argc) {
       view_yaw = static_cast<float>(std::atof(argv[++i]));
     } else if (arg == "--pitch" && i + 1 < argc) {
@@ -376,11 +481,13 @@ int main(int argc, char** argv) {
     } else {
       std::fprintf(stderr,
                    "usage: %s [--frames N] [--capture out.bmp|out.png] [--size WxH]"
+                   " [--screen NAME] [--autoplay] [--match-seconds S] [--cloth] [--egui]"
                    " [--yaw R] [--pitch R] [--dist M]\n",
                    argv[0]);
       return 1;
     }
   }
+  if (match_seconds <= 0.0) match_seconds = 60.0;
 
   std::string scene_bytes;
   std::string rule_source;
@@ -399,6 +506,20 @@ int main(int argc, char** argv) {
 
   std::vector<SceneMesh> scene_meshes;
   load_scene_meshes(loop, &scene_meshes);
+
+  std::shared_ptr<const poko::resource::PokoMesh> player_mesh;
+  {
+    std::string mesh_error;
+    player_mesh = poko::resource::load_pokomesh(kPlayerMeshPath, &mesh_error);
+    if (player_mesh == nullptr) {
+      std::fprintf(stderr, "demo window: %s: %s (players stay wireframe boxes)\n",
+                   kPlayerMeshPath, mesh_error.c_str());
+    } else {
+      std::fprintf(stderr, "demo window: player mesh %s: %zu vertices, %zu triangles\n",
+                   kPlayerMeshPath, player_mesh->vertices.size(),
+                   player_mesh->indices.size() / 3);
+    }
+  }
 
 #if POKO_SOFT_BODY
   auto cloth = poko::physics::ClothGrid::create(
@@ -433,12 +554,158 @@ int main(int argc, char** argv) {
     return 1;
   }
 
+  // --- RC-1 shell: fonts, screens, save and match -------------------------
+  std::string ui_error;
+  std::string regular_ttf;
+  std::string strong_ttf;
+  const auto ui_fail = [&](const char* what) {
+    std::fprintf(stderr, "demo window: %s\n", what);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return 1;
+  };
+  if (!read_file("assets/fonts/Inter-Regular.ttf", &regular_ttf) ||
+      !read_file("assets/fonts/Inter-SemiBold.ttf", &strong_ttf)) {
+    return ui_fail("missing assets/fonts/Inter-*.ttf");
+  }
+  const auto regular_atlas = poko::render::FontAtlas::load(
+      std::span<const std::uint8_t>(
+          reinterpret_cast<const std::uint8_t*>(regular_ttf.data()), regular_ttf.size()),
+      24.0f, &ui_error);
+  if (!regular_atlas.has_value()) return ui_fail(ui_error.c_str());
+  const auto strong_atlas = poko::render::FontAtlas::load(
+      std::span<const std::uint8_t>(
+          reinterpret_cast<const std::uint8_t*>(strong_ttf.data()), strong_ttf.size()),
+      30.0f, &ui_error);
+  if (!strong_atlas.has_value()) return ui_fail(ui_error.c_str());
+  SDL_Texture* regular_texture = nullptr;
+  SDL_Texture* strong_texture = nullptr;
+  if (!poko::render::create_font_texture(renderer, *regular_atlas, &regular_texture, &ui_error) ||
+      !poko::render::create_font_texture(renderer, *strong_atlas, &strong_texture, &ui_error)) {
+    return ui_fail(ui_error.c_str());
+  }
+
+  poko::shell::UiScreens screens;
+  if (!screens.load("assets/ui", &ui_error)) return ui_fail(ui_error.c_str());
+  screens.resize(width, height);
+
+  poko::shell::SaveStore save_store = poko::shell::SaveStore::default_location();
+  poko::shell::SaveData save = save_store.load();
+  const auto difficulty_name = [](int level) {
+    switch (level % 3) {
+      case 0:
+        return "NORMAL";
+      case 1:
+        return "HARD";
+      default:
+        return "EASY";
+    }
+  };
+  const auto apply_difficulty = [&](poko::shell::MatchConfig& config, int level) {
+    switch (level % 3) {
+      case 0:
+        config.bot_speed = 4.1;
+        config.bot_wobble = 0.35;
+        break;
+      case 1:
+        config.bot_speed = 5.0;
+        config.bot_wobble = 0.20;
+        break;
+      default:
+        config.bot_speed = 3.4;
+        config.bot_wobble = 0.45;
+        break;
+    }
+  };
+
+  poko::shell::MatchState match;
+  poko::shell::MatchConfig match_config;
+  match_config.duration_ticks = static_cast<int>(match_seconds * 60.0 + 0.5);
+  apply_difficulty(match_config, save.difficulty);
+  poko::shell::MatchOutcome last_outcome = poko::shell::MatchOutcome::running;
+  std::uint32_t bot_handle = 0;
+  int matches_played = 0;
+
+  AppScreen screen = start_screen;
+  AppScreen settings_return = AppScreen::Title;
+
+  const auto start_match = [&]() {
+    match_config.duration_ticks = static_cast<int>(match_seconds * 60.0 + 0.5);
+    apply_difficulty(match_config, save.difficulty);
+    const auto to_fixed = [](double value) {
+      return poko::math::Fixed::from_raw(static_cast<std::int32_t>(value * 65536.0));
+    };
+    const poko::math::FixedVec3 spawn{to_fixed(match_config.bot_spawn_x), poko::math::Fixed::zero(),
+                                      to_fixed(match_config.bot_spawn_z)};
+    if (bot_handle == 0) {
+      bot_handle = loop.spawn_bot(spawn);
+    } else {
+      (void)loop.move_bot(bot_handle, spawn, poko::math::Fixed::zero());
+    }
+    match.start(match_config, 0x5EEDu + static_cast<std::uint32_t>(matches_played) * 7919u);
+    last_outcome = poko::shell::MatchOutcome::running;
+    ++matches_played;
+  };
+
+  const auto refresh_text = [&]() {
+    char clock_text[16] = {};
+    (void)poko::shell::MatchState::format_clock(match.ticks_left(), clock_text);
+    screens.text["hud.timer.panel"] = clock_text;
+    char score_text[32] = {};
+    std::snprintf(score_text, sizeof(score_text), "%d - %d", match.player_goals(),
+                  match.bot_goals());
+    screens.text["hud.score.panel"] = score_text;
+    screens.ratio["hud.health"] = static_cast<float>(match.health() / 100.0);
+    char health_text[16] = {};
+    std::snprintf(health_text, sizeof(health_text), "%d",
+                  static_cast<int>(std::ceil(match.health())));
+    screens.text["hud.health.label"] = health_text;
+    screens.text["hud.best"] = "BEST " + std::to_string(save.best_score);
+    screens.text["library.best"] = "BEST " + std::to_string(save.best_score);
+    screens.text["title.name"] = save.name;
+    screens.text["settings.name"] = save.name;
+    screens.text["settings.difficulty"] =
+        std::string("DIFFICULTY · ") + difficulty_name(save.difficulty);
+    screens.ratio["settings.track"] = save.camera_tracking ? 1.0f : 0.0f;
+  };
+
+  const auto show_results = [&]() {
+    char detail[48] = {};
+    std::snprintf(detail, sizeof(detail), "FINAL %d - %d", match.player_goals(), match.bot_goals());
+    screens.text["results.detail"] = detail;
+    screens.text["results.headline"] = last_outcome == poko::shell::MatchOutcome::player_won
+                                           ? "VICTORY"
+                                       : last_outcome == poko::shell::MatchOutcome::draw ? "DRAW"
+                                                                                        : "DEFEAT";
+    screens.text["results.points"] = "BEST " + std::to_string(save.best_score);
+  };
+
+  const auto finish_match = [&]() {
+    last_outcome = match.outcome();
+    if (match.player_goals() > save.best_score) {
+      save.best_score = match.player_goals();
+      std::string save_error;
+      if (!save_store.save(save, &save_error)) {
+        std::fprintf(stderr, "demo window: save failed: %s\n", save_error.c_str());
+      }
+    }
+    refresh_text();
+    show_results();
+    screen = AppScreen::Results;
+  };
+
+  refresh_text();
+  show_results();
+
+  if (screen == AppScreen::Play || screen == AppScreen::Pause) start_match();
+
   const auto script_aim = loop.camera();
   poko::mute::CameraView aim = script_aim.value_or(poko::mute::CameraView{});
   if (!script_aim.has_value()) {
     aim.yaw = poko::math::Fixed::from_raw(39322);
     aim.pitch = poko::math::Fixed::from_raw(22938);
-    aim.distance = poko::math::Fixed::from_raw(157286);
+    aim.distance = poko::math::Fixed::from_raw(kFollowDistanceRaw);
   }
   float yaw = fx(aim.yaw);
   float pitch = fx(aim.pitch);
@@ -446,24 +713,121 @@ int main(int argc, char** argv) {
   if (std::isfinite(view_yaw)) yaw = view_yaw;
   if (std::isfinite(view_pitch)) pitch = view_pitch;
   if (std::isfinite(view_distance)) distance = view_distance;
+  const std::vector<std::uint32_t> player_query = poko::mute::world_query(loop.world(), kPlayerTag);
+
+  // Seed the follow target with the spawn, not the arena centre: the arena has a
+  // pillar on the origin, so a centre target opens on the pillar's inside face
+  // until the follow filter catches up with the player.
   float target_x = 0.0f;
   float target_z = 0.0f;
-  bool tracking = true;
-
-  const std::vector<std::uint32_t> player_query = poko::mute::world_query(loop.world(), kPlayerTag);
+  if (!player_query.empty()) {
+    if (const auto* spawn = poko::mute::world_find(loop.world(), player_query.front())) {
+      target_x = fx(spawn->position.x);
+      target_z = fx(spawn->position.z);
+    }
+  }
+  bool tracking = save.camera_tracking;
 
   poko::render::OrbitCamera camera;
   std::array<float, 16> view_proj{};
 
   bool running = true;
+  bool pad_up = false;
+  bool pad_down = false;
+  bool pad_left = false;
+  bool pad_right = false;
+  bool pad_confirm = false;
   int frames = 0;
+
+  // Every screen action is a string the JSON authored: the window only routes.
+  const auto activate = [&](const std::string& handler) {
+    if (handler == "quit") {
+      running = false;
+    } else if (handler == "go_library") {
+      screen = AppScreen::Library;
+    } else if (handler == "go_title") {
+      screen = AppScreen::Title;
+    } else if (handler == "go_settings") {
+      settings_return = screen;
+      screen = AppScreen::Settings;
+    } else if (handler == "back") {
+      screen = settings_return;
+    } else if (handler == "select_arena" || handler == "start_match" ||
+               handler == "again" || handler == "restart") {
+      start_match();
+      screen = AppScreen::Play;
+    } else if (handler == "pause") {
+      screen = AppScreen::Pause;
+    } else if (handler == "resume") {
+      screen = AppScreen::Play;
+    } else if (handler == "toggle_track") {
+      save.camera_tracking = !save.camera_tracking;
+      tracking = save.camera_tracking;
+      std::string save_error;
+      (void)save_store.save(save, &save_error);
+      refresh_text();
+    } else if (handler == "cycle_difficulty") {
+      save.difficulty = (save.difficulty + 1) % 3;
+      std::string save_error;
+      (void)save_store.save(save, &save_error);
+      refresh_text();
+    }
+  };
+
+  const auto edit_name = [&](bool backspace, std::string_view typed) {
+    const std::string_view focus = screens.pass(ui_screen(screen)).focused_id();
+    if (focus != "title.name" && focus != "settings.name") return;
+    if (backspace) {
+      if (!save.name.empty()) save.name.pop_back();
+    } else if (!typed.empty() && save.name.size() < 16) {
+      save.name.append(typed);
+    }
+    refresh_text();
+  };
+
   std::uint64_t ticks = 0;
   double accumulator = 0.0;
   std::uint64_t previous = SDL_GetPerformanceCounter();
   const double frequency = static_cast<double>(SDL_GetPerformanceFrequency());
+
+  // SHL-15: the egui shell, composited on top of the 3D scene each frame.
+  // Before this the window had no way to draw a single character.
+#if defined(POKO_DEMO_WITH_SHELL)
+  poko::shell::UiCompositor ui;
+  PokoShell* shell = nullptr;
+  bool ui_ready = show_shell &&
+                  poko_shell_create(POKO_SHELL_ABI_VERSION, &shell) == POKO_SHELL_OK &&
+                  shell != nullptr;
+  if (!ui_ready) {
+    std::fprintf(stderr, "demo window: UI shell unavailable (ABI %d)\n",
+                 POKO_SHELL_ABI_VERSION);
+  }
+  int ui_pixel_w = 0;
+  int ui_pixel_h = 0;
+  float ui_ppp = 1.0f;
+  bool ui_logged = false;
+
+  // SHL-15: SDL events reach egui through the shell's queue. Coordinates stay
+  // in logical points — egui lays out in points and the shell scales to
+  // physical pixels on the way out.
+  auto push_ui = [&](const PokoEvent& event) {
+    if (ui_ready) {
+      poko_shell_push_event(shell, &event);
+    }
+  };
+#endif
   bool dragging = false;
+  bool walk_forward = false;
+  bool walk_back = false;
+  bool walk_left = false;
+  bool walk_right = false;
+  bool walk_seen = false;
 
   while (running) {
+    if (autoplay && screen == AppScreen::Title) {
+      start_match();
+      screen = AppScreen::Play;
+    }
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       switch (event.type) {
@@ -471,18 +835,120 @@ int main(int argc, char** argv) {
           running = false;
           break;
         case SDL_EVENT_KEY_DOWN:
-          if (event.key.key == SDLK_ESCAPE) running = false;
-          if (event.key.key == SDLK_T) tracking = !tracking;
-          if (event.key.key == SDLK_R) {
-            yaw = fx(aim.yaw);
-            pitch = fx(aim.pitch);
-            distance = fx(aim.distance);
+          switch (event.key.key) {
+            case SDLK_ESCAPE:
+              switch (screen) {
+                case AppScreen::Title:
+                  running = false;
+                  break;
+                case AppScreen::Library:
+                  screen = AppScreen::Title;
+                  break;
+                case AppScreen::Play:
+                  screen = AppScreen::Pause;
+                  break;
+                case AppScreen::Pause:
+                  screen = AppScreen::Play;
+                  break;
+                case AppScreen::Results:
+                  screen = AppScreen::Title;
+                  break;
+                case AppScreen::Settings:
+                  screen = settings_return;
+                  break;
+              }
+              break;
+            case SDLK_T:
+              if (screen == AppScreen::Play) {
+                tracking = !tracking;
+                save.camera_tracking = tracking;
+              }
+              break;
+            case SDLK_R:
+              if (screen == AppScreen::Play) {
+                yaw = fx(aim.yaw);
+                pitch = fx(aim.pitch);
+                distance = fx(aim.distance);
+              }
+              break;
+            case SDLK_W:
+              if (screen == AppScreen::Play) {
+                walk_forward = true;
+                walk_seen = true;
+              }
+              break;
+            case SDLK_S:
+              if (screen == AppScreen::Play) {
+                walk_back = true;
+                walk_seen = true;
+              }
+              break;
+            case SDLK_A:
+              if (screen == AppScreen::Play) {
+                walk_left = true;
+                walk_seen = true;
+              }
+              break;
+            case SDLK_D:
+              if (screen == AppScreen::Play) {
+                walk_right = true;
+                walk_seen = true;
+              }
+              break;
+            case SDLK_UP:
+              pad_up = true;
+              break;
+            case SDLK_DOWN:
+              pad_down = true;
+              break;
+            case SDLK_LEFT:
+              pad_left = true;
+              break;
+            case SDLK_RIGHT:
+              pad_right = true;
+              break;
+            case SDLK_RETURN:
+            case SDLK_KP_ENTER:
+            case SDLK_SPACE:
+              pad_confirm = true;
+              break;
+            case SDLK_BACKSPACE:
+              edit_name(true, {});
+              break;
+            default:
+              break;
           }
+          break;
+        case SDL_EVENT_KEY_UP:
+          if (event.key.key == SDLK_W) walk_forward = false;
+          if (event.key.key == SDLK_S) walk_back = false;
+          if (event.key.key == SDLK_A) walk_left = false;
+          if (event.key.key == SDLK_D) walk_right = false;
+          if (event.key.key == SDLK_UP) pad_up = false;
+          if (event.key.key == SDLK_DOWN) pad_down = false;
+          if (event.key.key == SDLK_LEFT) pad_left = false;
+          if (event.key.key == SDLK_RIGHT) pad_right = false;
+          break;
+        case SDL_EVENT_TEXT_INPUT:
+          edit_name(false, event.text.text);
           break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
           if (event.button.button == SDL_BUTTON_LEFT) {
-            dragging = true;
-            SDL_SetWindowRelativeMouseMode(window, true);
+            if (screen == AppScreen::Play) {
+              const poko::render::PkuiEventOutput clicked =
+                  screens.pass(poko::shell::ScreenId::PlayHud)
+                      .pointer_click(event.button.x, event.button.y);
+              if (clicked.activated) {
+                activate(clicked.handler);
+              } else {
+                dragging = true;
+                SDL_SetWindowRelativeMouseMode(window, true);
+              }
+            } else {
+              const poko::render::PkuiEventOutput clicked =
+                  screens.pass(ui_screen(screen)).pointer_click(event.button.x, event.button.y);
+              if (clicked.activated) activate(clicked.handler);
+            }
           }
           break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -495,15 +961,75 @@ int main(int argc, char** argv) {
           if (dragging) {
             yaw -= event.motion.xrel * 0.006f;
             pitch -= event.motion.yrel * 0.006f;
+          } else {
+            screens.pass(ui_screen(screen)).pointer_move(event.motion.x, event.motion.y);
           }
           break;
         case SDL_EVENT_MOUSE_WHEEL:
-          distance *= std::exp(-event.wheel.y * 0.12f);
+          if (screen == AppScreen::Play) distance *= std::exp(-event.wheel.y * 0.12f);
           break;
         default:
           break;
       }
     }
+    // SHL-15: mirror the same events into egui's queue. Kept separate from the
+    // camera handling above so neither path can shadow the other.
+#if defined(POKO_DEMO_WITH_SHELL)
+    if (ui_ready) {
+      switch (event.type) {
+        case SDL_EVENT_MOUSE_MOTION: {
+          PokoEvent ui_event{};
+          ui_event.kind = POKO_EVENT_MOTION;
+          ui_event.x = event.motion.x;
+          ui_event.y = event.motion.y;
+          push_ui(ui_event);
+          break;
+        }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP: {
+          PokoEvent ui_event{};
+          ui_event.kind = POKO_EVENT_BUTTON;
+          ui_event.x = event.button.x;
+          ui_event.y = event.button.y;
+          ui_event.button = event.button.button == SDL_BUTTON_LEFT ? 0 : 1;
+          ui_event.pressed = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? 1 : 0;
+          push_ui(ui_event);
+          break;
+        }
+        case SDL_EVENT_MOUSE_WHEEL: {
+          PokoEvent ui_event{};
+          ui_event.kind = POKO_EVENT_WHEEL;
+          ui_event.x = event.wheel.mouse_x;
+          ui_event.y = event.wheel.mouse_y;
+          ui_event.wheel_x = event.wheel.x;
+          ui_event.wheel_y = event.wheel.y;
+          push_ui(ui_event);
+          break;
+        }
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP: {
+          PokoEvent ui_event{};
+          ui_event.kind = POKO_EVENT_KEY;
+          ui_event.key = static_cast<std::int32_t>(event.key.key);
+          ui_event.pressed = event.type == SDL_EVENT_KEY_DOWN ? 1 : 0;
+          push_ui(ui_event);
+          break;
+        }
+        case SDL_EVENT_TEXT_INPUT: {
+          PokoEvent ui_event{};
+          ui_event.kind = POKO_EVENT_TEXT;
+          const std::size_t len = std::min<std::size_t>(
+              std::strlen(event.text.text), POKO_SHELL_EVENT_TEXT_MAX);
+          std::memcpy(ui_event.text, event.text.text, len);
+          ui_event.text_len = static_cast<std::uint32_t>(len);
+          push_ui(ui_event);
+          break;
+        }
+        default:
+          break;
+      }
+    }
+#endif
     if (!running) break;
 
     const std::uint64_t now = SDL_GetPerformanceCounter();
@@ -513,6 +1039,12 @@ int main(int argc, char** argv) {
     accumulator += delta;
     int steps = 0;
     while (accumulator >= kTickSeconds && steps < 8) {
+      if (walk_seen) {
+        const int strafe = (walk_right ? 1 : 0) - (walk_left ? 1 : 0);
+        const int forward = (walk_forward ? 1 : 0) - (walk_back ? 1 : 0);
+        (void)loop.set_player_input(poko::math::Fixed::from_int(strafe),
+                                    poko::math::Fixed::from_int(forward));
+      }
       if (!loop.tick(&error).has_value()) {
         std::fprintf(stderr, "demo window: tick failed: %s\n", error.c_str());
         running = false;
@@ -526,8 +1058,60 @@ int main(int argc, char** argv) {
       ++ticks;
       accumulator -= kTickSeconds;
       ++steps;
+
+      if (screen == AppScreen::Play && match.outcome() == poko::shell::MatchOutcome::running) {
+        double player_x = 0.0;
+        double player_z = 0.0;
+        for (const std::uint32_t handle : player_query) {
+          if (handle == bot_handle) continue;
+          if (const auto* entity = poko::mute::world_find(loop.world(), handle)) {
+            player_x = static_cast<double>(fx(entity->position.x));
+            player_z = static_cast<double>(fx(entity->position.z));
+          }
+          break;
+        }
+        double pad_x = 0.0;
+        double pad_z = 0.0;
+        const std::vector<std::uint32_t> pads = poko::mute::world_query(loop.world(), kGoalTag);
+        if (!pads.empty()) {
+          if (const auto* pad = poko::mute::world_find(loop.world(), pads.front())) {
+            pad_x = static_cast<double>(fx(pad->position.x));
+            pad_z = static_cast<double>(fx(pad->position.z));
+          }
+        }
+        const bool hazard = std::sqrt(player_x * player_x + player_z * player_z) <=
+                            match_config.hazard_radius;
+        const poko::shell::MatchTickResult result =
+            match.step(player_x, player_z, pad_x, pad_z, hazard);
+        if (result.finished) {
+          finish_match();
+        }
+        if (bot_handle != 0) {
+          (void)loop.move_bot(
+              bot_handle,
+              poko::math::FixedVec3{fixed_from_double(match.bot_x()), poko::math::Fixed::zero(),
+                                    fixed_from_double(match.bot_z())},
+              fixed_from_double(match.bot_yaw()));
+        }
+      }
     }
     if (!running) break;
+
+    // Keyboard focus for the current screen (mouse handled in the event poll),
+    // then the HUD/menu text the screen should show this frame.
+    {
+      poko::studio::PadState pad;
+      pad.up = pad_up;
+      pad.down = pad_down;
+      pad.left = pad_left;
+      pad.right = pad_right;
+      pad.confirm = pad_confirm;
+      const poko::render::PkuiEventOutput focused_event =
+          screens.pass(ui_screen(screen)).step_pad(pad);
+      if (focused_event.activated) activate(focused_event.handler);
+      pad_confirm = false;
+      refresh_text();
+    }
 
     if (tracking) {
       const auto player_handle = player_query.empty() ? 0u : player_query.front();
@@ -546,7 +1130,7 @@ int main(int argc, char** argv) {
         poko::math::Fixed::from_raw(static_cast<std::int32_t>(distance * 65536.0f));
     aim.target = poko::math::FixedVec3{
         poko::math::Fixed::from_raw(static_cast<std::int32_t>(target_x * 65536.0f)),
-        poko::math::Fixed::zero(),
+        poko::math::Fixed::from_raw(kFollowHeightRaw),
         poko::math::Fixed::from_raw(static_cast<std::int32_t>(target_z * 65536.0f))};
     aim = poko::mute::camera_clamp_view(aim);
     yaw = fx(aim.yaw);
@@ -562,7 +1146,7 @@ int main(int argc, char** argv) {
 
     camera.set_viewport(screen_w, screen_h);
     camera.set_aim(yaw, pitch, distance);
-    camera.set_target(target_x, 0.0f, target_z);
+    camera.set_target(target_x, kFollowHeight, target_z);
     view_proj = camera.view_proj();
 
     SDL_SetRenderDrawColor(renderer, 18, 20, 28, 255);
@@ -592,17 +1176,41 @@ int main(int argc, char** argv) {
     const std::array<float, 3> light = normalize3(
         {std::sin(yaw) * std::cos(pitch) * 0.55f, 0.90f,
          std::cos(yaw) * std::cos(pitch) * 0.55f});
-    draw_scene_meshes(renderer, view_proj, screen_w, screen_h, eye, light, scene_meshes);
-#if POKO_SOFT_BODY
-    draw_cloth(renderer, view_proj, screen_w, screen_h, *cloth);
-#endif
-
+    // D22-02: players join the scene list so the triangle depth sort keeps a
+    // pillar in front of a player, and tint the shared character mesh per slot.
+    std::vector<SceneMesh> frame_meshes = scene_meshes;
+    std::vector<std::pair<float, float>> wireframe_players;
+    std::size_t slot = 0;
     for (const std::uint32_t handle : poko::mute::world_query(loop.world(), kPlayerTag)) {
       const auto* entity = poko::mute::world_find(loop.world(), handle);
+      const std::size_t player_slot = slot++;
       if (entity == nullptr) continue;
-      SDL_SetRenderDrawColor(renderer, 240, 206, 92, 255);
-      draw_box(renderer, view_proj, screen_w, screen_h, fx(entity->position.x), 0.0f,
-               fx(entity->position.z), 0.15f, 0.62f);
+      if (player_mesh == nullptr) {
+        wireframe_players.emplace_back(fx(entity->position.x), fx(entity->position.z));
+        continue;
+      }
+      SceneMesh draw;
+      draw.mesh = player_mesh;
+      const float entity_yaw = fx(entity->yaw);
+      const float cos_yaw = std::cos(entity_yaw);
+      const float sin_yaw = std::sin(entity_yaw);
+      draw.rotation = {cos_yaw, 0.0f, sin_yaw, 0.0f, 1.0f, 0.0f, -sin_yaw, 0.0f, cos_yaw};
+      draw.translation = {fx(entity->position.x), 0.0f, fx(entity->position.z)};
+      // Poko.md: 5.25 studs tall, so the character stands 1.47 m in the arena.
+      draw.scale = {kStudMeters, kStudMeters, kStudMeters};
+      draw.color = slot_tint(player_slot);
+      frame_meshes.push_back(std::move(draw));
+    }
+
+    draw_scene_meshes(renderer, view_proj, screen_w, screen_h, eye, light, frame_meshes);
+#if POKO_SOFT_BODY
+    if (show_cloth) draw_cloth(renderer, view_proj, screen_w, screen_h, *cloth);
+#endif
+
+    SDL_SetRenderDrawColor(renderer, 240, 206, 92, 255);
+    for (const std::pair<float, float>& place : wireframe_players) {
+      draw_box(renderer, view_proj, screen_w, screen_h, place.first, 0.0f, place.second, 0.15f,
+               0.62f);
     }
 
     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
@@ -611,19 +1219,70 @@ int main(int argc, char** argv) {
     draw_line(renderer, view_proj, screen_w, screen_h, target_x, 0.02f, target_z - 0.12f,
               target_x, 0.02f, target_z + 0.12f);
 
-    SDL_SetRenderScale(renderer, 2.0f, 2.0f);
-    SDL_SetRenderDrawColor(renderer, 230, 232, 238, 255);
-    char hud[256];
-    std::snprintf(hud, sizeof(hud), "tick %llu   score %d   frames %d   soft body %s",
-                  static_cast<unsigned long long>(ticks), loop.score(), frames + 1,
-                  poko::build::soft_body ? "on" : "off");
-    SDL_RenderDebugText(renderer, 8.0f, 8.0f, hud);
-    std::snprintf(hud, sizeof(hud), "track %s   target %+.2f %+.2f   yaw %.2f pitch %.2f dist %.2f",
-                  tracking ? "on" : "off", target_x, target_z, yaw, pitch, distance);
-    SDL_RenderDebugText(renderer, 8.0f, 20.0f, hud);
-    SDL_SetRenderDrawColor(renderer, 150, 154, 168, 255);
-    SDL_RenderDebugText(renderer, 8.0f, 32.0f, "drag: orbit   wheel: zoom   T: track   R: reset   ESC: quit");
-    SDL_SetRenderScale(renderer, 1.0f, 1.0f);
+    // RC-1: the product UI. Title/Library/Settings panels are opaque, so the
+    // arena behind them is covered; Play keeps the scene visible and overlays
+    // the HUD, and Pause/Results dim the running HUD under their scrim.
+    {
+      int logical_w = 0;
+      int logical_h = 0;
+      SDL_GetWindowSize(window, &logical_w, &logical_h);
+      screens.resize(std::max(logical_w, 1), std::max(logical_h, 1));
+      const auto paint = [&](poko::shell::ScreenId shown) {
+        const poko::render::UiRenderInputs ui_inputs =
+            screens.inputs(shown, *regular_atlas, *strong_atlas);
+        poko::render::UiDrawList ui_list;
+        poko::render::tessellate_ui(ui_inputs, &ui_list);
+        poko::render::draw_ui_list(renderer, regular_texture, strong_texture, ui_list);
+      };
+      if (screen == AppScreen::Pause || screen == AppScreen::Results) {
+        paint(poko::shell::ScreenId::PlayHud);
+      }
+      paint(ui_screen(screen));
+    }
+
+    // SHL-15: the egui shell over the scene. Drawn last so the UI sits on top,
+    // and before the capture read below so `--capture` includes it.
+#if defined(POKO_DEMO_WITH_SHELL)
+    if (ui_ready && shell != nullptr) {
+      int pixel_w = 0;
+      int pixel_h = 0;
+      SDL_GetWindowSizeInPixels(window, &pixel_w, &pixel_h);
+      int logical_w = 0;
+      int logical_h = 0;
+      SDL_GetWindowSize(window, &logical_w, &logical_h);
+      logical_w = std::max(logical_w, 1);
+      logical_h = std::max(logical_h, 1);
+      pixel_w = std::max(pixel_w, logical_w);
+      pixel_h = std::max(pixel_h, logical_h);
+      const float ppp =
+          static_cast<float>(pixel_w) / static_cast<float>(logical_w);
+      if (pixel_w != ui_pixel_w || pixel_h != ui_pixel_h || ppp != ui_ppp) {
+        ui_pixel_w = pixel_w;
+        ui_pixel_h = pixel_h;
+        ui_ppp = ppp;
+        poko_shell_set_dpi_scale(shell, ppp);
+        PokoEvent resize_event{};
+        resize_event.kind = POKO_EVENT_RESIZE;
+        resize_event.width = static_cast<std::uint32_t>(logical_w);
+        resize_event.height = static_cast<std::uint32_t>(logical_h);
+        poko_shell_push_event(shell, &resize_event);
+      }
+      PokoFrameInfo frame_info{};
+      if (poko_shell_frame(shell, delta, logical_w, logical_h, &frame_info) !=
+          POKO_SHELL_OK) {
+        if (!ui_logged) {
+          std::fprintf(stderr, "demo window: first UI frame failed\n");
+          ui_logged = true;
+        }
+      } else {
+        ui.apply_texture_updates(renderer, shell);
+        if (!ui.draw(renderer, shell) && !ui_logged) {
+          std::fprintf(stderr, "demo window: UI textures missing on first draw\n");
+          ui_logged = true;
+        }
+      }
+    }
+#endif
 
     ++frames;
     if (frames_left >= 0 && frames >= frames_left) {
@@ -653,6 +1312,20 @@ int main(int argc, char** argv) {
   std::printf("%s%s\n", capture_path.empty() ? "" : " capture ",
               capture_path.empty() ? "" : capture_path.c_str());
 
+  save.camera_tracking = tracking;
+  {
+    std::string save_error;
+    if (!save_store.save(save, &save_error)) {
+      std::fprintf(stderr, "demo window: save failed: %s\n", save_error.c_str());
+    }
+  }
+
+#if defined(POKO_DEMO_WITH_SHELL)
+  ui.reset();
+  if (shell != nullptr) {
+    poko_shell_destroy(shell);
+  }
+#endif
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);
   SDL_Quit();

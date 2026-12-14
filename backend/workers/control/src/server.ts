@@ -1,0 +1,459 @@
+import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+export interface ControlPlaneConfig {
+  port?: number;
+  dbPath?: string;
+  r2Dir: string;
+  d1SchemaDir: string;
+  ticketSecret: string;
+}
+
+interface JsonBody {
+  [key: string]: unknown;
+}
+
+function json(res: ServerResponse, status: number, payload: unknown, extraHeaders: Record<string, string> = {}): void {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body).toString(),
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+async function readBytes(req: IncomingMessage, maxBytes = 16 * 1024 * 1024): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) {
+      throw new Error('payload_too_large');
+    }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function readJson(req: IncomingMessage): Promise<JsonBody> {
+  const raw = await readBytes(req, 1024 * 1024);
+  if (raw.length === 0) return {};
+  const parsed = JSON.parse(raw.toString('utf8'));
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('expected_json_object');
+  }
+  return parsed as JsonBody;
+}
+
+function sha256Hex(buf: Buffer | string): string {
+  return createHash('sha256').update(buf).digest('hex');
+}
+
+function isValidWord(word: string): boolean {
+  if (word.length < 3 || word.length > 24) return false;
+  return /^[\p{L}\p{N}!?\-_]+$/u.test(word);
+}
+
+function isValidCid(cid: string): boolean {
+  return /^[0-9a-f]{64}$/.test(cid);
+}
+
+function computeWordKey(salt: Buffer, word: string): Buffer {
+  return createHmac('sha256', salt).update(word, 'utf8').digest().subarray(0, 16);
+}
+
+function signLaunchTicket(
+  ticket: {
+    session_id: string;
+    slot_id: string;
+    game_id: string;
+    word_key: string;
+    issued_at: number;
+    expires_at: number;
+  },
+  secret: string,
+): string {
+  const text =
+    `poko-launch 1\n${ticket.session_id}\n${ticket.slot_id}\n` +
+    `${ticket.game_id}\n${ticket.word_key}\n${ticket.issued_at}\n${ticket.expires_at}\n`;
+  return createHmac('sha256', secret).update(text, 'utf8').digest().subarray(0, 8).toString('hex');
+}
+
+export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
+  const migrations = [
+    '0001_word_reservations.sql',
+    '0002_release_registry.sql',
+    '0003_takedowns.sql',
+  ];
+  for (const file of migrations) {
+    const sql = readFileSync(join(d1SchemaDir, file), 'utf8');
+    db.exec(sql);
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS slot_registry (
+      slot_id TEXT PRIMARY KEY,
+      game_id TEXT NOT NULL,
+      region TEXT NOT NULL,
+      host_addr TEXT NOT NULL,
+      udp_port INTEGER NOT NULL,
+      ws_port INTEGER NOT NULL,
+      ccu INTEGER NOT NULL DEFAULT 0,
+      max_ccu INTEGER NOT NULL DEFAULT 20,
+      state TEXT NOT NULL DEFAULT 'Ready',
+      heartbeat_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS local_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tx_id TEXT NOT NULL,
+      account_id TEXT NOT NULL,
+      delta_pokoins INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      idem_key TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      UNIQUE (idem_key, account_id)
+    );
+  `);
+}
+
+export function createControlPlaneServer(cfg: ControlPlaneConfig) {
+  mkdirSync(cfg.r2Dir, { recursive: true });
+  const db = new DatabaseSync(cfg.dbPath ?? ':memory:');
+  initDatabase(db, cfg.d1SchemaDir);
+
+  const server = createServer(async (req, res) => {
+    const method = req.method ?? 'GET';
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const path = url.pathname;
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    try {
+      if (method === 'GET' && path === '/health') {
+        return json(res, 200, { ok: true, service: 'pokox-control-plane', now: nowSec });
+      }
+
+      // 1. Auth session (Guest or Dev token)
+      if (method === 'POST' && path === '/v1/auth/session') {
+        const body = await readJson(req);
+        const handle = typeof body.handle === 'string' ? body.handle.trim() : '';
+        if (handle.length < 2 || handle.length > 32) {
+          return json(res, 400, { error: 'invalid_handle' });
+        }
+        const trust = body.mode === 'guest' ? 'Guest' : 'Device';
+        const userId = `u_${sha256Hex(handle).slice(0, 12)}`;
+        const exp = nowSec + 1800;
+        const payload = `${userId}.${trust}.${exp}`;
+        const sig = createHmac('sha256', cfg.ticketSecret).update(payload).digest('hex').slice(0, 16);
+        return json(res, 200, {
+          user_id: userId,
+          handle,
+          trust,
+          session_token: `${payload}.${sig}`,
+          expires_at: exp,
+        });
+      }
+
+      // 2. Catalog (active games excluding takedowns)
+      if (method === 'GET' && path === '/v1/catalog') {
+        const rows = db
+          .prepare(
+            `SELECT g.game_id, g.developer_id, g.live_word, g.live_position, g.live_generation,
+                    r.manifest_cid, r.pkb_hash, r.min_client_pos, r.published_at,
+                    lower(hex(r.word_key)) AS word_key
+             FROM games g
+             LEFT JOIN releases r
+               ON r.game_id = g.game_id AND r.word = g.live_word AND r.status = 'published'
+             WHERE g.status = 'active'
+               AND g.game_id NOT IN (SELECT game_id FROM takedowns)
+             ORDER BY g.created_at DESC`,
+          )
+          .all();
+        return json(res, 200, { games: rows });
+      }
+
+      // 3. Manifest for a specific game
+      const manifestMatch = path.match(/^\/v1\/games\/([^/]+)\/manifest$/);
+      if (method === 'GET' && manifestMatch) {
+        const gameId = decodeURIComponent(manifestMatch[1]);
+        const game = db
+          .prepare(
+            `SELECT g.game_id, g.live_word, g.live_generation, r.manifest_cid, r.pkb_hash,
+                    r.min_client_pos, lower(hex(r.word_key)) AS word_key
+             FROM games g
+             JOIN releases r ON r.game_id = g.game_id AND r.word = g.live_word
+             WHERE g.game_id = ? AND g.status = 'active'
+               AND g.game_id NOT IN (SELECT game_id FROM takedowns)`,
+          )
+          .get(gameId);
+        if (!game) {
+          return json(res, 404, { error: 'game_not_found' });
+        }
+        return json(res, 200, game);
+      }
+
+      // 4. R2 Chunk PUT / GET (immutable CID store)
+      const chunkMatch = path.match(/^\/v1\/chunks\/([0-9a-f]{64})$/);
+      if (chunkMatch) {
+        const cid = chunkMatch[1];
+        const chunkPath = join(cfg.r2Dir, `${cid}.chunk`);
+        if (method === 'PUT') {
+          const data = await readBytes(req);
+          const actual = sha256Hex(data);
+          if (actual !== cid) {
+            return json(res, 400, { error: 'cid_mismatch', expected: cid, actual });
+          }
+          writeFileSync(chunkPath, data);
+          return json(res, 201, { cid, size: data.length });
+        }
+        if (method === 'GET') {
+          if (!existsSync(chunkPath)) {
+            return json(res, 404, { error: 'chunk_not_found' });
+          }
+          const data = readFileSync(chunkPath);
+          res.writeHead(200, {
+            'content-type': 'application/octet-stream',
+            'content-length': data.length.toString(),
+            'cache-control': 'immutable, max-age=31536000',
+          });
+          res.end(data);
+          return;
+        }
+      }
+
+      // 5. Publish word-versioned release
+      if (method === 'POST' && path === '/v1/publish') {
+        const body = await readJson(req);
+        const gameId = String(body.game_id ?? '').trim();
+        const devId = String(body.developer_id ?? '').trim();
+        const word = String(body.word ?? '').trim();
+        const manifestCid = String(body.manifest_cid ?? '').trim();
+        const pkbHash = String(body.pkb_hash ?? '').trim();
+
+        if (!gameId || !devId || !isValidWord(word) || !isValidCid(manifestCid) || !pkbHash) {
+          return json(res, 400, { error: 'invalid_publish_payload' });
+        }
+
+        const existingGame = db
+          .prepare('SELECT game_id, salt, live_word, live_position, live_generation FROM games WHERE game_id = ?')
+          .get(gameId) as
+          | { game_id: string; salt: Buffer; live_word: string | null; live_position: number; live_generation: number }
+          | undefined;
+
+        const reserved = db
+          .prepare(`SELECT scope FROM word_reservations WHERE word = ? AND (scope = 'global' OR game_id = ?)`)
+          .get(word, gameId) as { scope: string } | undefined;
+
+        // 'publish' is globally reserved for first releases only.
+        if (reserved && !(word === 'publish' && !existingGame)) {
+          return json(res, 409, { error: 'word_reserved', word });
+        }
+
+        const salt = existingGame ? Buffer.from(existingGame.salt) : randomBytes(16);
+        const nextPos = existingGame ? existingGame.live_position + 1 : 1;
+        const nextGen = existingGame ? existingGame.live_generation + 1 : 1;
+        const wordKey = computeWordKey(salt, word);
+        const devSig = createHmac('sha256', devId).update(manifestCid).digest();
+        const regSig = createHmac('sha256', cfg.ticketSecret).update(wordKey).digest();
+
+        db.exec('BEGIN');
+        try {
+          if (!existingGame) {
+            db.prepare(
+              `INSERT INTO games (game_id, developer_id, salt, live_word, live_position, live_generation, status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`,
+            ).run(gameId, devId, salt, word, nextPos, nextGen, nowSec);
+          } else {
+            db.prepare(
+              `UPDATE games SET live_word = ?, live_position = ?, live_generation = ? WHERE game_id = ?`,
+            ).run(word, nextPos, nextGen, gameId);
+          }
+
+          db.prepare(
+            `INSERT INTO releases (game_id, word, word_key, position, manifest_cid, asset_url, pkb_hash, previous_word, developer_sig, registry_sig, status, published_at, min_client_pos)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, 0)`,
+          ).run(
+            gameId,
+            word,
+            wordKey,
+            nextPos,
+            manifestCid,
+            `/v1/chunks/${manifestCid}`,
+            pkbHash,
+            existingGame?.live_word ?? null,
+            devSig,
+            regSig,
+            nowSec,
+          );
+          db.exec('COMMIT');
+        } catch (err) {
+          db.exec('ROLLBACK');
+          return json(res, 409, { error: 'publish_conflict', detail: String(err) });
+        }
+
+        return json(res, 201, {
+          game_id: gameId,
+          word,
+          word_key: wordKey.toString('hex'),
+          position: nextPos,
+          generation: nextGen,
+        });
+      }
+
+      // 6. Slot registration & heartbeat
+      if (method === 'POST' && path === '/v1/slots/register') {
+        const body = await readJson(req);
+        const slotId = String(body.slot_id ?? '').trim();
+        const gameId = String(body.game_id ?? '').trim();
+        const region = String(body.region ?? 'local').trim();
+        const hostAddr = String(body.host_addr ?? '127.0.0.1').trim();
+        const udpPort = Number(body.udp_port ?? 7777);
+        const wsPort = Number(body.ws_port ?? 7778);
+        const maxCcu = Number(body.max_ccu ?? 20);
+        if (!slotId || !gameId) {
+          return json(res, 400, { error: 'invalid_slot' });
+        }
+        db.prepare(
+          `INSERT INTO slot_registry (slot_id, game_id, region, host_addr, udp_port, ws_port, ccu, max_ccu, state, heartbeat_at)
+           VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'Ready', ?)
+           ON CONFLICT(slot_id) DO UPDATE SET
+             host_addr = excluded.host_addr,
+             udp_port = excluded.udp_port,
+             ws_port = excluded.ws_port,
+             state = 'Ready',
+             heartbeat_at = excluded.heartbeat_at`,
+        ).run(slotId, gameId, region, hostAddr, udpPort, wsPort, maxCcu, nowSec);
+        return json(res, 200, { slot_id: slotId, state: 'Ready' });
+      }
+
+      // 7. Matchmake -> 30-second HMAC ticket
+      if (method === 'POST' && path === '/v1/matchmake') {
+        const body = await readJson(req);
+        const gameId = String(body.game_id ?? '').trim();
+        const wordKey = String(body.word_key ?? '').trim();
+        if (!gameId || !wordKey) {
+          return json(res, 400, { error: 'missing_game_or_word_key' });
+        }
+        const slot = db
+          .prepare(
+            `SELECT slot_id, host_addr, udp_port, ws_port
+             FROM slot_registry
+             WHERE game_id = ? AND state = 'Ready' AND ccu < max_ccu AND (? - heartbeat_at) <= 60
+             ORDER BY ccu ASC LIMIT 1`,
+          )
+          .get(gameId, nowSec) as
+          | { slot_id: string; host_addr: string; udp_port: number; ws_port: number }
+          | undefined;
+
+        if (!slot) {
+          return json(res, 503, { error: 'no_ready_slot', queued: true });
+        }
+
+        const sessionId = `sess_${randomBytes(6).toString('hex')}`;
+        const issuedAt = nowSec;
+        const expiresAt = nowSec + 30;
+        const mac = signLaunchTicket(
+          {
+            session_id: sessionId,
+            slot_id: slot.slot_id,
+            game_id: gameId,
+            word_key: wordKey,
+            issued_at: issuedAt,
+            expires_at: expiresAt,
+          },
+          cfg.ticketSecret,
+        );
+        return json(res, 200, {
+          session_id: sessionId,
+          slot_id: slot.slot_id,
+          game_id: gameId,
+          word_key: wordKey,
+          host_addr: slot.host_addr,
+          udp_port: slot.udp_port,
+          ws_port: slot.ws_port,
+          issued_at: issuedAt,
+          expires_at: expiresAt,
+          mac,
+        });
+      }
+
+      // 8. Economy double-entry ledger commit + wallet read
+      if (method === 'POST' && path === '/v1/internal/commit') {
+        const body = await readJson(req);
+        const from = String(body.from_account ?? '').trim();
+        const to = String(body.to_account ?? '').trim();
+        const amount = Number(body.amount ?? 0);
+        const reason = String(body.reason ?? 'play_payout').trim();
+        const idemKey = String(body.idem_key ?? '').trim();
+
+        if (!from || !to || from === to || !Number.isInteger(amount) || amount <= 0 || !idemKey) {
+          return json(res, 400, { error: 'invalid_ledger_commit' });
+        }
+
+        const existing = db
+          .prepare('SELECT tx_id FROM local_ledger WHERE idem_key = ? LIMIT 1')
+          .get(idemKey) as { tx_id: string } | undefined;
+        if (existing) {
+          return json(res, 200, { tx_id: existing.tx_id, idempotent_replay: true });
+        }
+
+        const txId = `tx_${randomBytes(6).toString('hex')}`;
+        db.exec('BEGIN');
+        try {
+          const ins = db.prepare(
+            `INSERT INTO local_ledger (tx_id, account_id, delta_pokoins, reason, idem_key, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          );
+          ins.run(txId, from, -amount, reason, idemKey, nowSec);
+          ins.run(txId, to, amount, reason, idemKey, nowSec);
+          db.exec('COMMIT');
+        } catch (err) {
+          db.exec('ROLLBACK');
+          return json(res, 409, { error: 'ledger_commit_failed', detail: String(err) });
+        }
+        return json(res, 201, { tx_id: txId, amount });
+      }
+
+      const walletMatch = path.match(/^\/v1\/wallet\/([^/]+)$/);
+      if (method === 'GET' && walletMatch) {
+        const userId = decodeURIComponent(walletMatch[1]);
+        const row = db
+          .prepare('SELECT COALESCE(SUM(delta_pokoins), 0) AS balance FROM local_ledger WHERE account_id = ?')
+          .get(userId) as { balance: number };
+        return json(res, 200, { user_id: userId, balance_pokoins: row.balance });
+      }
+
+      return json(res, 404, { error: 'not_found' });
+    } catch (err) {
+      return json(res, 500, { error: 'internal_error', detail: String(err) });
+    }
+  });
+
+  return { server, db };
+}
+
+const isEntrypoint = process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename);
+if (isEntrypoint) {
+  const port = Number(process.env.PORT ?? 8787);
+  const dataDir = process.env.POKO_DATA_DIR ?? join(process.cwd(), '.poko-local-backend');
+  mkdirSync(dataDir, { recursive: true });
+  const d1Dir = process.env.POKO_D1_DIR ?? join(process.cwd(), 'backend', 'storage', 'd1', 'schema');
+  const secret = process.env.POKO_TICKET_SECRET ?? 'dev_local_secret_change_me';
+
+  const { server } = createControlPlaneServer({
+    port,
+    dbPath: join(dataDir, 'control.sqlite'),
+    r2Dir: join(dataDir, 'r2'),
+    d1SchemaDir: d1Dir,
+    ticketSecret: secret,
+  });
+
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`PokoX Control Plane listening on http://127.0.0.1:${port}`);
+  });
+}
