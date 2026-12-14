@@ -128,37 +128,28 @@ export default function SocialPage() {
               </div>
             ) : (
               visibleFriends.map((friend) => (
-                <div
-                  key={friend.username}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '0.75rem',
-                    padding: '0.7rem 0.85rem',
-                    borderRadius: 8,
-                    background: 'var(--poko-surface-elevated)',
-                    border: '1px solid var(--poko-border)',
-                  }}
-                >
-                  <div>
+                <div key={friend.username} className='friend-card'>
+                  <div className='friend-card-avatar' aria-hidden='true'>
+                    <span>{friend.username.slice(0, 2).toUpperCase()}</span>
+                    <span className={`friend-status ${friend.status}`} aria-label={friend.status} />
+                  </div>
+                  <div className='friend-card-info'>
                     <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{friend.username}</div>
                     <div style={{ fontSize: '0.75rem', color: friend.status === 'playing' ? '#22c55e' : 'var(--poko-text-muted)', marginTop: 2 }}>
                       {friend.status === 'playing'
-                        ? `● Playing ${friend.gameTitle ?? friend.gameWord}`
+                        ? `Playing ${friend.gameTitle ?? friend.gameWord ?? ''}`
                         : friend.status === 'online'
-                          ? '● Online'
+                          ? 'Online'
                           : 'Offline'}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     {friend.status === 'playing' && friend.gameWord && (
-                      <Link href={`/games/${friend.gameWord}`} className="poko-btn poko-btn-green" style={{ height: 30, fontSize: '0.75rem' }}>
+                      <Link href={`/games/${friend.gameWord}`} className='poko-btn poko-btn-green' style={{ height: 30, fontSize: '0.75rem' }}>
                         Join
                       </Link>
                     )}
-                    <button type="button" onClick={() => handleRemove(friend.username)} className="poko-btn poko-btn-ghost" style={{ height: 30, fontSize: '0.75rem' }}>
+                    <button type='button' onClick={() => handleRemove(friend.username)} className='poko-btn poko-btn-ghost' style={{ height: 30, fontSize: '0.75rem' }}>
                       Remove
                     </button>
                   </div>
