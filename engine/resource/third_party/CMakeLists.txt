@@ -17,7 +17,7 @@ add_library(poko_basis_transcoder STATIC
   basis_universal/transcoder/basisu_transcoder.cpp
   basis_universal/zstd/zstddeclib.c
 )
-target_include_directories(poko_basis_transcoder PUBLIC
+target_include_directories(poko_basis_transcoder SYSTEM PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/basis_universal/transcoder
 )
 target_compile_definitions(poko_basis_transcoder PUBLIC
@@ -36,7 +36,7 @@ add_library(poko_basis_encoder STATIC
   ${POKO_BASIS_ENCODER_SOURCES}
   basis_universal/zstd/zstd.c
 )
-target_include_directories(poko_basis_encoder PUBLIC
+target_include_directories(poko_basis_encoder SYSTEM PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/basis_universal/encoder
   ${CMAKE_CURRENT_SOURCE_DIR}/basis_universal/zstd
 )
@@ -95,7 +95,7 @@ add_library(poko_freetype STATIC
   freetype/src/type42/type42.c
   freetype/src/winfonts/winfnt.c
 )
-target_include_directories(poko_freetype PUBLIC
+target_include_directories(poko_freetype SYSTEM PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/freetype/include
 )
 target_compile_definitions(poko_freetype PRIVATE
@@ -114,7 +114,7 @@ add_library(poko_msdfgen STATIC
   ${POKO_MSDFGEN_CORE_SOURCES}
   msdfgen/ext/import-font.cpp
 )
-target_include_directories(poko_msdfgen PUBLIC
+target_include_directories(poko_msdfgen SYSTEM PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/msdfgen
 )
 target_link_libraries(poko_msdfgen PUBLIC poko_freetype)
