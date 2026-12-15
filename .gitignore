@@ -89,7 +89,7 @@ local.properties
 
 # Crash dumps and core files
 *.stackdump
-core
+/core
 core.*
 
 # Logs and temp output
