@@ -168,7 +168,7 @@ void test_join_two_clients_and_tick_broadcast() {
   const auto sb = b.snap(tick2);
   starts_with(sa, "SNAP ", "alice receives a snapshot");
   eq(sb, sa, "both clients agree on the tick broadcast");
-  check(words(sa).size() == 8, "snapshot carries all four schema fields");
+  check(words(sa).size() == 24, "snapshot carries all twenty schema fields");
   eq(words(sa)[1], "2", "snapshot tick is 2 after the second commit");
 }
 
@@ -182,14 +182,14 @@ void test_authority_policy_over_frames() {
 
   eq(a.send_frame(host, a.frame("INPUT 1 42"), 1), "ACK accepted 1", "validated field accepts 42");
   eq(a.send_frame(host, a.frame("INPUT 4 99"), 1), "ACK discarded 4", "server-owned field 4 (score) is discarded");
-  eq(a.send_frame(host, a.frame("INPUT 9 1"), 1), "ACK discarded 9",
-     "out-of-range field 9 is discarded (spec 05 trap 0x0D)");
+  eq(a.send_frame(host, a.frame("INPUT 21 1"), 1), "ACK discarded 21",
+     "out-of-range field 21 is discarded (spec 05 trap 0x0D)");
   eq(a.send_frame(host, a.frame("INPUT 1 notanumber"), 1), "ERR input", "malformed value refused");
   eq(a.send_frame(host, a.frame("NOTHING"), 1), "ERR unknown-command", "unknown game verb refused");
 
   const auto snap = a.snap(host.tick(2));
   const auto w = words(snap);
-  check(w.size() == 8 && w[4] == "1=42", "committed snapshot carries the accepted proposal");
+  check(w.size() == 24 && w[4] == "1=42", "committed snapshot carries the accepted proposal");
   check(w[7] == "4=0", "discarded proposal never moved the server-owned field");
 
   const Bytes replay = a.frame("INPUT 1 7"); // exact bytes
@@ -201,6 +201,49 @@ void test_authority_policy_over_frames() {
   eq(a.send_frame(host, forged, 2), "", "frame with a bad MAC is silenced");
 
   starts_with(a.send_frame(host, a.frame("STATE"), 2), "SNAP ", "STATE serves the current snapshot");
+}
+
+// D1: per-player fields are slot-owned. A client's seat is its authority
+// client id, so the first joiner owns p1_*, the second p2_*. A cross-slot
+// write is refused like any authority violation and never reaches the
+// authority, while ids 1-2 (cube_x, cube_y) stay shared exactly as before.
+void test_slot_ownership() {
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  send(host, "a:1", "SIGNIN alice-fb", 0);
+  send(host, "b:1", "SIGNIN bob-fb", 0);
+  Client a;
+  a.peer = "a:1";
+  a.adopt_ticket(words(send(host, "a:1", "JOIN req-a-1", 1)));
+  Client b;
+  b.peer = "b:1";
+  b.adopt_ticket(words(send(host, "b:1", "JOIN req-b-1", 1)));
+  check(a.session_id == b.session_id, "ownership: both clients share the session");
+
+  // Wire compatibility: ids 1 and 2 are still the shared cube fields.
+  eq(a.send_frame(host, a.frame("INPUT 1 42"), 1), "ACK accepted 1", "cube_x is still field 1");
+  eq(b.send_frame(host, b.frame("INPUT 2 7"), 1), "ACK accepted 2", "cube_y is still field 2");
+
+  // Each seat writes its own per-player fields (ids 5-8 are p1_*, 9-12 p2_*).
+  eq(a.send_frame(host, a.frame("INPUT 5 10"), 1), "ACK accepted 5", "seat 1 writes p1_x (field 5)");
+  eq(a.send_frame(host, a.frame("INPUT 7 -90"), 1), "ACK accepted 7", "seat 1 writes p1_yaw (field 7)");
+  eq(b.send_frame(host, b.frame("INPUT 9 20"), 1), "ACK accepted 9", "seat 2 writes p2_x (field 9)");
+
+  // Cross-slot writes are refused before the authority sees them.
+  eq(b.send_frame(host, b.frame("INPUT 5 99"), 1), "ACK discarded 5",
+     "seat 2 cannot write seat 1's p1_x");
+  eq(b.send_frame(host, b.frame("INPUT 8 1"), 1), "ACK discarded 8", "seat 2 cannot write p1_score");
+  eq(a.send_frame(host, a.frame("INPUT 10 3"), 1), "ACK discarded 10", "seat 1 cannot write p2_z");
+
+  // The committed snapshot carries every occupied slot and none of the
+  // refused values.
+  const auto snap = a.snap(host.tick(2));
+  const auto w = words(snap);
+  check(w.size() == 24, "ownership snapshot carries all twenty schema fields");
+  eq(w[8], "5=10", "p1_x kept seat 1's accepted value");
+  eq(w[11], "8=0", "p1_score was never written by seat 2");
+  eq(w[12], "9=20", "p2_x kept seat 2's accepted value");
+  eq(w[13], "10=0", "p2_z was never written by seat 1");
 }
 
 void test_leave_and_seat_release() {
@@ -398,6 +441,7 @@ int main() {
   test_sign_in_and_gates();
   test_join_two_clients_and_tick_broadcast();
   test_authority_policy_over_frames();
+  test_slot_ownership();
   test_leave_and_seat_release();
   test_queue_then_drain();
   test_disconnected_session_expiry_releases_seat();
