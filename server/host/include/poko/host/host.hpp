@@ -68,7 +68,9 @@
 namespace poko::host {
 
 // The demo scene .pkB (spec 05 text form), used when no --schema is given.
-// Field ids are declaration order starting at 1.
+// Field ids are declaration order starting at 1. p1_*..p4_* are per-player
+// slot fields: player slot k -- a client's authority client id -- is the
+// only client whose framed INPUT may write p<k>_*. (D1)
 inline constexpr std::string_view kDemoSchemaText =
     "# DEMO-01 demo scene (Dec 22 milestone)\n"
     "game poko-demo\n"
@@ -76,7 +78,25 @@ inline constexpr std::string_view kDemoSchemaText =
     "field cube_x int Validated bits=16 signed=true initial=0\n"
     "field cube_y int Validated bits=16 signed=true initial=0\n"
     "field look_yaw int Trusted bits=16 signed=true initial=0\n"
-    "field score int ServerOwned bits=32 initial=0\n";
+    "field score int ServerOwned bits=32 initial=0\n"
+    // D1/D22-03a: per-player slot fields, four player slots. Ids 1-4 above
+    // are untouched (wire compatibility); p1_* starts at id 5.
+    "field p1_x int Validated bits=16 signed=true initial=0\n"
+    "field p1_z int Validated bits=16 signed=true initial=0\n"
+    "field p1_yaw int Trusted bits=16 signed=true initial=0\n"
+    "field p1_score int ServerOwned bits=32 initial=0\n"
+    "field p2_x int Validated bits=16 signed=true initial=0\n"
+    "field p2_z int Validated bits=16 signed=true initial=0\n"
+    "field p2_yaw int Trusted bits=16 signed=true initial=0\n"
+    "field p2_score int ServerOwned bits=32 initial=0\n"
+    "field p3_x int Validated bits=16 signed=true initial=0\n"
+    "field p3_z int Validated bits=16 signed=true initial=0\n"
+    "field p3_yaw int Trusted bits=16 signed=true initial=0\n"
+    "field p3_score int ServerOwned bits=32 initial=0\n"
+    "field p4_x int Validated bits=16 signed=true initial=0\n"
+    "field p4_z int Validated bits=16 signed=true initial=0\n"
+    "field p4_yaw int Trusted bits=16 signed=true initial=0\n"
+    "field p4_score int ServerOwned bits=32 initial=0\n";
 
 inline constexpr const char* kRealm = "demo"; // one realm for the demo host
 
@@ -105,6 +125,7 @@ public:
     if (!cfg_.rule_source.empty()) {
       (void)rule_runner_.load(cfg_.rule_source);
     }
+    field_player_slot_.assign(cfg_.schema.fields.size() + 1, 0); // id 0: no field
     for (std::size_t i = 0; i < cfg_.schema.fields.size(); ++i) {
       const auto& f = cfg_.schema.fields[i];
       const std::uint32_t fid = static_cast<std::uint32_t>(i + 1);
@@ -115,6 +136,7 @@ public:
       } else if (f.name == "cube_y") {
         cube_y_field_id_ = fid;
       }
+      field_player_slot_[fid] = player_slot_of_name(f.name);
     }
   }
 
@@ -471,6 +493,12 @@ private:
       std::int64_t value = 0;
       if (tok.size() < 3 || !parse_u32(tok[1], field_id) || !parse_i64(tok[2], value))
         return frame_reply(p, "ERR input");
+      // D1 slot ownership: per-player fields (p<k>_*) accept writes only
+      // from player slot k, and a client's seat is its authority client id.
+      // A cross-slot write is refused here, like any authority violation.
+      const std::uint32_t owner = player_slot_of_field(field_id);
+      if (owner != 0 && owner != p.client_id)
+        return frame_reply(p, "ACK discarded " + std::to_string(field_id));
       const auto result = propose(p, field_id, value);
       if (result.code == authority::ProposalResult::Code::unknown_field ||
           result.code == authority::ProposalResult::Code::unknown_client)
@@ -737,6 +765,19 @@ private:
     return std::to_string(numeric_id);
   }
 
+  // D1: per-player field names are p<k>_<stat> for player slot k in 1..4
+  // (p1_x, p1_z, p1_yaw, p1_score, ...). Every other field is shared.
+  [[nodiscard]] static std::uint32_t player_slot_of_name(const std::string& name) {
+    if (name.size() < 4 || name[0] != 'p' || name[1] < '1' || name[1] > '4' || name[2] != '_')
+      return 0;
+    return static_cast<std::uint32_t>(name[1] - '0');
+  }
+
+  // The owning player slot of a field id, or 0 when the field is shared.
+  [[nodiscard]] std::uint32_t player_slot_of_field(std::uint32_t field_id) const {
+    return field_id < field_player_slot_.size() ? field_player_slot_[field_id] : 0;
+  }
+
   static std::vector<std::string_view> tokenize(std::string_view s) {
     std::vector<std::string_view> out;
     std::size_t i = 0;
@@ -837,6 +878,7 @@ private:
   std::uint32_t score_field_id_ = 0;
   std::uint32_t cube_x_field_id_ = 0;
   std::uint32_t cube_y_field_id_ = 0;
+  std::vector<std::uint32_t> field_player_slot_; // per field id: owning player slot, 0 = shared
 };
 
 } // namespace poko::host
