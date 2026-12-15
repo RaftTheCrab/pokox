@@ -469,6 +469,7 @@ if(POKO_WITH_SDL_PLATFORM)
   # host camera that tracks the player.
   add_executable(pokox_demo_window
     client/windows/bridge/tools/demo_window.cpp
+    client/windows/bridge/src/demo_net_client.cpp
     client/windows/bridge/src/match_state.cpp
     client/windows/bridge/src/save_store.cpp
     client/windows/bridge/src/ui_screens.cpp
@@ -476,7 +477,7 @@ if(POKO_WITH_SDL_PLATFORM)
   target_include_directories(pokox_demo_window PRIVATE engine/render/include
     client/windows/bridge/include)
   target_link_libraries(pokox_demo_window PRIVATE poko_client_demo_loop poko_physics
-    poko_resource poko_ui_sdl SDL3::SDL3)
+    poko_resource poko_ui_sdl poko_client_control SDL3::SDL3)
   set_target_properties(pokox_demo_window PROPERTIES CXX_EXTENSIONS OFF)
   # RC-1 criterion 1: the exe must launch straight from the build tree, so the
   # SDL runtime DLL lands next to it on every link. With the imported package

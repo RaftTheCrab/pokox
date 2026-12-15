@@ -8,6 +8,12 @@
 //   pokox_demo_window [--frames N] [--capture out.bmp|out.png] [--size WxH]
 //                     [--screen title|library|play|pause|results|settings]
 //                     [--autoplay] [--match-seconds S] [--yaw R] [--pitch R] [--dist M]
+//                     [--net-host H] [--net-port N] [--net-uid UID]
+//
+// D22-04: with --net-host the window joins the host's session: its own slot
+// fields carry the player pose at 30 Hz, the other slots render from the
+// SNAP broadcasts, and a dropped socket reconnects from its ticket. Without
+// it the window is offline, exactly as before.
 //
 // `--frames N` stops after N presented frames and, with `--capture`, writes the
 // last frame as a BMP or PNG for evidence runs. `--autoplay` walks Title ->
@@ -26,10 +32,17 @@
 #include "poko/resource/pokomesh.hpp"
 #include "poko/shell/demo_loop.hpp"
 #include "poko/shell/match_state.hpp"
+#include "poko/shell/net/demo_net_client.hpp"
 #include "poko/shell/save_store.hpp"
 #include "poko/shell/ui_screens.hpp"
 
 #include <SDL3/SDL.h>
+
+#if defined(_WIN32)
+#include <process.h> // _getpid: one net uid per window process
+#else
+#include <unistd.h>  // getpid
+#endif
 
 #if defined(POKO_DEMO_WITH_SHELL)
 #include "poko/shell/ui_compositor.hpp"
@@ -120,6 +133,15 @@ float fx(poko::math::Fixed value) { return static_cast<float>(value.raw()) / 655
 
 poko::math::Fixed fixed_from_double(double value) {
   return poko::math::Fixed::from_raw(static_cast<std::int32_t>(value * 65536.0));
+}
+
+// The host keys seats by user id, so two windows must not share one uid.
+std::string default_net_uid() {
+#if defined(_WIN32)
+  return "demo-window-" + std::to_string(_getpid());
+#else
+  return "demo-window-" + std::to_string(getpid());
+#endif
 }
 
 struct ScreenPoint {
@@ -443,6 +465,9 @@ int main(int argc, char** argv) {
   bool show_cloth = false;
   bool show_shell = false;
   double match_seconds = 60.0;
+  std::string net_host;
+  std::uint16_t net_port = 7778;
+  std::string net_uid;
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg = argv[i];
     if (arg == "--frames" && i + 1 < argc) {
@@ -478,11 +503,18 @@ int main(int argc, char** argv) {
       view_pitch = static_cast<float>(std::atof(argv[++i]));
     } else if (arg == "--dist" && i + 1 < argc) {
       view_distance = static_cast<float>(std::atof(argv[++i]));
+    } else if (arg == "--net-host" && i + 1 < argc) {
+      net_host = argv[++i];
+    } else if (arg == "--net-port" && i + 1 < argc) {
+      net_port = static_cast<std::uint16_t>(std::atoi(argv[++i]));
+    } else if (arg == "--net-uid" && i + 1 < argc) {
+      net_uid = argv[++i];
     } else {
       std::fprintf(stderr,
                    "usage: %s [--frames N] [--capture out.bmp|out.png] [--size WxH]"
                    " [--screen NAME] [--autoplay] [--match-seconds S] [--cloth] [--egui]"
-                   " [--yaw R] [--pitch R] [--dist M]\n",
+                   " [--yaw R] [--pitch R] [--dist M] [--net-host H] [--net-port N]"
+                   " [--net-uid UID]\n",
                    argv[0]);
       return 1;
     }
@@ -520,6 +552,12 @@ int main(int argc, char** argv) {
                    player_mesh->indices.size() / 3);
     }
   }
+
+  // D22-04a: the multiplayer session. Empty --net-host -> disabled; the
+  // window runs offline exactly as before, and the net path degrades, never
+  // crashes.
+  poko::shell::net::DemoNetClient net(
+      net_host, net_port, net_uid.empty() ? default_net_uid() : net_uid);
 
 #if POKO_SOFT_BODY
   auto cloth = poko::physics::ClothGrid::create(
@@ -1032,6 +1070,20 @@ int main(int argc, char** argv) {
 #endif
     if (!running) break;
 
+    // D22-04a: drive the session from the render loop — one non-blocking
+    // pump advances connect/sign-in/join, drains SNAP broadcasts and
+    // recovers a dropped socket from its ticket. The local player pose then
+    // feeds the client's own slot fields (30 Hz, rate-limited inside the
+    // net client).
+    net.pump();
+    if (screen == AppScreen::Play) {
+      const auto local = player_query.empty() ? 0u : player_query.front();
+      if (const auto* player = poko::mute::world_find(loop.world(), local)) {
+        net.send_player_input(fx(player->position.x), fx(player->position.z),
+                              fx(player->yaw));
+      }
+    }
+
     const std::uint64_t now = SDL_GetPerformanceCounter();
     double delta = static_cast<double>(now - previous) / frequency;
     previous = now;
@@ -1202,6 +1254,37 @@ int main(int argc, char** argv) {
       frame_meshes.push_back(std::move(draw));
     }
 
+    // D22-04b/c: remote slots join the same mesh list, tinted per slot and
+    // posed from the newest SNAP. The own slot renders from the local sim —
+    // the snapshot version lags a frame behind it.
+    if (net.enabled()) {
+      const poko::shell::net::SnapState& snap = net.snapshot();
+      for (std::size_t slot = 0; slot < snap.slot_count(); ++slot) {
+        if (net.own_slot() != 0 &&
+            static_cast<std::uint32_t>(slot) == net.own_slot() - 1) {
+          continue;
+        }
+        if (player_mesh == nullptr) {
+          wireframe_players.emplace_back(
+              static_cast<float>(snap.slot_x[slot]) / 100.0f,
+              static_cast<float>(snap.slot_z[slot]) / 100.0f);
+          continue;
+        }
+        SceneMesh remote;
+        remote.mesh = player_mesh;
+        const float remote_yaw = static_cast<float>(snap.slot_yaw[slot]) / 100.0f;
+        const float remote_cos = std::cos(remote_yaw);
+        const float remote_sin = std::sin(remote_yaw);
+        remote.rotation = {remote_cos, 0.0f, remote_sin, 0.0f, 1.0f, 0.0f,
+                           -remote_sin, 0.0f, remote_cos};
+        remote.translation = {static_cast<float>(snap.slot_x[slot]) / 100.0f, 0.0f,
+                              static_cast<float>(snap.slot_z[slot]) / 100.0f};
+        remote.scale = {kStudMeters, kStudMeters, kStudMeters};
+        remote.color = slot_tint(slot);
+        frame_meshes.push_back(std::move(remote));
+      }
+    }
+
     draw_scene_meshes(renderer, view_proj, screen_w, screen_h, eye, light, frame_meshes);
 #if POKO_SOFT_BODY
     if (show_cloth) draw_cloth(renderer, view_proj, screen_w, screen_h, *cloth);
@@ -1300,6 +1383,8 @@ int main(int argc, char** argv) {
 
     SDL_RenderPresent(renderer);
   }
+
+  net.shutdown();
 
   const auto final_aim = loop.camera();
   std::printf("demo window: frames %d ticks %llu score %d tracking %s", frames,
