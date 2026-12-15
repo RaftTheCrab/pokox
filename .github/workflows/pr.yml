@@ -1,0 +1,26 @@
+# OD-3 D2: pull requests get the two-client proof automatically. ci.yml is
+# callable-only by design (ci-once.yml is the single push entry point and the
+# comment there says so), so this scoped workflow adds only the PR hook and
+# delegates to the exact same linux-nodeps job: dependency-free Linux GCC
+# build with warnings as errors, then ctest --no-tests=error, which runs
+# pokox_two_client_e2e. Do not duplicate build steps here — edit ci.yml's
+# job instead and this workflow follows it.
+name: PR build and test
+
+on:
+  pull_request:
+    branches:
+      - main
+      - 'release/*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-build-and-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  linux-nodeps:
+    name: Linux GCC (dependency-free)
+    uses: ./.github/workflows/ci.yml

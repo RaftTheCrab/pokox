@@ -1876,6 +1876,22 @@ set_target_properties(pokox_client_reconnect_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME pokox_client_reconnect_test COMMAND pokox_client_reconnect_test)
 set_tests_properties(pokox_client_reconnect_test PROPERTIES TIMEOUT 30)
 
+# OD-3 D2: the headless two-client proof — the real pokox_host process on
+# loopback (spawned with a generated ticket secret and a free --ws-port),
+# driven by two real SessionClients: sign in, join, per-slot writes, shared
+# snapshots, and kill + RECONNECT (session, nonce) seat recovery. ctest hands
+# the test the host binary path, so CI needs no extra wiring.
+add_executable(pokox_two_client_e2e
+  server/host/tests/e2e/two_client_e2e.cpp)
+target_include_directories(pokox_two_client_e2e
+  PRIVATE server/net/include)
+target_link_libraries(pokox_two_client_e2e PRIVATE poko_client_control)
+target_compile_features(pokox_two_client_e2e PRIVATE cxx_std_20)
+set_target_properties(pokox_two_client_e2e PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_two_client_e2e
+  COMMAND pokox_two_client_e2e $<TARGET_FILE:pokox_host>)
+set_tests_properties(pokox_two_client_e2e PROPERTIES TIMEOUT 120)
+
 add_executable(pokox_matchmaker_match_queue_test
   server/matchmaker/tests/unit/match_queue_test.cpp)
 target_include_directories(pokox_matchmaker_match_queue_test

@@ -1,0 +1,150 @@
+#include "poko/client/client_app.hpp"
+#include "poko/client/control/http_control_client.hpp"
+#include "poko/client/net/game_transport.hpp"
+#include "poko/render/mesh_batcher.hpp"
+#include "poko/render/pkui_pass.hpp"
+#include "poko/resource/audio_mixer.hpp"
+#include "poko/studio/ui_binary.hpp"
+#include "poko/studio/ui_document.hpp"
+
+#include <chrono>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+std::uint64_t now_epoch_s() {
+  return static_cast<std::uint64_t>(
+      std::chrono::duration_cast<std::chrono::seconds>(
+          std::chrono::system_clock::now().time_since_epoch())
+          .count());
+}
+
+std::string load_text_file(const char* path) {
+  std::ifstream in(path);
+  if (!in) return {};
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string control_host = "127.0.0.1";
+  std::uint16_t control_port = 8787;
+  std::string handle = "PlayerOne";
+  bool offline = false;
+  int ticks = 5;
+
+  for (int i = 1; i < argc; ++i) {
+    const std::string arg = argv[i];
+    const auto next = [&]() -> std::string {
+      return i + 1 < argc ? std::string(argv[++i]) : std::string();
+    };
+    if (arg == "--control-host") control_host = next();
+    else if (arg == "--control-port") control_port = static_cast<std::uint16_t>(std::strtoul(next().c_str(), nullptr, 10));
+    else if (arg == "--handle") handle = next();
+    else if (arg == "--offline") offline = true;
+    else if (arg == "--ticks") ticks = std::atoi(next().c_str());
+  }
+
+  // 1. Initialize ClientApp (Auth + Catalog + Cache)
+  poko::client::ClientApp app(/*client_build=*/10);
+
+  // 2. Load PKUI HUD from disk (compiled to PKUI binary in memory)
+  poko::render::PkuiPass hud_pass;
+  const std::string hud_json =
+      load_text_file("client/windows/ui/views/game_viewport/hud.ui.json");
+  if (!hud_json.empty()) {
+    const auto parsed = poko::studio::parse_ui_document(hud_json);
+    if (parsed.ok()) {
+      const auto blob = poko::studio::compile_document(parsed.document.root);
+      (void)hud_pass.load_pkui(blob.bytes);
+      (void)hud_pass.set_viewport(1280.0, 720.0);
+    }
+  }
+
+  // 3. Initialize AudioMixer + MeshBatcher
+  poko::resource::AudioMixer mixer(poko::resource::kMaxVoicesWindows);
+  std::vector<float> startup_tone(480, 0.25f);
+  (void)mixer.play({.clip_id = 1,
+                    .bus = poko::resource::AudioBus::ui,
+                    .gain = 0.5f,
+                    .fade_in_frames = 16,
+                    .mono_pcm_48k = startup_tone});
+
+  if (offline) {
+    if (!app.auth().sign_in_guest(handle)) {
+      std::cerr << "guest sign-in failed\n";
+      return 1;
+    }
+    std::cout << "POKOX_CLIENT_OK mode=offline handle=" << handle
+              << " hud=" << (hud_pass.has_document() ? "pkui" : "none") << "\n";
+    return 0;
+  }
+
+  // 4. Online flow: Auth -> Catalog -> Matchmake -> GameTransport -> Tick loop
+  poko::client::control::HttpControlClient ctrl(control_host, control_port);
+  poko::client::control::AuthSessionInfo auth;
+  std::string err;
+  if (!ctrl.sign_in(handle, "device", auth, &err)) {
+    std::cerr << "sign_in failed: " << err << "\n";
+    return 2;
+  }
+  (void)app.auth().sign_in_token(auth.user_id, auth.handle, "win-local",
+                                 auth.session_token, poko::client::TrustLevel::device,
+                                 auth.expires_at);
+  app.set_connection(poko::client::ConnectionStatus::connected);
+
+  std::vector<poko::client::control::CatalogGameInfo> games;
+  if (!ctrl.fetch_catalog(games, &err) || games.empty()) {
+    std::cerr << "fetch_catalog failed: " << err << "\n";
+    return 3;
+  }
+
+  poko::client::control::MatchmakeSlotInfo slot;
+  if (!ctrl.matchmake(games[0].game_id, games[0].word_key, slot, &err)) {
+    std::cerr << "matchmake failed: " << err << "\n";
+    return 4;
+  }
+
+  poko::client::net::GameTransport transport;
+  poko::client::net::TransportEndpoint ep;
+  ep.host = slot.host_addr;
+  ep.udp_port = slot.udp_port;
+  ep.ws_port = slot.ws_port;
+  if (!transport.connect_and_join(ep, auth.user_id, "client_req_1", 4000)) {
+    std::cerr << "connect_and_join failed: " << transport.status().last_error << "\n";
+    return 5;
+  }
+
+  std::vector<float> audio_out(256, 0.0f);
+  poko::render::PkuiFrameMesh ui_mesh;
+  poko::render::MeshBatchOutput scene_batches;
+  std::vector<poko::render::RenderMeshItem> scene_items = {
+      {.mesh_id = 1, .material_id = 1, .center = {0, 0, 5}, .bounding_radius = 1.0f},
+  };
+
+  for (int t = 0; t < ticks; ++t) {
+    (void)transport.send_input(1, t + 1, 1000);
+    (void)transport.poll_snapshot(10);
+    mixer.mix(audio_out);
+    if (hud_pass.has_document()) (void)hud_pass.build_frame(ui_mesh);
+    poko::render::build_instanced_mesh_batches(scene_items, {}, scene_batches);
+  }
+
+  const auto session_id = transport.status().session_id;
+  transport.disconnect();
+
+  std::cout << "POKOX_CLIENT_OK mode=online game=" << games[0].game_id
+            << " session=" << session_id
+            << " ui_verts=" << ui_mesh.vertices.size()
+            << " batches=" << scene_batches.batches.size()
+            << " now=" << now_epoch_s() << "\n";
+  return 0;
+}
