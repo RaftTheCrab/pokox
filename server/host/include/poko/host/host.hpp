@@ -47,6 +47,7 @@
 
 #include "poko/authority/pkb_schema.hpp"
 #include "poko/host/rule_runner.hpp"
+#include "poko/identity/account_store_selector.hpp"
 #include "poko/identity/sign_in.hpp"
 #include "poko/matchmaker/allocator.hpp"
 #include "poko/matchmaker/match_queue.hpp"
@@ -141,6 +142,11 @@ public:
   }
 
   [[nodiscard]] bool rule_loaded() const noexcept { return rule_runner_.is_ready(); }
+  // Which account store this host selected ("postgres" or "in-memory") — the
+  // startup log surfaces it so operators can tell persistence is active.
+  [[nodiscard]] const std::string& account_store_name() const noexcept {
+    return accounts_.active_name();
+  }
   [[nodiscard]] const std::string& rule_error() const noexcept { return rule_runner_.error(); }
 
   // Register one platform slot (Ready — this host is the slot process).
@@ -866,8 +872,10 @@ private:
   matchmaker::TicketSigner signer_;
   matchmaker::ReconnectFlow reconnect_;
   matchmaker::Matchmaker allocator_;
-  identity::InMemoryAccountStore accounts_;
-  identity::SignInService sign_in_{accounts_};
+  // Account persistence is chosen by environment (POKO_PG_CONNECTION): set ->
+  // Postgres (durable, P2); unset -> in-memory (local dev / CI, pre-P2 shape).
+  identity::AccountStoreSelector accounts_;
+  identity::SignInService sign_in_{accounts_.store()};
   std::vector<std::uint32_t> slot_ids_;
   std::uint64_t next_session_id_;
   std::uint64_t next_join_salt_ = 0;

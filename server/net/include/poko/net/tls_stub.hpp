@@ -11,10 +11,22 @@ namespace poko::net {
 
 struct TlsSocket::State {};
 
-inline void TlsSocket::connect(const std::string& host, std::uint16_t port, int timeout_ms) {
+inline void TlsSocket::connect(const std::string& host, std::uint16_t port, int timeout_ms,
+                               bool verify_certificate) {
   (void)host;
   (void)port;
   (void)timeout_ms;
+  (void)verify_certificate;
+  throw std::runtime_error(
+      "TLS unsupported on this build: wss:// needs POKO_WITH_OPENSSL=ON on this platform");
+}
+
+inline void TlsSocket::connect_on(TcpSocket&& sock, const std::string& host, int timeout_ms,
+                                  bool verify_certificate) {
+  (void)sock;
+  (void)host;
+  (void)timeout_ms;
+  (void)verify_certificate;
   throw std::runtime_error(
       "TLS unsupported on this build: wss:// needs POKO_WITH_OPENSSL=ON on this platform");
 }
