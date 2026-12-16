@@ -7,10 +7,12 @@
 //   POKO_WITH_OPENSSL  OpenSSL (opt-in CMake option, default OFF) for Linux.
 //   otherwise          a stub whose connect() refuses with a clear error.
 //
-// Certificate chain and hostname validation is mandatory on every backend:
+// Certificate chain and hostname validation is the default on every backend:
 // Schannel runs CertGetCertificateChain + CERT_CHAIN_POLICY_SSL against the
 // connect-time host name; OpenSSL pins SSL_set1_host and requires
-// X509_V_OK. There is deliberately no insecure-skip option.
+// X509_V_OK. connect() takes an explicit opt-out (verify_certificate=false,
+// the libpq `sslmode=require` semantic) for CAs that are not in the system
+// trust store; every P1 caller keeps the validating default.
 #ifndef POKO_NET_TLS_SOCKET_HPP
 #define POKO_NET_TLS_SOCKET_HPP
 
@@ -31,8 +33,18 @@ public:
 
   // TCP-connects to `host`:`port` and completes the TLS handshake, both
   // bounded by `timeout_ms`. Throws on any transport failure and on a
-  // certificate that does not validate for `host`.
-  void connect(const std::string& host, std::uint16_t port, int timeout_ms = 5000);
+  // certificate that does not validate for `host`. `verify_certificate`
+  // = false keeps the encryption but skips chain and hostname checks —
+  // the libpq `sslmode=require` semantic, needed for CAs that are not in
+  // the system trust store (Aiven project CAs). Validation is the default;
+  // P1 callers are unaffected.
+  void connect(const std::string& host, std::uint16_t port, int timeout_ms = 5000,
+               bool verify_certificate = true);
+
+  // Same handshake over an already-connected socket — for protocols that
+  // negotiate TLS mid-stream (Postgres SSLRequest -> S -> handshake).
+  void connect_on(TcpSocket&& sock, const std::string& host, int timeout_ms = 5000,
+                  bool verify_certificate = true);
 
   // Readable within `timeout_ms`: 1 ready, 0 timed out, -1 fault.
   int wait_readable(int timeout_ms) const;

@@ -40,29 +40,58 @@ inline std::string openssl_error(const std::string& what) {
 
 } // namespace detail
 
-inline void TlsSocket::connect(const std::string& host, std::uint16_t port, int timeout_ms) {
+inline void TlsSocket::connect_on(TcpSocket&& sock, const std::string& host, int timeout_ms,
+                                  bool verify_certificate) {
+  (void)timeout_ms;
+  auto st = std::make_unique<State>();
+  st->ctx = SSL_CTX_new(TLS_client_method());
+  if (st->ctx == nullptr) throw std::runtime_error(detail::openssl_error("SSL_CTX_new failed"));
+  SSL_CTX_set_min_proto_version(st->ctx, TLS1_2_VERSION);
+  SSL_CTX_set_verify(st->ctx, verify_certificate ? SSL_VERIFY_PEER : SSL_VERIFY_NONE, nullptr);
+  if (verify_certificate && SSL_CTX_set_default_verify_paths(st->ctx) != 1)
+    throw std::runtime_error(detail::openssl_error("default verify paths unavailable"));
+  st->ssl = SSL_new(st->ctx);
+  if (st->ssl == nullptr) throw std::runtime_error(detail::openssl_error("SSL_new failed"));
+  SSL_set_tlsext_host_name(st->ssl, host.c_str());
+  if (verify_certificate && SSL_set1_host(st->ssl, host.c_str()) != 1)
+    throw std::runtime_error("tls: hostname " + host + " cannot be pinned for verification");
+  st->tcp = std::move(sock);
+  SSL_set_fd(st->ssl, static_cast<int>(st->tcp.native()));
+  if (SSL_connect(st->ssl) != 1) {
+    const long verify = ::SSL_get_verify_result(st->ssl);
+    if (verify_certificate && verify != X509_V_OK)
+      throw std::runtime_error("tls: certificate or hostname check failed for " + host +
+                               " (error " + std::to_string(verify) + ")");
+    throw std::runtime_error(detail::openssl_error("handshake with " + host + " failed"));
+  }
+  st->handshake_done = true;
+  state_ = std::move(st);
+}
+
+inline void TlsSocket::connect(const std::string& host, std::uint16_t port, int timeout_ms,
+                               bool verify_certificate) {
   (void)timeout_ms; // the bounded waits live in the socket layer below
   auto st = std::make_unique<State>();
   st->ctx = SSL_CTX_new(TLS_client_method());
   if (st->ctx == nullptr) throw std::runtime_error(detail::openssl_error("SSL_CTX_new failed"));
   SSL_CTX_set_min_proto_version(st->ctx, TLS1_2_VERSION);
-  SSL_CTX_set_verify(st->ctx, SSL_VERIFY_PEER, nullptr);
-  if (SSL_CTX_set_default_verify_paths(st->ctx) != 1)
+  SSL_CTX_set_verify(st->ctx, verify_certificate ? SSL_VERIFY_PEER : SSL_VERIFY_NONE, nullptr);
+  if (verify_certificate && SSL_CTX_set_default_verify_paths(st->ctx) != 1)
     throw std::runtime_error(detail::openssl_error("default verify paths unavailable"));
 
   st->ssl = SSL_new(st->ctx);
   if (st->ssl == nullptr) throw std::runtime_error(detail::openssl_error("SSL_new failed"));
-  // Mandatory hostname validation: the SNI is set from the same name the
-  // certificate is pinned against, so a mismatched cert cannot pass.
+  // SNI is always set; the hostname pin (and with it hostname validation)
+  // applies only when certificate verification is on.
   SSL_set_tlsext_host_name(st->ssl, host.c_str());
-  if (SSL_set1_host(st->ssl, host.c_str()) != 1)
+  if (verify_certificate && SSL_set1_host(st->ssl, host.c_str()) != 1)
     throw std::runtime_error("tls: hostname " + host + " cannot be pinned for verification");
 
   st->tcp = tcp_connect(host, port, timeout_ms);
   SSL_set_fd(st->ssl, static_cast<int>(st->tcp.native()));
   if (SSL_connect(st->ssl) != 1) {
     const long verify = ::SSL_get_verify_result(st->ssl);
-    if (verify != X509_V_OK)
+    if (verify_certificate && verify != X509_V_OK)
       throw std::runtime_error("tls: certificate or hostname check failed for " + host +
                                " (error " + std::to_string(verify) + ")");
     throw std::runtime_error(detail::openssl_error("handshake with " + host + " failed"));
