@@ -8,9 +8,9 @@
 //   pokox_demo_window [--frames N] [--capture out.bmp|out.png] [--size WxH]
 //                     [--screen title|library|play|pause|results|settings]
 //                     [--autoplay] [--match-seconds S] [--yaw R] [--pitch R] [--dist M]
-//                     [--net-host H] [--net-port N] [--net-uid UID]
+//                     [--net-url wss://host[:port]] [--net-uid UID]
 //
-// D22-04: with --net-host the window joins the host's session: its own slot
+// D22-04: with --net-url the window joins the host's session: its own slot
 // fields carry the player pose at 30 Hz, the other slots render from the
 // SNAP broadcasts, and a dropped socket reconnects from its ticket. Without
 // it the window is offline, exactly as before.
@@ -465,8 +465,7 @@ int main(int argc, char** argv) {
   bool show_cloth = false;
   bool show_shell = false;
   double match_seconds = 60.0;
-  std::string net_host;
-  std::uint16_t net_port = 7778;
+  std::string net_url = "wss://raftthecrab-pokox.hf.space";
   std::string net_uid;
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg = argv[i];
@@ -503,17 +502,15 @@ int main(int argc, char** argv) {
       view_pitch = static_cast<float>(std::atof(argv[++i]));
     } else if (arg == "--dist" && i + 1 < argc) {
       view_distance = static_cast<float>(std::atof(argv[++i]));
-    } else if (arg == "--net-host" && i + 1 < argc) {
-      net_host = argv[++i];
-    } else if (arg == "--net-port" && i + 1 < argc) {
-      net_port = static_cast<std::uint16_t>(std::atoi(argv[++i]));
+    } else if (arg == "--net-url" && i + 1 < argc) {
+      net_url = argv[++i];
     } else if (arg == "--net-uid" && i + 1 < argc) {
       net_uid = argv[++i];
     } else {
       std::fprintf(stderr,
                    "usage: %s [--frames N] [--capture out.bmp|out.png] [--size WxH]"
                    " [--screen NAME] [--autoplay] [--match-seconds S] [--cloth] [--egui]"
-                   " [--yaw R] [--pitch R] [--dist M] [--net-host H] [--net-port N]"
+                   " [--yaw R] [--pitch R] [--dist M] [--net-url wss://host[:port]]"
                    " [--net-uid UID]\n",
                    argv[0]);
       return 1;
@@ -553,11 +550,11 @@ int main(int argc, char** argv) {
     }
   }
 
-  // D22-04a: the multiplayer session. Empty --net-host -> disabled; the
+  // D22-04a: the multiplayer session. Empty --net-url -> disabled; the
   // window runs offline exactly as before, and the net path degrades, never
-  // crashes.
+  // crashes. The default endpoint is the hosted demo Space over wss://.
   poko::shell::net::DemoNetClient net(
-      net_host, net_port, net_uid.empty() ? default_net_uid() : net_uid);
+      net_url, net_uid.empty() ? default_net_uid() : net_uid);
 
 #if POKO_SOFT_BODY
   auto cloth = poko::physics::ClothGrid::create(

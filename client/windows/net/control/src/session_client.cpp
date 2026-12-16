@@ -2,6 +2,7 @@
 
 #include "poko/net/ws_handshake.hpp"
 #include "poko/net/ws_transport.hpp"
+#include "poko/net/ws_url.hpp"
 
 #include <array>
 #include <random>
@@ -42,12 +43,29 @@ bool is_tick_broadcast(const std::string& payload) {
 
 void SessionClient::connect(const std::string& host, std::uint16_t port, int timeout_ms) {
   close();
-  sock_ = net::tcp_connect(host, port, timeout_ms);
+  sock_.tcp = net::tcp_connect(host, port, timeout_ms);
   const std::string key = make_handshake_key();
   const std::string request = net::ws_build_request(host, port, key);
   sock_.write_all(reinterpret_cast<const std::uint8_t*>(request.data()), request.size(), timeout_ms);
   read_handshake_response(key, timeout_ms);
   mask_counter_ ^= static_cast<std::uint32_t>(port);
+}
+
+void SessionClient::connect_url(const std::string& url, int timeout_ms) {
+  const net::WsUrl parsed = net::ws_parse_url(url);
+  if (!parsed.ok) throw std::runtime_error("websocket url refused: " + parsed.reject_reason);
+  close();
+  if (parsed.secure) {
+    sock_.tls = std::make_unique<net::TlsSocket>();
+    sock_.tls->connect(parsed.host, parsed.port, timeout_ms);
+  } else {
+    sock_.tcp = net::tcp_connect(parsed.host, parsed.port, timeout_ms);
+  }
+  const std::string key = make_handshake_key();
+  const std::string request = net::ws_build_request(parsed.host, parsed.port, key, parsed.path);
+  sock_.write_all(reinterpret_cast<const std::uint8_t*>(request.data()), request.size(), timeout_ms);
+  read_handshake_response(key, timeout_ms);
+  mask_counter_ ^= static_cast<std::uint32_t>(parsed.port);
 }
 
 void SessionClient::read_handshake_response(std::string_view key, int timeout_ms) {
