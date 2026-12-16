@@ -1591,6 +1591,46 @@ set_target_properties(pokox_identity_cla_dco_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME pokox_identity_cla_dco_test COMMAND pokox_identity_cla_dco_test)
 set_tests_properties(pokox_identity_cla_dco_test PROPERTIES TIMEOUT 15)
 
+# P2: the Postgres-backed account/friend store — wire-protocol client, SCRAM
+# auth and the migration runner, all header-only and dependency-free (see
+# postgres_account_store.hpp for why not libpq). The live store test connects
+# only when POKO_PG_CONNECTION is set; without a server it skips cleanly.
+add_executable(pokox_identity_pg_connection_test server/identity/tests/unit/pg_connection_test.cpp)
+target_include_directories(pokox_identity_pg_connection_test PRIVATE server/identity/include)
+target_compile_features(pokox_identity_pg_connection_test PRIVATE cxx_std_20)
+set_target_properties(pokox_identity_pg_connection_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_identity_pg_connection_test COMMAND pokox_identity_pg_connection_test)
+set_tests_properties(pokox_identity_pg_connection_test PROPERTIES TIMEOUT 15)
+add_executable(pokox_identity_scram_sha256_test server/identity/tests/unit/scram_sha256_test.cpp)
+target_include_directories(pokox_identity_scram_sha256_test
+  PRIVATE server/identity/include server/net/include)
+target_compile_features(pokox_identity_scram_sha256_test PRIVATE cxx_std_20)
+set_target_properties(pokox_identity_scram_sha256_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_identity_scram_sha256_test COMMAND pokox_identity_scram_sha256_test)
+set_tests_properties(pokox_identity_scram_sha256_test PROPERTIES TIMEOUT 15)
+add_executable(pokox_identity_postgres_account_store_test server/identity/tests/unit/postgres_account_store_test.cpp)
+target_include_directories(pokox_identity_postgres_account_store_test
+  PRIVATE server/identity/include server/net/include)
+target_compile_definitions(pokox_identity_postgres_account_store_test PRIVATE
+  POKO_IDENTITY_MIGRATIONS_DIR="${CMAKE_SOURCE_DIR}/server/identity/migrations")
+target_compile_features(pokox_identity_postgres_account_store_test PRIVATE cxx_std_20)
+set_target_properties(pokox_identity_postgres_account_store_test PROPERTIES CXX_EXTENSIONS OFF)
+if(WIN32)
+  target_link_libraries(pokox_identity_postgres_account_store_test PRIVATE ws2_32 secur32 crypt32)
+endif()
+add_test(NAME pokox_identity_postgres_account_store_test COMMAND pokox_identity_postgres_account_store_test)
+set_tests_properties(pokox_identity_postgres_account_store_test PROPERTIES TIMEOUT 60)
+
+# P2: pokox-migrate applies pending identity schema migrations standalone.
+add_executable(pokox_migrate server/identity/tools/pokox_migrate.cpp)
+target_include_directories(pokox_migrate
+  PRIVATE server/identity/include server/net/include)
+target_compile_features(pokox_migrate PRIVATE cxx_std_20)
+set_target_properties(pokox_migrate PROPERTIES CXX_EXTENSIONS OFF)
+if(WIN32)
+  target_link_libraries(pokox_migrate PRIVATE ws2_32 secur32 crypt32)
+endif()
+
 # NET-01: UDP socket echo (two endpoints, exact-byte round-trip).
 add_executable(pokox_net_udp_echo_test server/net/tests/unit/udp_echo_test.cpp)
 target_include_directories(pokox_net_udp_echo_test PRIVATE server/net/include)
@@ -1793,7 +1833,8 @@ target_compile_features(pokox_host PRIVATE cxx_std_20)
 set_target_properties(pokox_host PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(pokox_host PRIVATE poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
 if(WIN32)
-  target_link_libraries(pokox_host PRIVATE ws2_32)
+  # P2: host.hpp pulls the Postgres wire client -> TlsSocket -> Schannel.
+  target_link_libraries(pokox_host PRIVATE ws2_32 secur32 crypt32)
 endif()
 
 add_executable(pokox_host_test
@@ -1805,7 +1846,8 @@ target_compile_features(pokox_host_test PRIVATE cxx_std_20)
 set_target_properties(pokox_host_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(pokox_host_test PRIVATE poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
 if(WIN32)
-  target_link_libraries(pokox_host_test PRIVATE ws2_32)
+  # P2: host.hpp pulls the Postgres wire client -> TlsSocket -> Schannel.
+  target_link_libraries(pokox_host_test PRIVATE ws2_32 secur32 crypt32)
 endif()
 add_test(NAME pokox_host_test COMMAND pokox_host_test)
 set_tests_properties(pokox_host_test PROPERTIES TIMEOUT 15)

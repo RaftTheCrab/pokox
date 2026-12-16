@@ -74,6 +74,18 @@ bool register_slot_with_control(const std::string& control_host,
   }
 }
 
+// HostServer construction opens the account store; a Postgres store
+// (POKO_PG_CONNECTION set) fails fast here when the database is unreachable,
+// instead of serving sign-ins that cannot persist.
+poko::host::HostServer make_host_or_exit(poko::host::HostConfig cfg) {
+  try {
+    return poko::host::HostServer(std::move(cfg));
+  } catch (const std::exception& e) {
+    std::cerr << "error: host startup failed: " << e.what() << "\n";
+    std::exit(2);
+  }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -181,7 +193,7 @@ int main(int argc, char** argv) {
     cfg.rule_source = rss.str();
   }
 
-  poko::host::HostServer host(std::move(cfg));
+  poko::host::HostServer host = make_host_or_exit(std::move(cfg));
   if (!host.config().rule_source.empty() && !host.rule_loaded()) {
     std::cerr << "error: Mute rule compile failed: " << host.rule_error() << "\n";
     return 2;
@@ -199,6 +211,7 @@ int main(int argc, char** argv) {
   std::cout << "pokox host: game=" << schema.game_id << " version=" << host.config().game_version
             << " port=" << port << " tick_hz=" << host.config().tick_hz
             << " slots=" << host.config().platform_slots << " fields=" << schema.fields.size() << "\n";
+  std::cout << "pokox host: account store: " << host.account_store_name() << "\n";
   for (std::size_t i = 0; i < schema.fields.size(); ++i)
     std::cout << "  field " << (i + 1) << ": " << schema.fields[i].name << "\n";
   std::cout << "listening on udp/" << port << "\n";
