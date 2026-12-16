@@ -128,6 +128,13 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     -fno-fast-math -ffp-contract=off -frounding-math)
 endif()
 
+if(MSVC)
+  # The Windows bridge and demo tools use the standard C file APIs
+  # (fopen/getenv). This silences only the CRT deprecation advisory; real
+  # warnings stay fatal under /WX.
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+endif()
+
 add_library(poko_mute_evaluator STATIC mute/src/evaluator/evaluator.cpp)
 target_link_libraries(poko_mute_evaluator PUBLIC poko_mute_parser)
 target_compile_features(poko_mute_evaluator PUBLIC cxx_std_20)
@@ -1848,6 +1855,25 @@ target_link_libraries(pokox_e2e_probe PRIVATE poko_client_control poko_client_tr
 target_compile_features(pokox_e2e_probe PRIVATE cxx_std_20)
 set_target_properties(pokox_e2e_probe PROPERTIES CXX_EXTENSIONS OFF)
 
+# P1b: the live wss acceptance probe as a first-class target. Built only where
+# a real TLS backend exists - Schannel on Windows, OpenSSL when
+# POKO_WITH_OPENSSL=ON. On Linux without OpenSSL the TLS stub transport cannot
+# connect to a wss:// endpoint, so neither the target nor the CTest entry is
+# registered and dependency-free Linux CI stays green and unaffected. The
+# EXISTS guard keeps partial source copies (version_integration configures a
+# minimal tree without tools/verify) from referencing a missing file.
+if((WIN32 OR POKO_WITH_OPENSSL) AND
+   EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify/wss_live_probe.cpp)
+  add_executable(pokox_wss_live_probe tools/verify/wss_live_probe.cpp)
+  target_link_libraries(pokox_wss_live_probe PRIVATE poko_client_control)
+  target_compile_features(pokox_wss_live_probe PRIVATE cxx_std_20)
+  set_target_properties(pokox_wss_live_probe PROPERTIES CXX_EXTENSIONS OFF)
+  if(BUILD_TESTING)
+    add_test(NAME pokox_wss_live_probe COMMAND pokox_wss_live_probe)
+    set_tests_properties(pokox_wss_live_probe PROPERTIES TIMEOUT 90)
+  endif()
+endif()
+
 add_library(poko_client_transport STATIC
   client/windows/net/transport/src/game_transport.cpp)
 target_include_directories(poko_client_transport PUBLIC
@@ -2999,6 +3025,9 @@ if(TARGET pokox_studio_min)
 endif()
 if(POKO_WITH_SDL_PLATFORM AND TARGET pokox_demo_window)
   install(TARGETS pokox_demo_window RUNTIME DESTINATION .)
+  # Zero-CLI launcher: extracted-package users start the demo with a plain
+  # double-click; no flags, no console. The exe defaults to the hosted Space.
+  install(FILES tools/packaging/Play.bat DESTINATION .)
   if(WIN32)
     install(FILES
       "${CMAKE_CURRENT_BINARY_DIR}/SDL3.dll"
@@ -3016,8 +3045,29 @@ install(FILES
 install(FILES assets/characters/Poko.pmes DESTINATION assets/characters)
 install(FILES assets/scenes/arena_demo.pkx DESTINATION assets/scenes)
 install(FILES assets/rules/demo_arena_score.mute DESTINATION assets/rules)
+# The demo shell's UI text (title, HUD, results) renders from the bundled Inter
+# faces; without them pokox_demo_window exits instead of showing the shell.
+install(FILES
+  assets/fonts/Inter-Regular.ttf
+  assets/fonts/Inter-SemiBold.ttf
+  assets/fonts/Inter-OFL.txt
+  DESTINATION assets/fonts)
+# The demo shell tessellates its screens from these PKUI definitions
+# (screens.load("assets/ui")); the bakery/ subfolder belongs to the studio
+# flow, which the demo package does not ship.
+install(FILES
+  assets/ui/title.ui.json
+  assets/ui/library.ui.json
+  assets/ui/play_hud.ui.json
+  assets/ui/pause.ui.json
+  assets/ui/results.ui.json
+  assets/ui/settings.ui.json
+  DESTINATION assets/ui)
 
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_NAME "PokoX-Demo")
+# The portal download route constructs ${POKOX_DOWNLOAD_BASE_URL}/PokoX-Win64.zip;
+# the archive file name must match it byte for byte.
+set(CPACK_PACKAGE_FILE_NAME "PokoX-Win64")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
 include(CPack)
