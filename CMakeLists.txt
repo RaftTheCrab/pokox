@@ -1631,6 +1631,17 @@ if(WIN32)
   target_link_libraries(pokox_migrate PRIVATE ws2_32 secur32 crypt32)
 endif()
 
+# P2: persistence probe — seed in one process, verify in another; a passing
+# verify shows the records survived full process death (the kill -9 property).
+add_executable(pokox_persist_probe server/identity/tools/pokox_persist_probe.cpp)
+target_include_directories(pokox_persist_probe
+  PRIVATE server/identity/include server/net/include)
+target_compile_features(pokox_persist_probe PRIVATE cxx_std_20)
+set_target_properties(pokox_persist_probe PROPERTIES CXX_EXTENSIONS OFF)
+if(WIN32)
+  target_link_libraries(pokox_persist_probe PRIVATE ws2_32 secur32 crypt32)
+endif()
+
 # NET-01: UDP socket echo (two endpoints, exact-byte round-trip).
 add_executable(pokox_net_udp_echo_test server/net/tests/unit/udp_echo_test.cpp)
 target_include_directories(pokox_net_udp_echo_test PRIVATE server/net/include)

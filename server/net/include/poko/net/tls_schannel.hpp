@@ -41,6 +41,7 @@
 namespace poko::net {
 
 struct TlsSocket::State {
+  bool verify_certificate = true;
   TcpSocket tcp;
   CredHandle cred{};    // valid while cred_valid
   CtxtHandle ctx{};     // valid while ctx_valid
@@ -201,11 +202,11 @@ inline void schannel_validate_certificate(State& s) {
 
 } // namespace detail
 
-inline void TlsSocket::connect(const std::string& host, std::uint16_t port, int timeout_ms) {
-  auto st = std::make_unique<State>();
-  st->host = host;
-  st->tcp = tcp_connect(host, port, timeout_ms);
-
+// Credential setup, handshake loop, stream sizes and (optional) chain
+// validation, shared by connect() and connect_on().
+inline std::unique_ptr<TlsSocket::State> schannel_establish(std::unique_ptr<TlsSocket::State> st,
+                                                            const std::string& host,
+                                                            int timeout_ms) {
   SCHANNEL_CRED cred_data{};
   cred_data.dwVersion = SCHANNEL_CRED_VERSION;
 #ifdef SP_PROT_TLS1_3_CLIENT
@@ -213,8 +214,15 @@ inline void TlsSocket::connect(const std::string& host, std::uint16_t port, int 
 #else
   cred_data.grbitEnabledProtocols = SP_PROT_TLS1_2_CLIENT;
 #endif
-  cred_data.dwFlags = SCH_USE_STRONG_CRYPTO | SCH_CRED_AUTO_CRED_VALIDATION |
-                      SCH_CRED_NO_DEFAULT_CREDS;
+  cred_data.dwFlags = SCH_USE_STRONG_CRYPTO | SCH_CRED_NO_DEFAULT_CREDS;
+  if (st->verify_certificate) {
+    cred_data.dwFlags |= SCH_CRED_AUTO_CRED_VALIDATION;
+  } else {
+    // Schannel keeps validating unless the credential claims manual
+    // validation and the server-name check is dropped; both are required
+    // to reach the libpq `sslmode=require` encrypt-without-verify mode.
+    cred_data.dwFlags |= SCH_CRED_MANUAL_CRED_VALIDATION | SCH_CRED_NO_SERVERNAME_CHECK;
+  }
   // /Zc:strictStrings forbids literal-to-LPSTR, so the package name needs an
   // explicit const_cast; Schannel does not mutate it.
   if (::AcquireCredentialsHandleA(nullptr, const_cast<SEC_CHAR*>(UNISP_NAME_A),
@@ -241,8 +249,26 @@ inline void TlsSocket::connect(const std::string& host, std::uint16_t port, int 
 
   if (::QueryContextAttributesA(&st->ctx, SECPKG_ATTR_STREAM_SIZES, &st->sizes) != SEC_E_OK)
     throw std::runtime_error("tls: stream sizes unavailable");
-  detail::schannel_validate_certificate(*st);
-  state_ = std::move(st);
+  if (st->verify_certificate) detail::schannel_validate_certificate(*st);
+  return st;
+}
+
+inline void TlsSocket::connect(const std::string& host, std::uint16_t port, int timeout_ms,
+                               bool verify_certificate) {
+  auto st = std::make_unique<State>();
+  st->verify_certificate = verify_certificate;
+  st->host = host;
+  st->tcp = tcp_connect(host, port, timeout_ms);
+  state_ = schannel_establish(std::move(st), host, timeout_ms);
+}
+
+inline void TlsSocket::connect_on(TcpSocket&& sock, const std::string& host, int timeout_ms,
+                                  bool verify_certificate) {
+  auto st = std::make_unique<State>();
+  st->verify_certificate = verify_certificate;
+  st->host = host;
+  st->tcp = std::move(sock);
+  state_ = schannel_establish(std::move(st), host, timeout_ms);
 }
 
 inline int TlsSocket::wait_readable(int timeout_ms) const {
@@ -297,11 +323,24 @@ inline SocketRead TlsSocket::read_some(std::uint8_t* buf, std::size_t cap) {
     sec[3].BufferType = SECBUFFER_EMPTY;
 
     const SECURITY_STATUS st = ::DecryptMessage(&s.ctx, &desc, 0, nullptr);
-    if (st == SEC_E_INCOMPLETE_MESSAGE) continue; // pull more and retry
+    if (st == SEC_E_INCOMPLETE_MESSAGE) {
+      // The record spans more ciphertext than we hold: pull (bounded) and
+      // retry. Without the pull this loop would spin on a full buffer.
+      bool closed = false;
+      if (!detail::schannel_pull_cipher(s, 0, closed)) {
+        if (closed) { out.closed = true; } else { out.would_block = true; }
+        return out;
+      }
+      continue;
+    }
     if (st == SEC_E_OK || st == SEC_I_CONTEXT_EXPIRED) {
       const SecBuffer* extra = detail::schannel_find_buffer(SECBUFFER_EXTRA, sec, 4);
+      // EXTRA counts every unconsumed input byte from the end of the WORK
+      // buffer, including the trailer headroom we appended; consumed is the
+      // rest of the input stream.
       const std::size_t consumed =
-          (extra != nullptr && extra->cbBuffer > 0) ? work.size() - extra->cbBuffer : s.cipher.size();
+          (extra != nullptr && extra->cbBuffer > 0) ? work.size() - extra->cbBuffer
+                                                    : s.cipher.size();
       s.cipher.erase(s.cipher.begin(), s.cipher.begin() + static_cast<std::ptrdiff_t>(consumed));
       const SecBuffer* data = detail::schannel_find_buffer(SECBUFFER_DATA, sec, 4);
       if (data != nullptr && data->cbBuffer > 0) {

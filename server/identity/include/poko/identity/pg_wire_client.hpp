@@ -123,7 +123,34 @@ class PgWireClient {
     if (info_.host.empty()) throw std::runtime_error("postgres: no host configured");
     if (info_.sslmode != "disable") {
       auto tls = std::make_unique<TlsTransport>();
-      tls->sock.connect(info_.host, info_.port, timeout_ms_); // validates the certificate
+      // libpq flow: SSLRequest preamble first; the server answers S (TLS
+      // ok) or N (plain). The TLS handshake then rides the same socket --
+      // Aiven frontends drop direct-TLS connections with a decode alert
+      // that surfaces as SEC_E_MESSAGE_ALTERED on the first record.
+      auto tcp = std::make_unique<poko::net::TcpSocket>(
+          poko::net::tcp_connect(info_.host, info_.port, timeout_ms_));
+      const std::uint32_t kSslRequestCode = 80877103u;
+      std::vector<std::uint8_t> request;
+      append_u32(request, 8);
+      append_u32(request, kSslRequestCode);
+      tcp->write_all(request.data(), request.size(), timeout_ms_);
+      std::uint8_t reply = 0;
+      // The single-byte answer may lag the write; wait bounded, then read.
+      for (;;) {
+        if (tcp->wait_readable(timeout_ms_) <= 0)
+          throw std::runtime_error("postgres: no answer to SSLRequest (timed out)");
+        const auto read_one = tcp->read_some(&reply, 1);
+        if (read_one.bytes == 1) break;
+        if (read_one.closed || read_one.error)
+          throw std::runtime_error("postgres: connection lost while awaiting the SSLRequest answer");
+      }
+      const char answer = static_cast<char>(reply);
+      if (answer != 'S')
+        throw std::runtime_error("postgres: server refused TLS (SSLRequest answered N or nothing)");
+      // libpq semantics: `require` encrypts but does not verify the chain
+      // (private CAs, e.g. Aiven project CAs); `verify-full` validates.
+      const bool verify = info_.sslmode == "verify-full";
+      tls->sock.connect_on(std::move(*tcp), info_.host, timeout_ms_, verify);
       transport_ = tls.get();
       tls_ = std::move(tls);
     } else {
@@ -262,14 +289,16 @@ class PgWireClient {
 
   // One framed server message: type byte + int32 length (including itself).
   std::pair<char, std::string> read_message() {
+    // Wire format: 1 type byte + int32 length, where length counts the four
+    // length bytes but not the type byte — a message occupies 1 + length.
     ensure_available(5);
     const char type = static_cast<char>(buffer_[read_pos_]);
     const std::uint32_t length = read_u32(buffer_, read_pos_ + 1);
     if (length < 4) throw std::runtime_error("postgres: message length underflow");
-    ensure_available(length);
+    ensure_available(1 + length);
     std::string payload(reinterpret_cast<const char*>(buffer_.data()) + read_pos_ + 5,
                         length - 4);
-    read_pos_ += 4 + length;
+    read_pos_ += 1 + length;
     compact();
     return {type, payload};
   }
