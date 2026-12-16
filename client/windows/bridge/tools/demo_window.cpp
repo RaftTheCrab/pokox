@@ -1190,10 +1190,12 @@ int main(int argc, char** argv) {
     int draw_w = width;
     int draw_h = height;
     SDL_GetWindowSizeInPixels(window, &draw_w, &draw_h);
-    const float screen_w = static_cast<float>(std::max(draw_w, 1));
-    const float screen_h = static_cast<float>(std::max(draw_h, 1));
+    const auto screen_px_w = static_cast<std::uint32_t>(std::max(draw_w, 1));
+    const auto screen_px_h = static_cast<std::uint32_t>(std::max(draw_h, 1));
+    const float screen_w = static_cast<float>(screen_px_w);
+    const float screen_h = static_cast<float>(screen_px_h);
 
-    camera.set_viewport(screen_w, screen_h);
+    camera.set_viewport(screen_px_w, screen_px_h);
     camera.set_aim(yaw, pitch, distance);
     camera.set_target(target_x, kFollowHeight, target_z);
     view_proj = camera.view_proj();
@@ -1256,28 +1258,31 @@ int main(int argc, char** argv) {
     // the snapshot version lags a frame behind it.
     if (net.enabled()) {
       const poko::shell::net::SnapState& snap = net.snapshot();
-      for (std::size_t slot = 0; slot < snap.slot_count(); ++slot) {
+      for (std::size_t remote_slot = 0; remote_slot < snap.slot_count();
+           ++remote_slot) {
         if (net.own_slot() != 0 &&
-            static_cast<std::uint32_t>(slot) == net.own_slot() - 1) {
+            static_cast<std::uint32_t>(remote_slot) == net.own_slot() - 1) {
           continue;
         }
         if (player_mesh == nullptr) {
           wireframe_players.emplace_back(
-              static_cast<float>(snap.slot_x[slot]) / 100.0f,
-              static_cast<float>(snap.slot_z[slot]) / 100.0f);
+              static_cast<float>(snap.slot_x[remote_slot]) / 100.0f,
+              static_cast<float>(snap.slot_z[remote_slot]) / 100.0f);
           continue;
         }
         SceneMesh remote;
         remote.mesh = player_mesh;
-        const float remote_yaw = static_cast<float>(snap.slot_yaw[slot]) / 100.0f;
+        const float remote_yaw =
+            static_cast<float>(snap.slot_yaw[remote_slot]) / 100.0f;
         const float remote_cos = std::cos(remote_yaw);
         const float remote_sin = std::sin(remote_yaw);
         remote.rotation = {remote_cos, 0.0f, remote_sin, 0.0f, 1.0f, 0.0f,
                            -remote_sin, 0.0f, remote_cos};
-        remote.translation = {static_cast<float>(snap.slot_x[slot]) / 100.0f, 0.0f,
-                              static_cast<float>(snap.slot_z[slot]) / 100.0f};
+        remote.translation = {static_cast<float>(snap.slot_x[remote_slot]) / 100.0f,
+                              0.0f,
+                              static_cast<float>(snap.slot_z[remote_slot]) / 100.0f};
         remote.scale = {kStudMeters, kStudMeters, kStudMeters};
-        remote.color = slot_tint(slot);
+        remote.color = slot_tint(remote_slot);
         frame_meshes.push_back(std::move(remote));
       }
     }
