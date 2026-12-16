@@ -12,7 +12,7 @@ namespace {
 // loop stays smooth even when the host is slow.
 constexpr int kVerbTimeoutMs = 100;
 // Frames to wait after a failed connect attempt before trying again (60 fps
-// frames: 180 frames ≈ 3 s).
+// frames: 180 frames ~= 3 s).
 constexpr std::uint32_t kRetryFrames = 180;
 // Frames to wait after a live socket dies before the first reconnect try.
 constexpr std::uint32_t kRecoverFrames = 30;
@@ -112,8 +112,10 @@ void DemoNetClient::transition(Phase next) {
 
 bool DemoNetClient::try_connect() {
   try {
-    // A short timeout so a dead host costs one frame, not one session.
-    session_.connect(host_, port_, /*timeout_ms=*/250);
+    // A short timeout so a dead host costs one frame, not one session. The
+    // endpoint is the full URL: wss rides TLS with mandatory certificate
+    // and hostname validation, ws rides the plain socket.
+    session_.connect_url(endpoint_, /*timeout_ms=*/250);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "demo net: connect failed: %s\n", e.what());
     backoff_frames_ = kRetryFrames;

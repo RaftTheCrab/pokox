@@ -7,8 +7,13 @@
 //   SNAP broadcasts and feed 30 Hz player input on the client's OWN slot
 //   fields from the D1 schema (p<k>_x / p<k>_z / p<k>_yaw; the host refuses
 //   writes to other slots). A dropped socket automatically reconnects from
-//   the kept (session, nonce) ticket. With no host configured (empty host),
-//   the wrapper is disabled and the window runs offline exactly as before.
+//   the kept (session, nonce) ticket. With no endpoint configured (empty
+//   URL), the wrapper is disabled and the window runs offline exactly as
+//   before.
+//
+// The endpoint is a full URL: ws://host[:port] or wss://host[:port] (P1
+// TLS). wss rides the Schannel TLS transport with mandatory certificate and
+// hostname validation, so the hosted demo Space is reachable by URL.
 //
 // Wire encoding for the per-player slot fields (this wrapper's contract,
 // matching the 16-bit signed width the D1 schema declares):
@@ -66,12 +71,13 @@ void parse_snap(const std::string& snap_text, SnapState* out);
 
 class DemoNetClient {
 public:
-  // host empty -> disabled; the window never touches the network. uid must
-  // be stable for this process and unique per window: the host keys seats by
-  // user id, so two windows sharing a uid would share one player slot.
-  DemoNetClient(std::string host, std::uint16_t port, std::string uid)
-      : host_(std::move(host)), uid_(std::move(uid)), port_(port),
-        enabled_(!host_.empty()) {}
+  // endpoint_url empty -> disabled; the window never touches the network.
+  // uid must be stable for this process and unique per window: the host
+  // keys seats by user id, so two windows sharing a uid would share one
+  // player slot.
+  DemoNetClient(std::string endpoint_url, std::string uid)
+      : endpoint_(std::move(endpoint_url)), uid_(std::move(uid)),
+        enabled_(!endpoint_.empty()) {}
 
   DemoNetClient(const DemoNetClient&) = delete;
   DemoNetClient& operator=(const DemoNetClient&) = delete;
@@ -109,9 +115,8 @@ private:
   void probe_next_slot();
 
   poko::client::control::SessionClient session_;
-  std::string host_;
+  std::string endpoint_; // full ws:// or wss:// URL
   std::string uid_;
-  std::uint16_t port_ = 0;
   bool enabled_ = false;
   Phase phase_ = Phase::Connecting;
   std::uint32_t backoff_frames_ = 0;

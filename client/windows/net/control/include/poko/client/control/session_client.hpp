@@ -7,9 +7,11 @@
 
 #include "poko/net/frame.hpp"
 #include "poko/net/tcp_socket.hpp"
+#include "poko/net/tls_socket.hpp"
 
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +39,13 @@ public:
   // Opens the TCP connection and performs the RFC 6455 upgrade. Throws on a
   // refused connection or a handshake the server did not accept.
   void connect(const std::string& host, std::uint16_t port, int timeout_ms = 5000);
+
+  // URL form: "ws://host[:port][/path]" rides the plain TCP socket,
+  // "wss://host[:port][/path]" wraps it in TLS (Schannel on Windows,
+  // OpenSSL when POKO_WITH_OPENSSL=ON elsewhere). The port defaults to 80
+  // for ws and 443 for wss; the path defaults to /ws. Throws on a malformed
+  // URL, an unsupported scheme, or a failed TLS validation.
+  void connect_url(const std::string& url, int timeout_ms = 5000);
 
   // Text verbs. Each waits up to `timeout_ms` for the reply that is not a tick
   // broadcast. Empty string means the server stayed silent.
@@ -66,6 +75,29 @@ public:
   [[nodiscard]] const std::string& last_error() const { return last_error_; }
 
 private:
+  // The one pipe the WS layer rides on, plain or TLS. Both expose the same
+  // operation set, so the verbs below never branch on which is live.
+  struct Pipe {
+    net::TcpSocket tcp;
+    std::unique_ptr<net::TlsSocket> tls; // non-null when secure
+
+    [[nodiscard]] bool is_open() const { return tls != nullptr ? tls->is_open() : tcp.is_open(); }
+    int wait_readable(int timeout_ms) const {
+      return tls != nullptr ? tls->wait_readable(timeout_ms) : tcp.wait_readable(timeout_ms);
+    }
+    net::SocketRead read_some(std::uint8_t* buf, std::size_t cap) {
+      return tls != nullptr ? tls->read_some(buf, cap) : tcp.read_some(buf, cap);
+    }
+    void write_all(const std::uint8_t* data, std::size_t len, int timeout_ms = 2000) {
+      if (tls != nullptr) tls->write_all(data, len, timeout_ms);
+      else tcp.write_all(data, len, timeout_ms);
+    }
+    void close() {
+      if (tls != nullptr) tls->close();
+      tcp.close();
+    }
+  };
+
   std::string transact(const std::string& text, int timeout_ms);
   void send_payload(const std::string& text);
   void feed();
@@ -73,7 +105,7 @@ private:
   void adopt_ticket(const std::vector<std::string>& words);
   void read_handshake_response(std::string_view key, int timeout_ms);
 
-  net::TcpSocket sock_;
+  Pipe sock_;
   std::string in_;
   std::string pending_reply_;
   JoinTicket ticket_;
