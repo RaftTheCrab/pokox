@@ -26,6 +26,7 @@ option(POKO_IMGUI "Compile the ImGui feature path (UI integration comes later)" 
 option(POKO_D3D12 "Enable D3D12 where the Windows SDK is available" OFF)
 option(POKO_DEBUG "Compile debug-only feature paths" OFF)
 option(POKO_SOFT_BODY "Enable visual soft-body and cloth physics" ON)
+option(POKO_WITH_OPENSSL "Client TLS via OpenSSL (Linux; Windows always uses Schannel)" OFF)
 include(CTest)
 
 if(POKO_MUTE_X11_INTERACTION_TESTS AND (NOT BUILD_TESTING OR NOT POKO_WITH_IMGUI_DEMO OR NOT POKO_DEBUG OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux"))
@@ -1814,6 +1815,13 @@ endif()
 add_test(NAME pokox_net_ws_handshake_test COMMAND pokox_net_ws_handshake_test)
 set_tests_properties(pokox_net_ws_handshake_test PROPERTIES TIMEOUT 15)
 
+add_executable(pokox_ws_url_test server/net/tests/unit/ws_url_test.cpp)
+target_include_directories(pokox_ws_url_test PRIVATE server/net/include)
+target_compile_features(pokox_ws_url_test PRIVATE cxx_std_20)
+set_target_properties(pokox_ws_url_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_ws_url_test COMMAND pokox_ws_url_test)
+set_tests_properties(pokox_ws_url_test PROPERTIES TIMEOUT 15)
+
 add_library(poko_client_control STATIC
   client/windows/net/control/src/session_client.cpp
   client/windows/net/control/src/http_control_client.cpp)
@@ -1823,7 +1831,13 @@ target_compile_features(poko_client_control PUBLIC cxx_std_20)
 set_target_properties(poko_client_control PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(poko_client_control PRIVATE poko_json)
 if(WIN32)
-  target_link_libraries(poko_client_control PUBLIC ws2_32)
+  # P1 TLS: the Schannel backend of tls_socket.hpp is inline in headers the
+  # consumers compile too, so its import libraries travel PUBLIC.
+  target_link_libraries(poko_client_control PUBLIC ws2_32 secur32 crypt32)
+elseif(POKO_WITH_OPENSSL)
+  find_package(OpenSSL REQUIRED)
+  target_link_libraries(poko_client_control PUBLIC OpenSSL::SSL OpenSSL::Crypto)
+  target_compile_definitions(poko_client_control PUBLIC POKO_WITH_OPENSSL=1)
 endif()
 
 add_executable(pokox_ws_client client/windows/net/control/examples/connect_demo.cpp)
