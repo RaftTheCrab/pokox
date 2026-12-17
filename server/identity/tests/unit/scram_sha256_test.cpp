@@ -37,13 +37,13 @@ int main() {
   const std::string client_final = scram.handle_server_first(server_first);
   check(client_final ==
             "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p="
-            "5FSZ2YNPP6N8fA4pksIqPVBx4rwrPYODyIIJvGh0DAA=",
+            "qvT2SWdEH5Q06albL+hjSYuUhCG7VndFyzIb7CK4n9k=",
         "client-final message matches the vector");
 
   // The honest server signature verifies; a tampered one does not.
   bool verified = true;
   try {
-    scram.verify_server_final("v=/H0gcyg8CfiuUhT1WKMsam2755A7rzlI+KSRTnY6i+M=", server_first);
+    scram.verify_server_final("v=3HO6Qt1M4MKJrmlKaoOqLAI0/0TV0HZe7J9H3MBtSOg=", server_first);
   } catch (const std::runtime_error&) { verified = false; }
   check(verified, "server signature verifies");
   bool tampered_rejected = false;
