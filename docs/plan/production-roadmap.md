@@ -93,3 +93,24 @@ Phase 0 (verify sessions) unlocks everything; 1 (deploy) gates 2 (persistence) w
 (chat/presence). Sections 1-3 of the original roadmap (GitHub, CI, signed releases) stay as written:
 CI before deploy, signing before distribution beyond testers.
 
+---
+
+## Phase 1 complete (OD-5, 2026-12-17)
+
+The deployed-frontend phase is done: the portal is live on Cloudflare Workers at the staging URL
+https://pokox-frontend.beecon.workers.dev (public/custom-domain launch stays a later decision).
+Verified 2026-12-17 from outside the laptop:
+
+- Route matrix: `/`, `/home`, `/login`, `/games/bakery`, `/games/playground` all return HTTP 200.
+- Login round-trips on the staging domain: signup returns `{"authenticated":true,"user":{...}}`,
+  sets the signed `pokox_session` cookie, and a session readback returns the user with wallet
+  balance and avatar colors intact.
+- Chat transport verified against the deployed P3 host (`wss://raftthecrab-pokox.hf.space/ws`) with
+  a raw WebSocket client from outside the laptop: SIGNIN -> `OK SIGNIN u-...`, WATCH -> `OK WATCH`,
+  CHAT -> `OK CHAT` followed by the relayed `CHAT <uid> <message>` with host attribution.
+  Protocol notes for future probes: the host speaks BINARY frames only (TEXT frames get no reply)
+  and sign-in requires an existing account uid.
+- Session signing secret lives in a Cloudflare secret, never committed; no secret value appears in
+  the repo, logs, or transcripts.
+
+Next per the updated dependency chain: Phase 2 - server-persisted accounts and social.
