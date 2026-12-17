@@ -102,8 +102,15 @@ export function backoffMs(attempt: number): number {
 }
 
 /** Reads the browser-visible host endpoint; null means not configured. */
-export function sessionWsUrl(env: Record<string, string | undefined> = process.env): string | null {
-  const url = env.NEXT_PUBLIC_POKOX_WS_URL?.trim();
+export function sessionWsUrl(): string | null {
+  // Read literally so Next.js can statically inline the NEXT_PUBLIC_ value
+  // into the client bundle (a default-parameter indirection defeats it).
+  return normalizeWsUrl(process.env.NEXT_PUBLIC_POKOX_WS_URL);
+}
+
+/** Trailing-slash trim + empty-to-null; exported for tests. */
+export function normalizeWsUrl(raw: string | undefined): string | null {
+  const url = raw?.trim();
   return url ? url.replace(/\/+$/, '') : null;
 }
 

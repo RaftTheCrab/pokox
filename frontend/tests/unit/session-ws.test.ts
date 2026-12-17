@@ -7,10 +7,10 @@ import {
   encodeWatch,
   getSharedSessionWs,
   MAX_CHAT_CHARS,
+  normalizeWsUrl,
   parseServerLine,
   presenceRowFromEvent,
   RECONNECT_CAP_MS,
-  sessionWsUrl,
   SessionWsClient,
   SharedSessionWs,
 } from '@/lib/session-ws';
@@ -159,21 +159,14 @@ describe('backoffMs', () => {
 });
 
 describe('sessionWsUrl', () => {
-  const original = process.env;
-
-  afterEach(() => {
-    process.env = original;
+  it('trims trailing slashes off the endpoint', () => {
+    expect(normalizeWsUrl('wss://host.example/ws/')).toBe('wss://host.example/ws');
   });
 
-  it('reads NEXT_PUBLIC_POKOX_WS_URL', () => {
-    process.env = { ...original, NEXT_PUBLIC_POKOX_WS_URL: 'wss://host.example/ws ' };
-    expect(sessionWsUrl()).toBe('wss://host.example/ws');
-  });
-
-  it('is null when unconfigured', () => {
-    process.env = { ...original };
-    delete process.env.NEXT_PUBLIC_POKOX_WS_URL;
-    expect(sessionWsUrl()).toBeNull();
+  it('trims surrounding whitespace and maps empty to null', () => {
+    expect(normalizeWsUrl('  wss://host.example/ws ')).toBe('wss://host.example/ws');
+    expect(normalizeWsUrl('   ')).toBeNull();
+    expect(normalizeWsUrl(undefined)).toBeNull();
   });
 });
 
