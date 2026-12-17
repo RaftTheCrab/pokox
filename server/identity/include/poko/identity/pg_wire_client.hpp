@@ -184,11 +184,12 @@ class PgWireClient {
     ScramSession scram{info_.password};
     std::string server_first; // kept for the server-final signature check
     bool scram_started = false;
+    bool auth_ok = false;
     while (true) {
       const auto [type, payload] = read_message();
       if (type == 'R') {
         const std::uint32_t code = read_u32(payload, 0);
-        if (code == 0) return; // AuthenticationOk
+        if (code == 0) { auth_ok = true; continue; } // AuthenticationOk: parameter statuses, backend key data and ReadyForQuery still follow
         if (code == 3) {       // AuthenticationCleartextPassword
           std::vector<std::uint8_t> m;
           m.push_back('p');
@@ -235,6 +236,10 @@ class PgWireClient {
         throw std::runtime_error("postgres: unsupported auth code " + std::to_string(code) +
                                  " (supported: cleartext, SCRAM-SHA-256)");
       }
+      if (type == 'Z') { // ReadyForQuery ends the startup handshake
+        if (auth_ok) return;
+        throw std::runtime_error("postgres: ReadyForQuery before authentication completed");
+      }
       if (type == 'E') throw server_error(payload);
       if (type == 'N' || type == 'S' || type == 'K') continue; // notice/parameter/keydata
       throw std::runtime_error(std::string("postgres: unexpected message '") + type +
@@ -243,7 +248,9 @@ class PgWireClient {
   }
 
   Result run_once(const std::string& sql) {
-    send_message('Q', std::vector<std::uint8_t>(sql.begin(), sql.end()));
+    std::vector<std::uint8_t> query(sql.begin(), sql.end());
+    query.push_back(0); // the simple-query string is NUL-terminated on the wire
+    send_message('Q', query);
     Result result;
     while (true) {
       const auto [type, payload] = read_message();
