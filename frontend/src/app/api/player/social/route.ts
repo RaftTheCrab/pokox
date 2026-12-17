@@ -3,15 +3,11 @@ import { cookies } from 'next/headers';
 import { getServerSession } from '@/lib/auth/session';
 import { sealSignedJson, unsealSignedJson } from '@/lib/auth/signed-cookie';
 import { isSameOriginRequest } from '@/lib/security/csrf';
+import { SOCIAL_COOKIE_NAME, type FriendEntry } from '@/lib/social/friend-entry';
 
-const SOCIAL_COOKIE_NAME = 'pokox_friends';
-
-export interface FriendEntry {
-  username: string;
-  status: 'online' | 'playing' | 'offline';
-  gameWord?: string;
-  gameTitle?: string;
-}
+// Existing import surface: the social page imports FriendEntry from this route.
+// Kept as a re-export while callers migrate to the shared module.
+export type { FriendEntry };
 
 const DEFAULT_FRIENDS: FriendEntry[] = [
   { username: 'PokoBuilder', status: 'playing', gameWord: 'bakery', gameTitle: 'Poko Bakery' },
