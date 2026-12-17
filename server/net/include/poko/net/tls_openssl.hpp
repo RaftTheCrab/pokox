@@ -56,6 +56,10 @@ inline void TlsSocket::connect_on(TcpSocket&& sock, const std::string& host, int
   if (verify_certificate && SSL_set1_host(st->ssl, host.c_str()) != 1)
     throw std::runtime_error("tls: hostname " + host + " cannot be pinned for verification");
   st->tcp = std::move(sock);
+  // tcp_connect hands over a non-blocking socket (its connect loop needs
+  // that); SSL_connect is a blocking drive loop here and reports WANT_READ
+  // forever on a non-blocking fd, surfacing as an empty error queue.
+  st->tcp.set_nonblocking(false);
   SSL_set_fd(st->ssl, static_cast<int>(st->tcp.native()));
   if (SSL_connect(st->ssl) != 1) {
     const long verify = ::SSL_get_verify_result(st->ssl);
@@ -88,6 +92,8 @@ inline void TlsSocket::connect(const std::string& host, std::uint16_t port, int 
     throw std::runtime_error("tls: hostname " + host + " cannot be pinned for verification");
 
   st->tcp = tcp_connect(host, port, timeout_ms);
+  // Same as connect_on: restore blocking mode before SSL_connect.
+  st->tcp.set_nonblocking(false);
   SSL_set_fd(st->ssl, static_cast<int>(st->tcp.native()));
   if (SSL_connect(st->ssl) != 1) {
     const long verify = ::SSL_get_verify_result(st->ssl);
