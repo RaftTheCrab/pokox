@@ -15,6 +15,7 @@
 #include "poko/client/control/session_client.hpp"
 
 #include "poko/net/tcp_socket.hpp"
+#include "poko/net/ws_handshake.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -203,6 +204,80 @@ bool wait_for_listener(std::uint16_t port, HostProcess& host) {
   return false;
 }
 
+// P3 D1: a minimal raw WebSocket client for the chat exchange. Chat-only
+// peers sign in and WATCH but never JOIN, so they never hold a frame key -
+// SessionClient, built around the JOIN ticket, is the wrong shape for them.
+struct RawWsClient {
+  poko::net::TcpSocket sock;
+  std::string in;
+  std::uint32_t mask = 0x51ED270Bu;
+
+  bool connect(std::uint16_t port) {
+    try {
+      sock = poko::net::tcp_connect("127.0.0.1", port, 5000);
+    } catch (const std::exception&) {
+      return false;
+    }
+    const std::string key = "dGhlIHNhbXBsZSBub25jZQ==";
+    const std::string request = poko::net::ws_build_request("127.0.0.1", port, key);
+    try {
+      sock.write_all(reinterpret_cast<const std::uint8_t*>(request.data()), request.size(), 5000);
+    } catch (const std::exception&) {
+      return false;
+    }
+    std::string head;
+    std::uint8_t buf[1024];
+    while (head.find("\r\n\r\n") == std::string::npos) {
+      if (sock.wait_readable(5000) <= 0) return false;
+      const auto r = sock.read_some(buf, sizeof(buf));
+      if (r.bytes > 0) head.append(reinterpret_cast<const char*>(buf), r.bytes);
+      else if (!r.would_block) return false;
+    }
+    std::string error;
+    return poko::net::ws_validate_response(head, key, error);
+  }
+
+  void send(const std::string& text) {
+    const std::vector<std::uint8_t> payload(text.begin(), text.end());
+    const auto frame = poko::net::ws_encode_client(payload, mask);
+    sock.write_all(frame.data(), frame.size());
+  }
+
+  // Sends `text`, then reads frames until a payload line starting with
+  // `prefix` arrives (skipping PRESENCE and other pushes). Returns the
+  // matched line, or "" on timeout.
+  std::string transact(const std::string& text, const std::string& prefix, int timeout_ms) {
+    send(text);
+    return wait_for(prefix, timeout_ms);
+  }
+
+  std::string wait_for(const std::string& prefix, int timeout_ms) {
+    std::uint8_t buf[4096];
+    int waited = 0;
+    while (waited < timeout_ms) {
+      for (;;) {
+        if (in.empty()) break;
+        const auto* raw = reinterpret_cast<const std::uint8_t*>(in.data());
+        const std::size_t size = poko::net::ws_frame_size(raw, in.size(), nullptr);
+        if (size == 0) break;
+        std::size_t consumed = 0;
+        const auto decoded = poko::net::ws_decode(raw, size, &consumed);
+        in.erase(0, size);
+        if (!decoded.ok) continue;
+        const std::string line(decoded.payload.begin(), decoded.payload.end());
+        if (line.rfind(prefix, 0) == 0) return line;
+      }
+      if (sock.wait_readable(20) > 0) {
+        const auto r = sock.read_some(buf, sizeof(buf));
+        if (r.bytes > 0) in.append(reinterpret_cast<const char*>(buf), r.bytes);
+        else if (!r.would_block) return {};
+      }
+      waited += 20;
+    }
+    return {};
+  }
+};
+
 std::string await_snapshot(poko::client::control::SessionClient& client, const std::string& needle) {
   std::string snap;
   for (int i = 0; i < 60; ++i) {
@@ -318,6 +393,34 @@ int main(int argc, char** argv) {
         "the resumed snapshot carries the recovered state and the live peer's moves");
   check(has_field(await_snapshot(bob, "5=33"), "5=33"),
         "the live peer sees the recovered client's writes again");
+
+  // P3 D1: a real WebSocket chat exchange between two chat-only clients.
+  // They sign in and WATCH but never JOIN, so chat never occupies a
+  // matchmaker slot; the host attributes each relay to the sender's uid.
+  RawWsClient chat_a;
+  RawWsClient chat_b;
+  check(chat_a.connect(port), "chat client A completed the websocket upgrade");
+  check(chat_b.connect(port), "chat client B completed the websocket upgrade");
+  eq(chat_a.transact("SIGNIN chat-a-fb", "OK SIGNIN u-000000000003", 4000),
+     "OK SIGNIN u-000000000003", "chat client A signs in");
+  eq(chat_b.transact("SIGNIN chat-b-fb", "OK SIGNIN u-000000000004", 4000),
+     "OK SIGNIN u-000000000004", "chat client B signs in");
+  eq(chat_a.transact("WATCH", "OK WATCH", 4000), "OK WATCH", "chat client A watches");
+  eq(chat_b.transact("WATCH", "OK WATCH", 4000), "OK WATCH", "chat client B watches");
+
+  eq(chat_b.transact("CHAT hello from chat-b", "OK CHAT", 4000), "OK CHAT",
+     "chat client B's message accepted");
+  const std::string relay = "CHAT u-000000000004 hello from chat-b";
+  check(!chat_a.wait_for(relay, 5000).empty(),
+        "client A received client B's chat over the wire");
+  check(!chat_b.wait_for(relay, 5000).empty(),
+        "the relay is lobby-wide: the sender sees its own message too");
+  eq(chat_a.transact("CHAT hi back", "OK CHAT", 4000), "OK CHAT", "client A's reply accepted");
+  check(!chat_b.wait_for("CHAT u-000000000003 hi back", 5000).empty(),
+        "client B received client A's chat: bidirectional");
+
+  chat_a.sock.close();
+  chat_b.sock.close();
 
   check(host.running(), "the host process survived the whole session");
 

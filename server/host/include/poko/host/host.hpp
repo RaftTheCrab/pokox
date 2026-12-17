@@ -26,6 +26,12 @@
 //       -> "OK RECONNECT <session> <slot> <version> <nonce> <mac_hex> <resume>"
 //        | "ERR reconnect"
 //     PING              -> "OK PONG"
+//     WATCH             -> "OK WATCH" | "ERR sign-in-first"
+//     CHAT <message...> -> "OK CHAT" | "ERR chat <reason>"; relayed on the
+//                          next tick as "CHAT <uid> <text>" to every WATCHing
+//                          signed-in peer (the host attributes the author)
+//     PRESENCE <uid> <online|in-game> [game_id]
+//                       -> pushed to WATCHing peers on presence transitions
 //
 //   Game plane — NET-03 frames (first byte 0x15), HMAC key = the ticket MAC
 //   from the JOIN/RECONNECT reply (16 bytes). Off-path injection needs the
@@ -113,6 +119,39 @@ struct HostConfig {
 struct Outgoing {
   std::string peer_key; // "host:port", as passed to handle_datagram
   std::vector<std::uint8_t> bytes;
+};
+
+// P3 D1: chat is bounded on the wire - the sanitized remainder after the
+// CHAT verb, control characters already stripped.
+inline constexpr std::size_t kMaxChatChars = 256;
+
+// P3 D1: presence refresh cadence to the control plane, matching the
+// slot-heartbeat period in main.cpp.
+inline constexpr std::uint64_t kPresenceRefreshSec = 20;
+
+// One presence transition, user-keyed. state is "online", "in-game" or
+// "offline"; game_id/slot_id are meaningful only in-game. The same struct
+// rides the text plane (the PRESENCE verb) and the worker push.
+struct PresenceEvent {
+  std::string user_id;
+  std::string state;
+  std::string game_id;
+  std::uint32_t slot_id = 0;
+};
+
+// Current presence for one user (the transition history is not kept).
+struct PresenceEntry {
+  std::string state;
+  std::string game_id;
+  std::uint32_t slot_id = 0;
+};
+
+// Injectable sink for presence transitions - the real one POSTs
+// /v1/presence from main.cpp; host_test installs a recording fake. The
+// host itself never opens a socket.
+struct PresencePusher {
+  virtual ~PresencePusher() = default;
+  virtual void push(const PresenceEvent& event) = 0;
 };
 
 class HostServer {
@@ -204,6 +243,8 @@ public:
     }
 
     drain_queue(out, now_sec);
+    drain_presence(out, now_sec); // P3 D1: transitions, then the 20 s refresh
+    drain_chat(out);
 
     for (auto& [id, session] : sessions_) {
       if (session.clients.empty()) continue;
@@ -243,8 +284,23 @@ public:
       const auto sit = sessions_.find(session_id);
       if (sit == sessions_.end() || !sit->second.clients.empty()) continue;
       const std::uint32_t slot_id = sit->second.slot_id;
+      // P3 D1: the expired seat was these users' last in-game anchor. A
+      // user with a live peer (re-signed in elsewhere) falls back to
+      // online; one with no peer went offline when its socket dropped.
+      std::vector<std::string> seat_users;
+      seat_users.reserve(sit->second.user_clients.size());
+      for (const auto& [user, client] : sit->second.user_clients) {
+        (void)client;
+        seat_users.push_back(user);
+      }
       sessions_.erase(sit);
       [[maybe_unused]] const bool released = registry_.release(slot_key(slot_id));
+      for (const auto& user : seat_users) {
+        bool has_peer = false;
+        for (const auto& [key, peer] : peers_)
+          if (peer.user_id == user) { has_peer = true; break; }
+        queue_presence(user, has_peer ? "online" : "offline", "", 0);
+      }
     }
     return out;
   }
@@ -271,6 +327,14 @@ public:
   }
   [[nodiscard]] const HostConfig& config() const { return cfg_; }
 
+  // P3 D1: presence sink injection (main.cpp installs the control-plane
+  // pusher; tests install a fake) and read-only introspection.
+  void set_presence_pusher(PresencePusher* pusher) { presence_pusher_ = pusher; }
+  [[nodiscard]] const PresenceEntry* presence_of(const std::string& user_id) const {
+    const auto it = presence_.find(user_id);
+    return it == presence_.end() ? nullptr : &it->second;
+  }
+
   // A dropped socket (WsHost notices a close, a fault or a refused write):
   // the endpoint leaves the session at once, so it stops counting in
   // `session_clients` and stops receiving ticks, but the seat stays — the
@@ -283,7 +347,9 @@ public:
   void peer_disconnected(const std::string& peer_key) {
     const auto pit = peers_.find(peer_key);
     if (pit == peers_.end()) return;
-    if (pit->second.session_id != 0) {
+    const bool seat_held = pit->second.session_id != 0;
+    const std::string user_id = pit->second.user_id;
+    if (seat_held) {
       const auto sit = sessions_.find(pit->second.session_id);
       if (sit != sessions_.end()) {
         detach_endpoint(sit->second, peer_key, pit->second.user_id, pit->second.client_id,
@@ -295,6 +361,16 @@ public:
       [[maybe_unused]] const bool dequeued = queue_.remove(kRealm, pit->second.queued_request_id);
     }
     peers_.erase(pit);
+    // P3 D1: a dropped socket is not a departure while its seat is held -
+    // presence stays in-game until the seat is released or pruned. A
+    // seatless peer's record is gone with the socket, so its user is
+    // offline (unless the same user holds another live endpoint).
+    if (!seat_held && !user_id.empty()) {
+      bool has_peer = false;
+      for (const auto& [key, peer] : peers_)
+        if (peer.user_id == user_id) { has_peer = true; break; }
+      if (!has_peer) queue_presence(user_id, "offline", "", 0);
+    }
   }
 
 private:
@@ -309,6 +385,15 @@ private:
     std::deque<std::uint32_t> seen_seqs;
     std::uint32_t out_seq = 1;
     std::string queued_request_id; // present while queued
+    bool subscribed = false;       // WATCH: receives CHAT/PRESENCE fan-out
+  };
+
+  // One queued chat message, attributed at accept time (the sender's own
+  // uid - the wire never carries a client-chosen author). At most one per
+  // peer per tick; pending_chat_ is keyed by peer key to enforce it.
+  struct PendingChat {
+    std::string user_id;
+    std::string message;
   };
 
   // One session per occupied slot. PkbAuthority captures `this` in its hash
@@ -336,6 +421,17 @@ private:
 
   [[nodiscard]] std::vector<std::uint8_t> handle_text(const std::string& peer_key, std::string_view text,
                                                       std::uint64_t now_sec) {
+    // Leading whitespace is insignificant for every verb (tokenize skips it).
+    while (!text.empty() &&
+           (text.front() == ' ' || text.front() == '\t' || text.front() == '\n' || text.front() == '\r'))
+      text.remove_prefix(1);
+    // P3 D1: CHAT is the one conscious tokenizer exception - everything after
+    // the verb is the message, so it must never pass through tokenize()'s
+    // 8-token/128-char caps. Every other verb keeps the strict tokenizer.
+    const auto verb_end = text.find_first_of(" \t\n\r");
+    if (text.substr(0, verb_end) == "CHAT")
+      return handle_chat(peer_key,
+                         verb_end == std::string_view::npos ? std::string_view{} : text.substr(verb_end + 1));
     const auto tok = tokenize(text);
     if (tok.empty()) return {};
     const std::string_view verb = tok[0];
@@ -350,6 +446,10 @@ private:
         const auto record = sign_in_.sign_in(id);
         Peer& p = peers_[peer_key]; // signed-in peers get (or keep) a record
         p.user_id = record.user_id;
+        // P3 D1: sign-in is a presence transition - unless a held seat (a
+        // dropped socket waiting for RECONNECT) already says in-game.
+        if (presence_.find(record.user_id) == presence_.end())
+          queue_presence(record.user_id, "online", "", 0);
         return bytes_of("OK SIGNIN " + record.user_id);
       } catch (const std::exception&) {
         return bytes_of("ERR sign-in"); // generic; never echoes the claim
@@ -390,7 +490,30 @@ private:
       return reconnect(peer_key, session_id, nonce, now_sec);
     }
 
+    // P3 D1: opt in to the lobby fan-out. Pre-P3 clients (the C++
+    // SessionClient among them) read every unframed payload as a verb
+    // reply, so unsolicited pushes go only to peers that asked.
+    if (verb == "WATCH") {
+      auto pit = peers_.find(peer_key);
+      if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
+      pit->second.subscribed = true; // idempotent
+      return bytes_of("OK WATCH");
+    }
+
     return bytes_of("ERR unknown-command");
+  }
+
+  // P3 D1: lobby chat. Accepted messages queue one deep per peer and fan
+  // out from the next tick, attributed to the sender's own uid.
+  [[nodiscard]] std::vector<std::uint8_t> handle_chat(const std::string& peer_key, std::string_view raw) {
+    const auto pit = peers_.find(peer_key);
+    if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR chat not-signed-in");
+    std::string message = chat_sanitize(raw);
+    if (message.empty()) return bytes_of("ERR chat empty");
+    if (message.size() > kMaxChatChars) return bytes_of("ERR chat too-long");
+    if (pending_chat_.count(peer_key) != 0) return bytes_of("ERR chat rate-limited");
+    pending_chat_.emplace(peer_key, PendingChat{pit->second.user_id, std::move(message)});
+    return bytes_of("OK CHAT");
   }
 
   // Allocation pipeline (spec 07): rank ready slots, else wake a cold one,
@@ -622,6 +745,8 @@ private:
     // so each client's frame key mixes in its own client id: two clients
     // can never share a key, and a reconnecting client gets a fresh one.
     p.frame_key = derive_frame_key(ticket.mac, session->session_id, p.client_id, ticket.nonce);
+    // P3 D1: holding a seat is the in-game presence state.
+    if (!p.user_id.empty()) queue_presence(p.user_id, "in-game", cfg_.schema.game_id, slot_num);
   }
 
   [[nodiscard]] static std::vector<std::uint8_t> derive_frame_key(const std::array<std::uint8_t, 16>& mac,
@@ -677,6 +802,9 @@ private:
     }
     p = Peer{};
     p.user_id = user_id; // keep the signed-in record, drop the session
+    // P3 D1: the seat is gone but the sign-in record stays - online, not
+    // offline (a queued departure dedupes to no transition at all).
+    if (!user_id.empty()) queue_presence(user_id, "online", "", 0);
   }
 
   // Reconnect requires an authenticated user, that user's authority
@@ -761,6 +889,72 @@ private:
       attach(*p, key, target, version, now_sec);
       out.push_back({key, join_reply(*p)});
     }
+  }
+
+  // ---- P3 D1: chat relay + presence ---------------------------------------
+
+  // Trim, strip control characters, re-trim: the relayed message is one
+  // printable line.
+  static std::string chat_sanitize(std::string_view raw) {
+    std::string stripped;
+    stripped.reserve(raw.size());
+    for (const char c : raw)
+      if (static_cast<unsigned char>(c) >= 0x20 && c != '\x7f') stripped.push_back(c);
+    const auto b = stripped.find_first_not_of(" \t");
+    if (b == std::string::npos) return {};
+    const auto e = stripped.find_last_not_of(" \t");
+    return stripped.substr(b, e - b + 1);
+  }
+
+  // Presence transitions dedupe against the current table; offline erases
+  // the entry (the worker's TTL table is the query path, not this map).
+  void queue_presence(const std::string& user_id, std::string state, std::string game_id,
+                      std::uint32_t slot_id) {
+    const auto it = presence_.find(user_id);
+    if (state == "offline") {
+      if (it == presence_.end()) return; // already offline: no transition
+      pending_presence_.push_back(PresenceEvent{user_id, "offline", {}, 0});
+      presence_.erase(it);
+      return;
+    }
+    if (it != presence_.end() && it->second.state == state && it->second.game_id == game_id &&
+        it->second.slot_id == slot_id)
+      return; // no transition
+    pending_presence_.push_back(PresenceEvent{user_id, state, game_id, slot_id});
+    presence_[user_id] = PresenceEntry{std::move(state), std::move(game_id), slot_id};
+  }
+
+  // One drain per tick: fan PRESENCE lines to every WATCHing signed-in peer
+  // and push every transition to the control plane, then the 20-second
+  // refresh of the whole table (the slot-heartbeat cadence).
+  void drain_presence(std::vector<Outgoing>& out, std::uint64_t now_sec) {
+    for (const auto& event : pending_presence_) {
+      fanout(presence_line(event), out);
+      if (presence_pusher_ != nullptr) presence_pusher_->push(event);
+    }
+    pending_presence_.clear();
+    if (presence_pusher_ == nullptr || now_sec - last_presence_refresh_sec_ < kPresenceRefreshSec) return;
+    last_presence_refresh_sec_ = now_sec;
+    for (const auto& [user, entry] : presence_)
+      presence_pusher_->push(PresenceEvent{user, entry.state, entry.game_id, entry.slot_id});
+  }
+
+  void drain_chat(std::vector<Outgoing>& out) {
+    for (const auto& entry : pending_chat_)
+      fanout("CHAT " + entry.second.user_id + " " + entry.second.message, out);
+    pending_chat_.clear();
+  }
+
+  // Lobby-wide fan-out: one datagram to every signed-in WATCHing peer.
+  void fanout(const std::string& text, std::vector<Outgoing>& out) {
+    for (const auto& [key, peer] : peers_)
+      if (!peer.user_id.empty() && peer.subscribed) out.push_back(Outgoing{key, bytes_of(text)});
+  }
+
+  static std::string presence_line(const PresenceEvent& e) {
+    std::string line = "PRESENCE " + e.user_id + " " + e.state;
+    if (e.state == "in-game") line += " " + e.game_id;
+    return line;
   }
 
   // ---- small helpers ------------------------------------------------------
@@ -887,6 +1081,15 @@ private:
   std::uint32_t cube_x_field_id_ = 0;
   std::uint32_t cube_y_field_id_ = 0;
   std::vector<std::uint32_t> field_player_slot_; // per field id: owning player slot, 0 = shared
+
+  // P3 D1: user-keyed presence (the slot registry stays identity-free by
+  // design), the per-tick transition queue and the one-deep per-peer chat
+  // queue. The pusher is not owned: main.cpp installs the real one.
+  std::map<std::string, PresenceEntry> presence_;
+  std::deque<PresenceEvent> pending_presence_;
+  std::map<std::string, PendingChat> pending_chat_;
+  PresencePusher* presence_pusher_ = nullptr;
+  std::uint64_t last_presence_refresh_sec_ = 0;
 };
 
 } // namespace poko::host
