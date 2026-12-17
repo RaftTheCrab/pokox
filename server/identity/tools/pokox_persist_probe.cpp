@@ -45,6 +45,13 @@ int main(int argc, char** argv) {
       record.display_name = "Persist Probe";
       record.trust_level = poko::identity::TrustLevel::kBasic;
       store.insert(record);
+      poko::identity::AccountRecord friend_record;
+      friend_record.user_id = user_id + "-friend";
+      friend_record.firebase_uid = "probe-" + user_id + "-friend";
+      friend_record.email = "probe-friend@example.invalid";
+      friend_record.display_name = "Persist Probe Friend";
+      friend_record.trust_level = poko::identity::TrustLevel::kBasic;
+      store.insert(friend_record);
       store.add_friend(user_id, user_id + "-friend", "accepted");
       std::cout << "SEEDED " << user_id << "\n";
       return 0;
