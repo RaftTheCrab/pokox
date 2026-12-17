@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { PresenceTtlStore } from './presence-store.ts';
 
 export interface ControlPlaneConfig {
   port?: number;
@@ -126,6 +127,8 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
   mkdirSync(cfg.r2Dir, { recursive: true });
   const db = new DatabaseSync(cfg.dbPath ?? ':memory:');
   initDatabase(db, cfg.d1SchemaDir);
+
+  const presence = new PresenceTtlStore();
 
   const server = createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -331,7 +334,29 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         return json(res, 200, { slot_id: slotId, state: 'Ready' });
       }
 
-      // 7. Matchmake -> 30-second HMAC ticket
+      // 7. Presence push + query (OD-4 P3 D2). Auth matches the existing
+      // host->worker convention (slots/register): none yet — same gap, noted in the PR.
+      if (method === 'POST' && path === '/v1/presence') {
+        const body = await readJson(req);
+        const userId = String(body.user_id ?? '').trim();
+        const state = String(body.state ?? '').trim();
+        if (!userId || (state !== 'online' && state !== 'in-game')) {
+          return json(res, 400, { error: 'invalid_presence' });
+        }
+        const gameId = state === 'in-game' ? String(body.game_id ?? '').trim() || null : null;
+        presence.upsert(userId, state, gameId);
+        return json(res, 200, { user_id: userId, state, game_id: gameId, last_seen: nowSec });
+      }
+
+      if (method === 'GET' && path === '/v1/presence') {
+        const requested = (url.searchParams.get('users') ?? '')
+          .split(',')
+          .map((u) => u.trim())
+          .filter(Boolean);
+        return json(res, 200, presence.get(requested));
+      }
+
+      // 8. Matchmake -> 30-second HMAC ticket
       if (method === 'POST' && path === '/v1/matchmake') {
         const body = await readJson(req);
         const gameId = String(body.game_id ?? '').trim();
