@@ -102,8 +102,11 @@ class ScramSession {
     const auto salted = pbkdf2_hmac_sha256(password_, salt, iters);
     const auto client_key = poko::net::hmac_sha256(salted, reinterpret_cast<const std::uint8_t*>("Client Key"), 10);
     const auto stored_key = sha256_digest(client_key);
-    const std::string without_proof =
-        "c=biws,r=" + server_nonce + ",p="; // p appended after the proof below
+    // RFC 5802: the auth message ends at the client-final message WITHOUT the proof:
+    // "c=biws,r=<nonce>" - appending ",p=" hashes the wrong string and every real
+    // server rejects the proof with 28P01.
+    const std::string without_proof = "c=biws,r=" + server_nonce;
+    const std::string client_final_without_proof = without_proof + ",p=";
     const std::string auth_message =
         client_first_bare_ + "," + server_first + "," + without_proof;
     const auto client_sig =
@@ -111,7 +114,7 @@ class ScramSession {
                     auth_message.size());
     std::vector<std::uint8_t> proof(client_key.size());
     for (std::size_t i = 0; i < proof.size(); ++i) proof[i] = client_key[i] ^ client_sig[i];
-    return without_proof + poko::net::base64_encode(proof.data(), proof.size());
+    return client_final_without_proof + poko::net::base64_encode(proof.data(), proof.size());
   }
 
   // Verifies the server-final-message ("v=...") against the exchange.
@@ -123,8 +126,8 @@ class ScramSession {
                     reinterpret_cast<const std::uint8_t*>("Client Key"), 10);
     const auto stored_key = sha256_digest(client_key);
     const std::string server_nonce = scram_attr(server_first, 'r');
-    const std::string auth_message = client_first_bare_ + "," + server_first + ",c=biws,r=" +
-                                     server_nonce + ",p=";
+    const std::string auth_message = client_first_bare_ + "," + server_first +
+                                     ",c=biws,r=" + server_nonce; // no ",p=" (RFC 5802)
     const auto server_key = poko::net::hmac_sha256(
         pbkdf2_hmac_sha256(password_, base64_decode(scram_attr(server_first, 's')),
                            std::stoi(scram_attr(server_first, 'i'))),
