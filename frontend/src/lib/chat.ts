@@ -13,31 +13,32 @@ function nextId(): string {
 }
 
 /**
- * OD-1 D3: seed messages for the simulated chat feed. The catalog carries
- * no live player data (playing: null), so presence ships simulated until a
- * real chat channel exists behind the data-source seam.
+ * OD-4 P3 D3: the simulated feed is gone. This reducer applies a CHAT event
+ * relayed by the host (the wire never carries a client-chosen author - the
+ * host attributes the sender's uid). `myUid` is the uid the host returned
+ * from this client's own SIGNIN (u-... style, minted server-side), so own
+ * messages render as You and everything else as the raw uid.
  */
-export function seedMessages(gameTitle: string): ChatMessage[] {
-  return [
-    {
-      id: nextId(),
-      author: 'system',
-      text: 'Chat is simulated for now — live presence is not wired up yet.',
-      at: '',
-    },
-    { id: nextId(), author: 'PokoBuilder', text: `Anyone tried ${gameTitle} co-op yet?`, at: '2m' },
-    { id: nextId(), author: 'MuteDev', text: 'The bakery rush route is pure chaos, love it.', at: '1m' },
-  ];
-}
-
-/** Appends a sent message; returns the array unchanged for empty/whitespace text. */
-export function applySend(messages: ChatMessage[], text: string): ChatMessage[] {
+export function applyRemote(
+  messages: ChatMessage[],
+  uid: string,
+  text: string,
+  myUid: string,
+): ChatMessage[] {
   const trimmed = text.trim();
   if (trimmed.length === 0) return messages;
-  if (trimmed.length > 500) {
-    return [...messages, { id: nextId(), author: 'You', text: `${trimmed.slice(0, 497)}…`, at: 'now' }];
-  }
-  return [...messages, { id: nextId(), author: 'You', text: trimmed, at: 'now' }];
+  if (trimmed.length > 256) return messages; // the host refuses >256 before relay
+  const author = uid === myUid ? 'You' : uid;
+  return [...messages, { id: nextId(), author, text: trimmed, at: 'now' }];
+}
+
+/**
+ * A local, host-unattributed line: connection notices and send refusals.
+ * Real messages always go through applyRemote so authorship stays the
+ * host's word, never the browser's.
+ */
+export function applyNotice(messages: ChatMessage[], text: string): ChatMessage[] {
+  return [...messages, { id: nextId(), author: 'system', text, at: '' }];
 }
 
 /** Records a played game word for the home page's Continue carousel. */
