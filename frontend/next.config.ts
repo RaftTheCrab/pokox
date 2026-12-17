@@ -18,7 +18,7 @@ const securityHeaders = [
       `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https:",
-      `connect-src 'self' https:${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ''}`,
+      `connect-src 'self' https: wss:${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ''}`,
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
