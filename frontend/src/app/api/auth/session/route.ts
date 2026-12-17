@@ -5,8 +5,8 @@ import {
   SESSION_COOKIE_NAME,
 } from '@/lib/auth/session';
 import { isSameOriginRequest } from '@/lib/security/csrf';
-import { readAvatarColorsFromCookies, DEFAULT_AVATAR } from '@/lib/player/avatar';
-import { readWalletFromCookies } from '@/lib/player/wallet';
+import { ensureAccount, readAvatarColors, readWallet } from '@/lib/server/store';
+import { DEFAULT_AVATAR } from '@/lib/player/avatar';
 
 export async function GET() {
   const session = await getServerSession();
@@ -19,9 +19,12 @@ export async function GET() {
     });
   }
 
+  // Store-backed: the canonical account row (created on first sign-in) also
+  // provisions player state, so balance and avatar follow the player across
+  // devices. Contracts unchanged: same fields, same signed-out fallbacks.
   const [wallet, avatarColors] = await Promise.all([
-    readWalletFromCookies(),
-    readAvatarColorsFromCookies(),
+    readWallet(session.username),
+    readAvatarColors(session.username),
   ]);
 
   return NextResponse.json({
@@ -66,6 +69,10 @@ export async function POST(req: Request) {
       { status: 403 },
     );
   }
+
+  // Store-backed: the account row is provisioned (or adopted) at signup so
+  // the signed token resolves to a canonical account on every later request.
+  await ensureAccount(rawUsername);
 
   const token = createSessionToken(rawUsername);
   const res = NextResponse.json({

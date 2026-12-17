@@ -1,32 +1,22 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { getServerSession } from '@/lib/auth/session';
-import { sealSignedJson, unsealSignedJson } from '@/lib/auth/signed-cookie';
 import { isSameOriginRequest } from '@/lib/security/csrf';
-import { SOCIAL_COOKIE_NAME, type FriendEntry } from '@/lib/social/friend-entry';
+import { type FriendEntry } from '@/lib/social/friend-entry';
+import { addFriend, listFriends, removeFriend } from '@/lib/server/store';
 
 // Existing import surface: the social page imports FriendEntry from this route.
 // Kept as a re-export while callers migrate to the shared module.
 export type { FriendEntry };
-
-const DEFAULT_FRIENDS: FriendEntry[] = [
-  { username: 'PokoBuilder', status: 'playing', gameWord: 'bakery', gameTitle: 'Poko Bakery' },
-  { username: 'MuteDev', status: 'online' },
-];
-
-async function readFriends(): Promise<FriendEntry[]> {
-  const store = await cookies();
-  const raw = store.get(SOCIAL_COOKIE_NAME)?.value;
-  const parsed = unsealSignedJson<FriendEntry[]>(raw);
-  return Array.isArray(parsed) ? parsed : DEFAULT_FRIENDS;
-}
 
 export async function GET() {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ authenticated: false, friends: [] });
   }
-  const friends = await readFriends();
+  // The store applies the DEFAULT_FRIENDS fixture for brand-new accounts and
+  // resolves edges to the FriendEntry vocabulary; host-written edges
+  // (source='host') appear alongside portal-added ones.
+  const friends = await listFriends(session.username);
   return NextResponse.json({ authenticated: true, friends });
 }
 
@@ -52,28 +42,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Username must be 3–32 characters.' }, { status: 400 });
   }
 
-  let friends = await readFriends();
   if (body.action === 'add') {
-    if (target.toLowerCase() === session.username.toLowerCase()) {
+    const result = await addFriend(session.username, target);
+    if (result === 'self') {
       return NextResponse.json({ error: 'Cannot add yourself.' }, { status: 400 });
     }
-    if (!friends.some((f) => f.username.toLowerCase() === target.toLowerCase())) {
-      const added: FriendEntry = { username: target, status: 'online' };
-      friends = [added, ...friends].slice(0, 50);
-    }
+    // 'exists' (already friends, or the 50 cap) is silent no-op, matching the
+    // cookie behavior of leaving the list unchanged.
   } else if (body.action === 'remove') {
-    friends = friends.filter((f) => f.username.toLowerCase() !== target.toLowerCase());
+    await removeFriend(session.username, target);
   } else {
     return NextResponse.json({ error: 'Invalid action.' }, { status: 400 });
   }
 
-  const res = NextResponse.json({ friends });
-  res.cookies.set(SOCIAL_COOKIE_NAME, sealSignedJson(friends), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 30,
-  });
-  return res;
+  const friends = await listFriends(session.username);
+  return NextResponse.json({ friends });
 }
