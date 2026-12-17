@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildMatchmakeBody,
+  controlPlaneBaseUrl,
+  isLaunchTicket,
+  LAUNCH_TICKET_FIELDS,
+  type LaunchTicket,
+} from '@/lib/games/ticket';
+
+const validTicket: LaunchTicket = {
+  session_id: 'sess_abc123',
+  slot_id: 'slot_1',
+  game_id: 'poko-arena',
+  host_addr: '127.0.0.1',
+  ws_port: 7778,
+  mac: 'deadbeefdeadbeef',
+  expires_at: 1_700_000_030,
+};
+
+describe('isLaunchTicket (ticket passthrough shape)', () => {
+  it('accepts a well-formed matchmake response', () => {
+    expect(isLaunchTicket(validTicket)).toBe(true);
+  });
+
+  it('accepts the full control-plane payload including non-required extras', () => {
+    // The worker also returns issued_at, udp_port, word_key; the guard only
+    // asserts the fields the browser needs, so passthrough stays forward-compatible.
+    expect(isLaunchTicket({ ...validTicket, issued_at: 1_700_000_000, udp_port: 7777 })).toBe(true);
+  });
+
+  it('rejects missing or mistyped required fields', () => {
+    for (const key of LAUNCH_TICKET_FIELDS) {
+      const broken = { ...validTicket } as Record<string, unknown>;
+      delete broken[key];
+      expect(isLaunchTicket(broken), `missing ${key}`).toBe(false);
+    }
+    expect(isLaunchTicket({ ...validTicket, ws_port: '7778' })).toBe(false);
+    expect(isLaunchTicket({ ...validTicket, session_id: '' })).toBe(false);
+  });
+
+  it('rejects non-objects', () => {
+    expect(isLaunchTicket(null)).toBe(false);
+    expect(isLaunchTicket('ticket')).toBe(false);
+    expect(isLaunchTicket([validTicket])).toBe(false);
+    expect(isLaunchTicket(undefined)).toBe(false);
+  });
+});
+
+describe('controlPlaneBaseUrl', () => {
+  it('reads the server-only POKOX_CONTROL_URL env', () => {
+    expect(controlPlaneBaseUrl({ POKOX_CONTROL_URL: 'http://127.0.0.1:8787' })).toBe(
+      'http://127.0.0.1:8787',
+    );
+  });
+
+  it('trims whitespace and a trailing slash', () => {
+    expect(controlPlaneBaseUrl({ POKOX_CONTROL_URL: '  http://ctrl:8787/  ' })).toBe('http://ctrl:8787');
+  });
+
+  it('returns null when unset or blank (never a client-visible default)', () => {
+    expect(controlPlaneBaseUrl({})).toBeNull();
+    expect(controlPlaneBaseUrl({ POKOX_CONTROL_URL: '   ' })).toBeNull();
+  });
+});
+
+describe('buildMatchmakeBody', () => {
+  it('sends game_id and word_key only', () => {
+    expect(buildMatchmakeBody('poko-arena', 'aa11')).toEqual({
+      game_id: 'poko-arena',
+      word_key: 'aa11',
+    });
+  });
+});
