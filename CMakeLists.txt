@@ -1846,6 +1846,10 @@ target_link_libraries(pokox_host PRIVATE poko_mute_program poko_mute_semantic po
 if(WIN32)
   # P2: host.hpp pulls the Postgres wire client -> TlsSocket -> Schannel.
   target_link_libraries(pokox_host PRIVATE ws2_32 secur32 crypt32)
+elseif(POKO_WITH_OPENSSL)
+  # P2: the same wire client on Linux needs the OpenSSL link for its TLS
+  # transport to Aiven.
+  target_link_libraries(pokox_host PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 endif()
 
 add_executable(pokox_host_test
@@ -1859,6 +1863,10 @@ target_link_libraries(pokox_host_test PRIVATE poko_mute_program poko_mute_semant
 if(WIN32)
   # P2: host.hpp pulls the Postgres wire client -> TlsSocket -> Schannel.
   target_link_libraries(pokox_host_test PRIVATE ws2_32 secur32 crypt32)
+elseif(POKO_WITH_OPENSSL)
+  # P2: the same wire client on Linux needs the OpenSSL link for its TLS
+  # transport to Aiven.
+  target_link_libraries(pokox_host_test PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 endif()
 add_test(NAME pokox_host_test COMMAND pokox_host_test)
 set_tests_properties(pokox_host_test PROPERTIES TIMEOUT 15)
@@ -1897,7 +1905,13 @@ if(WIN32)
 elseif(POKO_WITH_OPENSSL)
   find_package(OpenSSL REQUIRED)
   target_link_libraries(poko_client_control PUBLIC OpenSSL::SSL OpenSSL::Crypto)
-  target_compile_definitions(poko_client_control PUBLIC POKO_WITH_OPENSSL=1)
+endif()
+
+# P2: the Postgres wire client in pokox_host rides on TlsSocket, so every TU
+# that compiles the TLS headers needs the POKO_WITH_OPENSSL macro that picks
+# the real backend - not just the client targets that link poko_client_control.
+if(POKO_WITH_OPENSSL)
+  add_compile_definitions(POKO_WITH_OPENSSL=1)
 endif()
 
 add_executable(pokox_ws_client client/windows/net/control/examples/connect_demo.cpp)
