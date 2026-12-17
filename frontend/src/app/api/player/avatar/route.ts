@@ -1,16 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from '@/lib/auth/session';
 import { isSameOriginRequest } from '@/lib/security/csrf';
-import {
-  AVATAR_COOKIE_NAME,
-  readAvatarColorsFromCookies,
-  sanitizeAvatarColors,
-  sealAvatarCookie,
-  type AvatarColors,
-} from '@/lib/player/avatar';
+import { readAvatarColors, writeAvatarColors } from '@/lib/server/store';
+import { DEFAULT_AVATAR, type AvatarColors } from '@/lib/player/avatar';
 
 export async function GET() {
-  const colors = await readAvatarColorsFromCookies();
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json({ colors: DEFAULT_AVATAR });
+  }
+  const colors = await readAvatarColors(session.username);
   return NextResponse.json({ colors });
 }
 
@@ -31,14 +30,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const colors = sanitizeAvatarColors(body);
-  const res = NextResponse.json({ saved: true, colors });
-  res.cookies.set(AVATAR_COOKIE_NAME, sealAvatarCookie(colors), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 30,
-  });
-  return res;
+  // Sanitization and persistence both live in the store (spec: gates are
+  // store-owned). Same response shape as the cookie era: { saved, colors }.
+  const colors = await writeAvatarColors(session.username, body);
+  return NextResponse.json({ saved: true, colors });
 }
