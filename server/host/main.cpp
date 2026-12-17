@@ -26,6 +26,43 @@
 #include <sstream>
 #include <string>
 
+// P3 D1: the real presence pusher. It rides the same plain-HTTP worker path
+// as the slot heartbeat below; a failed push is dropped (the next transition
+// or the 20 s refresh re-sends the current state).
+class ControlPresencePusher final : public poko::host::PresencePusher {
+public:
+  ControlPresencePusher(std::string control_host, std::uint16_t control_port)
+      : control_host_(std::move(control_host)), control_port_(control_port) {}
+
+  void push(const poko::host::PresenceEvent& event) noexcept override {
+    try {
+      post_presence(event);
+    } catch (...) {
+      // Presence is best-effort: the worker's TTL table expires stale rows,
+      // and the next transition or refresh re-sends the truth.
+    }
+  }
+
+private:
+  void post_presence(const poko::host::PresenceEvent& event) {
+    auto sock = poko::net::tcp_connect(control_host_, control_port_, 1000);
+    std::string body = "{\"user_id\":\"" + event.user_id + "\",\"state\":\"" + event.state +
+                       "\",\"game_id\":\"" + event.game_id +
+                       "\",\"slot_id\":" + std::to_string(event.slot_id) + "}";
+    const std::string req =
+        "POST /v1/presence HTTP/1.1\r\nHost: " + control_host_ + ":" +
+        std::to_string(control_port_) +
+        "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
+        std::to_string(body.size()) + "\r\n\r\n" + body;
+    sock.write_all(reinterpret_cast<const std::uint8_t*>(req.data()), req.size(), 1000);
+    std::uint8_t buf[256];
+    if (sock.wait_readable(1000) > 0) (void)sock.read_some(buf, sizeof(buf));
+  }
+
+  std::string control_host_;
+  std::uint16_t control_port_ = 0;
+};
+
 namespace {
 
 volatile std::sig_atomic_t g_stop = 0;
@@ -194,6 +231,10 @@ int main(int argc, char** argv) {
   }
 
   poko::host::HostServer host = make_host_or_exit(std::move(cfg));
+  // P3 D1: presence pushes ride the same control-plane path as the slot
+  // heartbeat; without a control plane there is nothing to push to.
+  ControlPresencePusher presence_pusher(control_host, control_port);
+  if (!control_host.empty() && control_port != 0) host.set_presence_pusher(&presence_pusher);
   if (!host.config().rule_source.empty() && !host.rule_loaded()) {
     std::cerr << "error: Mute rule compile failed: " << host.rule_error() << "\n";
     return 2;

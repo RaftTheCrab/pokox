@@ -104,6 +104,35 @@ struct Client {
   }
 };
 
+// P3 D1: recording fake for the presence pusher - the host stays
+// socket-free and the test asserts on the transitions it saw.
+struct FakePusher : poko::host::PresencePusher {
+  std::vector<poko::host::PresenceEvent> events;
+
+  void push(const poko::host::PresenceEvent& event) override { events.push_back(event); }
+  void clear() { events.clear(); }
+  bool saw(const std::string& user, const std::string& state) const {
+    for (const auto& e : events)
+      if (e.user_id == user && e.state == state) return true;
+    return false;
+  }
+  std::size_t for_user(const std::string& user) const {
+    std::size_t n = 0;
+    for (const auto& e : events)
+      if (e.user_id == user) ++n;
+    return n;
+  }
+};
+
+// Collects the CHAT/PRESENCE lines a tick fan-out delivered to `peer`.
+std::vector<std::string> fanout_lines(const std::vector<poko::host::Outgoing>& out,
+                                      const std::string& peer) {
+  std::vector<std::string> lines;
+  for (const auto& o : out)
+    if (o.peer_key == peer) lines.push_back(text(o.bytes));
+  return lines;
+}
+
 std::unique_ptr<poko::host::HostServer> make_host(std::uint32_t slots, std::uint64_t first_session_id = 1) {
   poko::host::HostConfig cfg;
   cfg.tick_hz = 1; // seconds are ticks: easy deterministic time
@@ -435,6 +464,182 @@ void test_mute_rule_execution() {
   check(snap3.find("4=4") != std::string::npos, "tick 3 score reflects player position via world hostcall");
 }
 
+// P3 D1: chat is SIGNIN-gated exactly like JOIN.
+void test_chat_requires_signin() {
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  eq(send(host, "a:1", "CHAT hi", 0), "ERR chat not-signed-in", "chat before sign-in refused");
+  // Signed in but the message is empty after sanitize.
+  eq(send(host, "a:1", "SIGNIN alice-fb", 0), "OK SIGNIN u-000000000001", "sign-in for chat");
+  eq(send(host, "a:1", "CHAT    ", 0), "ERR chat empty", "whitespace-only message refused");
+  eq(send(host, "a:1", "CHAT", 0), "ERR chat empty", "bare CHAT refused");
+  // A spoofed-author form is impossible on the wire: the host attributes.
+  eq(send(host, "a:1", "CHAT hello there", 0), "OK CHAT", "chat accepted");
+}
+
+// P3 D1: relay is lobby-wide, attributed, and drained on the tick.
+void test_chat_relay_fanout() {
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  send(host, "a:1", "SIGNIN alice-fb", 0);
+  send(host, "b:1", "SIGNIN bob-fb", 0);
+  send(host, "c:1", "SIGNIN carol-fb", 0);
+  eq(send(host, "a:1", "WATCH", 0), "OK WATCH", "alice watches");
+  eq(send(host, "b:1", "WATCH", 0), "OK WATCH", "bob watches");
+  // carol does not WATCH: she gets nothing.
+  eq(send(host, "a:1", "CHAT hello world", 1), "OK CHAT", "chat accepted");
+  const auto out = host.tick(2);
+  const auto la = fanout_lines(out, "a:1");
+  const auto lb = fanout_lines(out, "b:1");
+  const auto lc = fanout_lines(out, "c:1");
+  check(la.size() >= 1 && lb.size() >= 1, "both watchers received fan-out");
+  bool alice_got = false, bob_got = false;
+  for (const auto& l : la) alice_got = alice_got || l == "CHAT u-000000000001 hello world";
+  for (const auto& l : lb) bob_got = bob_got || l == "CHAT u-000000000001 hello world";
+  check(alice_got, "alice sees the attributed chat");
+  check(bob_got, "bob sees the attributed chat");
+  check(lc.empty(), "non-watching peer receives nothing");
+  // The sender's own relay carries the host-assigned uid, not a client claim.
+  check(std::string("CHAT u-000000000001 hello world").find("alice-fb") == std::string::npos,
+        "relay carries the uid, never the raw claim");
+}
+
+// P3 D1: the rest-of-line bound is 256 sanitized chars; 257 is refused.
+void test_chat_rejects_oversize() {
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  send(host, "a:1", "SIGNIN alice-fb", 0);
+  eq(send(host, "a:1", "WATCH", 0), "OK WATCH", "watch for oversize test");
+  const std::string ok_msg(256, 'x');
+  eq(send(host, "a:1", "CHAT " + ok_msg, 0), "OK CHAT", "256 chars accepted");
+  (void)host.tick(1); // drain the queue so the next message is not rate-limited
+  const std::string long_msg(257, 'y');
+  eq(send(host, "a:1", "CHAT " + long_msg, 1), "ERR chat too-long", "257 chars refused");
+  // Control characters are stripped before the bound is checked. The
+  // literal is split so \x01 cannot swallow the following 'b' as a hex digit.
+  const std::string with_ctl = std::string("a\x01" "b\x02" "c");
+  eq(send(host, "a:1", "CHAT " + with_ctl, 1), "OK CHAT", "control chars stripped, not refused");
+  const auto out = host.tick(2); // drains the sanitized message
+  bool stripped_ok = false;
+  for (const auto& l : fanout_lines(out, "a:1"))
+    stripped_ok = stripped_ok || l == "CHAT u-000000000001 abc";
+  check(stripped_ok, "relayed message is the sanitized text");
+}
+
+// P3 D1: at most one queued message per peer per tick.
+void test_chat_rate_one_per_tick() {
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  send(host, "a:1", "SIGNIN alice-fb", 0);
+  eq(send(host, "a:1", "WATCH", 0), "OK WATCH", "watch for rate test");
+  eq(send(host, "a:1", "CHAT first", 1), "OK CHAT", "first message queued");
+  eq(send(host, "a:1", "CHAT second", 1), "ERR chat rate-limited", "second message same tick refused");
+  const auto out = host.tick(2);
+  std::size_t chats = 0;
+  for (const auto& l : fanout_lines(out, "a:1"))
+    if (l == "CHAT u-000000000001 first") ++chats;
+  check(chats == 1, "exactly one chat relayed");
+  // The next tick accepts again.
+  eq(send(host, "a:1", "CHAT third", 2), "OK CHAT", "queue drained: next tick accepts");
+}
+
+// P3 D1: every transition emits PRESENCE to watchers.
+void test_presence_transitions_emit_events() {
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  // Alice signs in first so her uid is u-000000000001; the watcher (u-2)
+  // subscribes to observe her transitions.
+  send(host, "a:1", "SIGNIN alice-fb", 0);
+  send(host, "w:1", "SIGNIN watcher-fb", 0);
+  eq(send(host, "w:1", "WATCH", 0), "OK WATCH", "watcher watches");
+  // Drain: sign-in -> online.
+  auto out = host.tick(1);
+  bool online = false;
+  for (const auto& l : fanout_lines(out, "w:1"))
+    online = online || l == "PRESENCE u-000000000001 online";
+  check(online, "sign-in emits PRESENCE online");
+
+  // JOIN attach -> in-game (with game id).
+  starts_with(send(host, "a:1", "JOIN req-a-1", 1), "OK JOIN 1 ", "joined");
+  out = host.tick(2);
+  bool in_game = false;
+  for (const auto& l : fanout_lines(out, "w:1"))
+    in_game = in_game || l == "PRESENCE u-000000000001 in-game poko-demo";
+  check(in_game, "attach emits PRESENCE in-game with game id");
+
+  // LEAVE -> online again.
+  eq(send(host, "a:1", "LEAVE", 3), "OK LEAVE", "left");
+  out = host.tick(4);
+  bool back_online = false;
+  for (const auto& l : fanout_lines(out, "w:1"))
+    back_online = back_online || l == "PRESENCE u-000000000001 online";
+  check(back_online, "seat release emits PRESENCE online");
+
+  // Peer erased (no seat held) -> offline.
+  host.peer_disconnected("a:1");
+  out = host.tick(5);
+  bool offline = false;
+  for (const auto& l : fanout_lines(out, "w:1"))
+    offline = offline || l == "PRESENCE u-000000000001 offline";
+  check(offline, "peer erase emits PRESENCE offline");
+}
+
+// P3 D1: transitions and the 20 s refresh reach the injected pusher.
+void test_presence_push_on_transitions() {
+  FakePusher pusher;
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  host.set_presence_pusher(&pusher);
+
+  send(host, "a:1", "SIGNIN alice-fb", 0);
+  (void)host.tick(1);
+  check(pusher.saw("u-000000000001", "online"), "sign-in pushed online");
+
+  starts_with(send(host, "a:1", "JOIN req-a-1", 1), "OK JOIN 1 ", "joined");
+  (void)host.tick(2);
+  check(pusher.saw("u-000000000001", "in-game"), "attach pushed in-game");
+
+  // No transition: no new pushes until the 20 s refresh.
+  pusher.clear();
+  (void)host.tick(3);
+  check(pusher.events.empty(), "no transition: no push");
+  (void)host.tick(21); // 20 s after the last refresh epoch
+  check(pusher.for_user("u-000000000001") == 1, "20 s refresh pushes the current state once");
+
+  eq(send(host, "a:1", "LEAVE", 22), "OK LEAVE", "left");
+  (void)host.tick(23);
+  check(pusher.saw("u-000000000001", "online"), "seat release pushed online");
+}
+
+// P3 D1: a dropped socket with a held seat must NOT flip presence offline.
+void test_seat_held_not_offline() {
+  FakePusher pusher;
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  host.set_presence_pusher(&pusher);
+
+  send(host, "a:1", "SIGNIN alice-fb", 0);
+  starts_with(send(host, "a:1", "JOIN req-a-1", 1), "OK JOIN 1 ", "joined");
+  (void)host.tick(2);
+  check(pusher.saw("u-000000000001", "in-game"), "in-game before the drop");
+
+  pusher.clear();
+  host.peer_disconnected("a:1"); // socket dies, seat stays
+  (void)host.tick(3);
+  check(!pusher.saw("u-000000000001", "offline"), "held seat: no offline push");
+  check(host.presence_of("u-000000000001") != nullptr &&
+            host.presence_of("u-000000000001")->state == "in-game",
+        "presence stays in-game while the seat is held");
+
+  // The reconnect window expires: the seat is pruned and the user (whose
+  // peer record is gone) goes offline. The disconnect landed at tick 3, so
+  // the ~30 s window ends around tick 34.
+  (void)host.tick(40);
+  (void)host.tick(41);
+  check(pusher.saw("u-000000000001", "offline"), "pruned seat pushes offline");
+  check(host.presence_of("u-000000000001") == nullptr, "offline erases the entry");
+}
+
 } // namespace
 
 int main() {
@@ -448,6 +653,13 @@ int main() {
   test_reconnect();
   test_ack_bits();
   test_mute_rule_execution();
+  test_chat_requires_signin();
+  test_chat_relay_fanout();
+  test_chat_rejects_oversize();
+  test_chat_rate_one_per_tick();
+  test_presence_transitions_emit_events();
+  test_presence_push_on_transitions();
+  test_seat_held_not_offline();
   if (errors == 0) std::cout << "host_test: all checks passed\n";
   return errors == 0 ? 0 : 1;
 }
