@@ -1,25 +1,25 @@
-# Demo-to-production roadmap
+﻿# Demo-to-production roadmap
 
-OD-1 · written 2026-12-14 · order: what unlocks what. Every item names its current state (verified against this repo), its blocker, and the first concrete step.
+OD-1 Â· written 2026-12-14 Â· order: what unlocks what. Every item names its current state (verified against this repo), its blocker, and the first concrete step.
 
 ## 1. GitHub hosting of this repo
 
 - **Current state:** `origin` already points at `https://github.com/Raft-The-Crab/pokox.git`, but local `main` is 4 commits ahead of it, and most of the working tree was untracked until the OD-1 branch (`feat/roblox-ui-od1`) started committing `frontend/`.
-- **Why it matters first:** push access is what unlocks PRs, CI, and parallel agent work — every later item depends on it.
+- **Why it matters first:** push access is what unlocks PRs, CI, and parallel agent work â€” every later item depends on it.
 - **Blocker:** working tree carries a large volume of uncommitted change (deletions across `.mlai/`, `docs/`, `studio/`; modifications across engine and client code) that predates OD-1 and needs a deliberate commit/review decision, plus push credentials on this machine.
 - **First step:** `git push origin main` from the repo root after reconciling the 4 unpushed commits and deciding what to do with the deleted/modified scaffolding files; then push `feat/roblox-ui-od1` and open a PR for OD-1.
 
 ## 2. CI for frontend and shells
 
 - **Current state:** frontend has `lint`, `typecheck`, `test:unit` (vitest, 18 tests green as of OD-1 D3), `build`, and `test:e2e` scripts in `frontend/package.json`. The Windows client builds via CMake/MSVC (`client/README.md` documents NMake; ninja child-spawn is broken on this machine) with unit tests under `client/windows/**/tests/`. The Android app is Gradle Kotlin (`build.gradle.kts`).
-- **Blocker:** no GitHub Actions workflows exist (`.github/` absent) — a consequence of item 1.
+- **Blocker:** no GitHub Actions workflows exist (`.github/` absent) â€” a consequence of item 1.
 - **First step:** add `.github/workflows/frontend.yml` running `npm run lint && npm run typecheck && npm run test:unit && npm run build` in `frontend/` on every PR; then Windows (`cmake --build` + ctest) and Android (`gradle assembleDebug`) jobs, each on a `windows-latest` / `ubuntu-latest` runner respectively.
 
 ## 3. Signed releases for Windows and Android
 
-- **Current state:** release scaffolding exists as placeholders — `client/windows/core/patcher/` and the other `core/` modules are `.gitkeep` scaffolds pending implementation; the Android project has a standard debug signing setup only.
+- **Current state:** release scaffolding exists as placeholders â€” `client/windows/core/patcher/` and the other `core/` modules are `.gitkeep` scaffolds pending implementation; the Android project has a standard debug signing setup only.
 - **Blocker:** no code-signing certificate (Windows: OV/ev code-signing cert; Android: upload keystore), and no release versioning scheme agreed.
-- **First step:** decide versioning (`v0.1.x` for demo builds), then add a release workflow that builds `client/windows` with NMake and `client/android` with `gradle assembleRelease`, signing with secrets stored in GitHub Actions variables — signing config in `client/android/app/build.gradle.kts` reads from environment.
+- **First step:** decide versioning (`v0.1.x` for demo builds), then add a release workflow that builds `client/windows` with NMake and `client/android` with `gradle assembleRelease`, signing with secrets stored in GitHub Actions variables â€” signing config in `client/android/app/build.gradle.kts` reads from environment.
 
 ## 4. Hosting the Next.js frontend
 
@@ -29,9 +29,9 @@ OD-1 · written 2026-12-14 · order: what unlocks what. Every item names its cur
 
 ## 5. Backend hardening
 
-- **Current state:** auth is signed-cookie session based (`frontend/src/app/api/auth/session`, `lib/auth/signed-cookie.ts`); friends live in a signed cookie (`api/player/social`); there is no real-time channel — chat presence on game pages is simulated (`lib/chat.ts`, `GameChatPanel`) and `playing: null` in `lib/data/catalog.ts` means no live player counts by design.
-- **Blocker:** a real chat/presence channel needs a transport decision (WebSocket on the `server/host` C++ host vs. a separate realtime service) and moderation hooks before public use.
-- **First step:** replace the social cookie store with server-persisted storage behind the same `/api/player/social` contract, then add a WebSocket endpoint on the existing server host for presence, keeping `GameChatPanel`'s data-source seam as the integration point. Rate-limit the public API routes (`api/*`) and add moderation review hooks before opening chat beyond simulated feed.
+- **Current state (OD-8, 2026-12-18):** portal auth issues sessions only after FULL Firebase ID-token verification (signature, expiry, audience, issuer; src/lib/server/firebase-verify.ts) via Firebase Auth on the pokox-44abd project (email/password and Google); account rows link real Firebase UIDs (placeholder portal: rows upgrade on first verified sign-in). Chat is live via the P3 host WebSocket AND persists in Postgres (pokox_chat_messages, migration 0004) - the panel loads the last 50 messages on join (api/games/[word]/chat). Social/wallet/avatar/inventory remain server-persisted from OD-6.
+- **Blocker (updated OD-8, 2026-12-18):** the remaining public-launch blockers are rate-limiting on public API routes and moderation review hooks for open chat. The transport decision is settled (WebSocket on the C++ host, shipped in P3) and chat history persists (OD-8, migration 0004).
+- **First step (updated OD-8, 2026-12-18):** rate-limit the public API routes (api/*) and add moderation review hooks before opening chat beyond the current signed-in lobby audience. Social persistence shipped in OD-6; the WebSocket endpoint shipped in P3.
 
 ## Dependency chain
 
@@ -77,15 +77,12 @@ Until that is verified, everything else is decoration on an unproven core.
   keep every existing API contract identical (`/api/auth/session`, `/api/player/*`), and migrate
   cookie-backed reads to server reads behind those routes so no client code changes.
 
-### Phase 3 - Real chat and presence (completes section 5)
+### Phase 3 - Real chat and presence (completes section 5) - COMPLETE (P3 + OD-8, 2026-12-18)
 
-- **Current state:** `GameChatPanel` is a simulated feed; no WebSocket anywhere.
-- **Transport decision:** WebSocket on the existing C++ `server/host` vs a separate realtime service.
-  Recommendation: on the C++ host first - one deployable, presence comes free from session state, and
-  a separate service is justified only when chat load outgrows game sessions.
-- **First steps:** presence endpoint (who is in which world) before chat messages; keep the
-  `GameChatPanel` data-source seam as the swap point; rate-limit and add moderation hooks before
-  opening chat to strangers.
+- Shipped in P3: live chat and presence on the deployed host wss (wss://raftthecrab-pokox.hf.space/ws), SIGNIN/WATCH protocol, host-attributed relays, binary frames.
+- Shipped in OD-8 D1: persistent chat history - Postgres table via portal migration 0004, sender-side persist on the host relay echo, GET/POST /api/games/[word]/chat, panel loads the last 50 messages on join and on reconnect. System notices stay session-local.
+- Shipped in OD-8 D2: full Firebase ID-token verification (signature/expiry/audience/issuer) on /api/auth/session; the username-only unverified login path is gone; account linkage upgrades portal: placeholder UIDs; distinct honest errors (400/401/502). Host-side SIGNIN identity unification remains the open follow-up (host still accepts any non-empty uid).
+- Remaining for public launch: rate-limiting and moderation hooks on public chat, per section 5.
 
 ### Updated dependency chain
 
@@ -114,3 +111,16 @@ Verified 2026-12-17 from outside the laptop:
   the repo, logs, or transcripts.
 
 Next per the updated dependency chain: Phase 2 - server-persisted accounts and social.
+
+---
+
+## Phase 3 complete (P3 + OD-8, 2026-12-18)
+
+The real-chat-and-presence phase is done, including the two items P3 deferred:
+
+- Live chat and presence shipped in P3 on the deployed host wss; verified end to end.
+- Persistent chat history shipped in OD-8: portal migration 0004 creates pokox_chat_messages on the shared Aiven Postgres; the sender portal-side persists a message when its own client observes the host relay echo (the acceptance signal); GET/POST /api/games/[word]/chat serve it; GameChatPanel loads the last 50 messages on join and reconnect.
+- Full Firebase ID-token verification shipped in OD-8: /api/auth/session POST requires a verified token (RS256 signature against Google public certs, expiry, audience, issuer, subject); the username-only unverified login path is removed; accounts link real Firebase UIDs (portal: placeholders upgrade in place, keeping player state); failure modes are distinct and honest (400/401/502). Firebase project: pokox-44abd.
+- Verified 2026-12-18: laptop typecheck clean, 146/146 unit tests (migration integrity, store caps/validation, verifier accept/reject matrix, account linkage, rewritten session contract tests). Staging redeploy and the cross-device chat-history proof are recorded in the OD-8 delivery.
+- Still open after OD-8: host-side SIGNIN identity unification (host accepts any non-empty uid), rate-limiting/moderation hooks on public chat, custom-domain decision.
+
