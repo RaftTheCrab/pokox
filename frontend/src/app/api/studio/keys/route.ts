@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { getServerSession } from '@/lib/auth/session';
 import { sealSignedJson, unsealSignedJson } from '@/lib/auth/signed-cookie';
 import { isSameOriginRequest } from '@/lib/security/csrf';
+import { clientIpFrom, enforceRateLimit } from '@/lib/security/rate-limit';
 
 const KEYS_COOKIE_NAME = 'pokox_studio_keys';
 
@@ -37,6 +38,9 @@ export async function POST(req: Request) {
   }
 
   const session = await getServerSession();
+  // Publish tier (plan 27 §2.2): 5/hr — per user, IP fallback signed-out.
+  const limited = enforceRateLimit(req, 'publish', session?.username ?? clientIpFrom(req));
+  if (limited) return limited;
   if (!session) {
     return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
   }

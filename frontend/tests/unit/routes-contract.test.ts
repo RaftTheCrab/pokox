@@ -65,11 +65,36 @@ let purchaseOutcome: (...args: unknown[]) => Promise<{ ok: boolean; error?: stri
 let listedFriends: unknown[] = [];
 let addFriendResult: 'added' | 'exists' | 'self' = 'added';
 
+// OD-1 D2: chat store boundary mocked; the rate limiter runs for real against
+// its in-memory window (reset per test), and the moderation sink records its
+// calls for the emit-on-threshold assertions.
+let chatHistoryRows: unknown[] = [];
+let writeChatBehavior: (...args: unknown[]) => Promise<void> = async () => undefined;
+vi.mock('@/lib/server/chat-store', () => {
+  class ChatMessageValidationError extends Error {}
+  return {
+    ChatMessageValidationError,
+    readChatHistory: vi.fn(async () => chatHistoryRows),
+    writeChatMessage: vi.fn(async (...args: unknown[]) =>
+      writeChatBehavior(...(args as [string, string, string | null, string])),
+    ),
+  };
+});
+
+vi.mock('@/lib/server/moderation-store', () => ({
+  recordModerationEvent: vi.fn(async () => undefined),
+  reasonCodeFor: (category: string) => `MOD_${category.toUpperCase()}`,
+}));
+
 import { GET as authGET, POST as authPOST } from '@/app/api/auth/session/route';
 import { GET as walletGET } from '@/app/api/player/wallet/route';
 import { GET as avatarGET, POST as avatarPOST } from '@/app/api/player/avatar/route';
 import { GET as invGET, POST as invPOST } from '@/app/api/player/inventory/route';
 import { GET as socialGET, POST as socialPOST } from '@/app/api/player/social/route';
+import { GET as chatGET, POST as chatPOST } from '@/app/api/games/[word]/chat/route';
+import { writeChatMessage } from '@/lib/server/chat-store';
+import { recordModerationEvent } from '@/lib/server/moderation-store';
+import { RATE_LIMIT_TIERS, resetRateLimitsForTests } from '@/lib/security/rate-limit';
 import { FirebaseVerificationError } from '@/lib/server/firebase-verify';
 
 function jsonReq(url: string, body: unknown, init: RequestInit = {}): Request {
@@ -88,6 +113,12 @@ beforeEach(() => {
   listedFriends = [];
   addFriendResult = 'added';
   verifyResult = null;
+  chatHistoryRows = [];
+  writeChatBehavior = async () => undefined;
+  resetRateLimitsForTests();
+  // Clear accumulated mock call history; the implementations set in the
+  // factories are kept.
+  vi.clearAllMocks();
 });
 
 // -- /api/auth/session -------------------------------------------------------
@@ -336,5 +367,175 @@ describe('POST /api/player/social', () => {
     await expect(res.json()).resolves.toEqual({
       friends: [{ username: 'PokoBuilder', status: 'playing', gameWord: 'bakery', gameTitle: 'Poko Bakery' }],
     });
+  });
+});
+
+// -- /api/games/[word]/chat (OD-1 D2: CSRF, chat tier, moderation hook) ------
+
+const chatContext = { params: Promise.resolve({ word: 'bakery' }) };
+
+function chatReq(body: unknown): Request {
+  return jsonReq('http://x/api/games/bakery/chat', body);
+}
+
+describe('GET /api/games/[word]/chat', () => {
+  it('returns the history under the same message shape', async () => {
+    chatHistoryRows = [
+      { id: '1', authorUid: 'u-1', authorUsername: 'amy', body: 'hi', createdAt: '2026-12-18T00:00:00.000Z' },
+    ];
+    const res = await chatGET(new Request('http://x/api/games/bakery/chat'), chatContext);
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ messages: chatHistoryRows });
+  });
+
+  it('default tier: past the generous public-read limit, 429 and the Postgres read is skipped', async () => {
+    for (let i = 0; i < RATE_LIMIT_TIERS.default.limit; i++) {
+      const res = await chatGET(new Request('http://x/api/games/bakery/chat'), chatContext);
+      expect(res.status).toBe(200);
+    }
+    const reads = vi.mocked(await import('@/lib/server/chat-store')).readChatHistory;
+    const readsBefore = (reads as ReturnType<typeof vi.fn>).mock.calls.length;
+    const blocked = await chatGET(new Request('http://x/api/games/bakery/chat'), chatContext);
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBeTruthy();
+    await expect(blocked.json()).resolves.toEqual({
+      error: 'Too many requests. Slow down and retry shortly.',
+    });
+    expect((reads as ReturnType<typeof vi.fn>).mock.calls.length).toBe(readsBefore);
+  });
+});
+
+describe('POST /api/games/[word]/chat', () => {
+  it('signed in: persists with session-attributed authorship', async () => {
+    sessionValue = { username: 'amy' };
+    const res = await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext);
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ persisted: true });
+    expect(vi.mocked(writeChatMessage)).toHaveBeenCalledWith('bakery', 'u-1', 'amy', 'hello');
+  });
+
+  it('cross-origin requests stay blocked (the CSRF gap every other mutating route already closed)', async () => {
+    sessionValue = { username: 'amy' };
+    sameOrigin = false;
+    const res = await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext);
+    expect(res.status).toBe(403);
+    await expect(res.json()).resolves.toEqual({ error: 'Cross-origin request blocked.' });
+    expect(vi.mocked(writeChatMessage)).not.toHaveBeenCalled();
+  });
+
+  it('signed out: 401 before any store call', async () => {
+    const res = await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext);
+    expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toEqual({ error: 'Sign in to chat' });
+    expect(vi.mocked(writeChatMessage)).not.toHaveBeenCalled();
+  });
+
+  it('chat tier: bursting past the limit returns 429 + Retry-After and the store is not called again', async () => {
+    sessionValue = { username: 'amy' };
+    for (let i = 0; i < RATE_LIMIT_TIERS.chat.limit; i++) {
+      const res = await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext);
+      expect(res.status).toBe(200);
+    }
+    const writes = vi.mocked(writeChatMessage);
+    const writesBefore = writes.mock.calls.length;
+    const blocked = await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext);
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBeTruthy();
+    await expect(blocked.json()).resolves.toEqual({
+      error: 'Too many requests. Slow down and retry shortly.',
+    });
+    expect(writes.mock.calls.length).toBe(writesBefore);
+  });
+
+  it('window expiry with a mocked clock: the sender is admitted again after the window', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_766_000_000_000);
+      sessionValue = { username: 'amy' };
+      for (let i = 0; i < RATE_LIMIT_TIERS.chat.limit; i++) {
+        await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext);
+      }
+      expect((await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext)).status).toBe(429);
+      vi.setSystemTime(1_766_000_000_000 + 61_000);
+      const again = await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext);
+      expect(again.status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('moderation hook: one append-only event on the threshold trip, none on later blocks, no moderator identity', async () => {
+    sessionValue = { username: 'amy' };
+    for (let i = 0; i < RATE_LIMIT_TIERS.chat.limit; i++) {
+      await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext);
+    }
+    await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext); // the trip
+    await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext); // blocked again: no new event
+    const mock = vi.mocked(recordModerationEvent);
+    expect(mock).toHaveBeenCalledTimes(1);
+    // The exact D3 shape: source, game word, suspect ids, evidence reference,
+    // category, and the derived reason code — and nothing else (a toEqual
+    // against this object fails if a moderator identity field ever appears).
+    expect(mock.mock.calls[0][0]).toEqual({
+      source: 'portal_chat_flood',
+      gameWord: 'bakery',
+      suspectUids: [],
+      suspectUsernames: ['amy'],
+      evidenceRowId: null,
+      category: 'spam',
+    });
+  });
+
+  it('moderation hook: a valid burst under the limit emits nothing', async () => {
+    sessionValue = { username: 'amy' };
+    await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext);
+    expect(vi.mocked(recordModerationEvent)).not.toHaveBeenCalled();
+  });
+});
+
+// -- OD-1 D2: burst pinning on the other tiered POST routes ------------------
+
+describe('POST /api/player/inventory rate limit', () => {
+  it('economy tier: bursting past the limit returns 429 and the purchase store is not called', async () => {
+    sessionValue = { username: 'amy' };
+    for (let i = 0; i < RATE_LIMIT_TIERS.economy.limit; i++) {
+      const res = await invPOST(jsonReq('http://x/api/player/inventory', { action: 'acquire', itemId: 'studio-hoodie' }));
+      expect(res.status).toBe(200);
+    }
+    const purchases = vi.mocked(await import('@/lib/server/store')).purchaseItem;
+    const purchasesBefore = (purchases as ReturnType<typeof vi.fn>).mock.calls.length;
+    const blocked = await invPOST(jsonReq('http://x/api/player/inventory', { action: 'acquire', itemId: 'studio-hoodie' }));
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBeTruthy();
+    await expect(blocked.json()).resolves.toEqual({
+      error: 'Too many requests. Slow down and retry shortly.',
+    });
+    expect((purchases as ReturnType<typeof vi.fn>).mock.calls.length).toBe(purchasesBefore);
+  });
+});
+
+describe('POST /api/auth/session rate limit', () => {
+  it('auth tier: bursting past 10 sign-in attempts per IP returns 429 before verification or account resolution', async () => {
+    verifyResult = {
+      iss: 'https://securetoken.google.com/test-project',
+      aud: 'test-project',
+      sub: 'fb-amy',
+      exp: Math.floor(Date.now() / 1000) + 3600,
+      iat: Math.floor(Date.now() / 1000),
+      email: 'amy@pokox.dev',
+    };
+    for (let i = 0; i < RATE_LIMIT_TIERS.auth.limit; i++) {
+      const res = await authPOST(jsonReq('http://x/api/auth/session', { idToken: 'token' }));
+      expect(res.status).toBe(200);
+    }
+    const resolutions = vi.mocked(await import('@/lib/server/account-link')).resolveVerifiedAccount;
+    const resolutionsBefore = (resolutions as ReturnType<typeof vi.fn>).mock.calls.length;
+    const blocked = await authPOST(jsonReq('http://x/api/auth/session', { idToken: 'token' }));
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBeTruthy();
+    await expect(blocked.json()).resolves.toEqual({
+      error: 'Too many requests. Slow down and retry shortly.',
+    });
+    expect((resolutions as ReturnType<typeof vi.fn>).mock.calls.length).toBe(resolutionsBefore);
   });
 });
