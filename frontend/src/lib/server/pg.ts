@@ -21,6 +21,7 @@ import { Pool, type PoolClient } from 'pg';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { K_PORTAL_MIGRATION_SQL } from './migration-0003';
 import { K_PORTAL_MIGRATION_SQL as K_PORTAL_MIGRATION_0004_SQL } from './migration-0004';
+import { K_PORTAL_MIGRATION_SQL as K_PORTAL_MIGRATION_0005_SQL } from './migration-0005';
 import { K_PORTAL_MIGRATION_SQL as K_PORTAL_MIGRATION_0006_SQL } from './migration-0006';
 
 type CfContext = {
@@ -83,6 +84,31 @@ export function getPool(): Pool {
 
 let schemaReady: Promise<void> | null = null;
 
+/** Portal migrations in application order, each guarded by its ledger row. */
+const PORTAL_MIGRATIONS: ReadonlyArray<{ version: number; sql: string }> = [
+  { version: 3, sql: K_PORTAL_MIGRATION_SQL },
+  { version: 4, sql: K_PORTAL_MIGRATION_0004_SQL },
+  { version: 5, sql: K_PORTAL_MIGRATION_0005_SQL },
+  { version: 6, sql: K_PORTAL_MIGRATION_0006_SQL },
+];
+
+/**
+ * Versions already recorded in the migration ledger. A missing ledger table
+ * (fresh database where the portal connects before the host) means nothing
+ * has been applied yet; any other failure surfaces to the caller.
+ */
+async function appliedMigrationVersions(): Promise<Set<number>> {
+  try {
+    const res = await getPool().query<{ version: number }>(
+      'SELECT version FROM pokox_schema_migrations WHERE version >= 3 AND version <= 6',
+    );
+    return new Set(res.rows.map((row) => Number(row.version)));
+  } catch (err) {
+    if ((err as { code?: string }).code === '42P01') return new Set();
+    throw err;
+  }
+}
+
 /**
  * Runs `fn` inside an explicit transaction. Hyperdrive's managed query cache
  * (on by default; not disableable with the current API-token permissions)
@@ -117,18 +143,28 @@ export async function withFreshRead<T>(fn: (client: PoolClient) => Promise<T>): 
 }
 
 /**
- * Applies migration 0003 once per isolate, idempotently. Safe to race with the
- * host's migration runner: every statement is IF NOT EXISTS / guarded. Every
- * caller awaits the same in-flight application; a failed application resets
- * the promise so the next caller retries.
+ * Applies the portal migrations once per isolate, idempotently. Safe to race
+ * with the host's migration runner: every statement is guarded, and a
+ * migration whose ledger row already exists is skipped entirely.
+ *
+ * The ledger gate matters for 0005 specifically: migrations 0003/0004 create
+ * their tables unqualified, so re-running them after 0005 moved those tables
+ * into the portal schema would resurrect empty phantom tables in public, and
+ * 0005's guarded move would then collide ('relation already exists in schema
+ * portal') on every subsequent isolate. Every caller awaits the same
+ * in-flight application; a failed application resets the promise so the next
+ * caller retries.
  */
 export async function ensureSchema(): Promise<void> {
   if (schemaReady === null) {
-    const applied = getPool()
-      .query(K_PORTAL_MIGRATION_SQL)
-      .then(() => getPool().query(K_PORTAL_MIGRATION_0004_SQL))
-      .then(() => getPool().query(K_PORTAL_MIGRATION_0006_SQL))
-      .then(() => undefined);
+    const applied = appliedMigrationVersions().then((done) => {
+      let chain: Promise<unknown> = Promise.resolve();
+      for (const migration of PORTAL_MIGRATIONS) {
+        if (done.has(migration.version)) continue;
+        chain = chain.then(() => getPool().query(migration.sql));
+      }
+      return chain.then(() => undefined);
+    });
     schemaReady = applied;
     // Reset on failure so the next caller retries (floating handled rejection).
     applied.catch(() => {

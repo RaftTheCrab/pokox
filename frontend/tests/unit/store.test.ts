@@ -101,8 +101,8 @@ describe('parameterization (no string-built SQL)', () => {
   it('every store call binds values as parameters', async () => {
     rules = [
       { pattern: /FROM pokox_accounts/i, rows: [ACCOUNT_ROW] },
-      { pattern: /FROM pokox_player_state/i, rows: [] },
-      { pattern: /INSERT INTO pokox_player_state/i, rows: [DEFAULT_STATE_ROW] },
+      { pattern: /FROM portal\.pokox_player_state/i, rows: [] },
+      { pattern: /INSERT INTO portal\.pokox_player_state/i, rows: [DEFAULT_STATE_ROW] },
     ];
     await getOrCreateAccount('amy');
     await readWallet('amy');
@@ -129,7 +129,7 @@ describe('parameterization (no string-built SQL)', () => {
       { pattern: /FROM pokox_accounts/i, rows: [ACCOUNT_ROW], once: true },
     ];
     await writeInventory('amy', { ownedIds: ['item-1'], equippedIds: [] });
-    const update = queries.find((q) => /INSERT INTO pokox_player_state/i.test(q.text));
+    const update = queries.find((q) => /INSERT INTO portal\.pokox_player_state/i.test(q.text));
     expect(update).toBeDefined();
     expect(update!.text).toContain('$2');
     expect(update!.values[1]).toBe(JSON.stringify({ ownedIds: ['item-1'], equippedIds: [] }));
@@ -158,14 +158,14 @@ describe('lazy provisioning', () => {
   it('player state row is created once on first read', async () => {
     rules = [
       { pattern: /FROM pokox_accounts/i, rows: [ACCOUNT_ROW] },
-      { pattern: /FROM pokox_player_state/i, rows: [], once: true },
+      { pattern: /FROM portal\.pokox_player_state/i, rows: [], once: true },
       {
         pattern: /RETURNING account_id, wallet, avatar, inventory/i,
         rows: [DEFAULT_STATE_ROW],
         once: true,
       },
       {
-        pattern: /FROM pokox_player_state/i,
+        pattern: /FROM portal\.pokox_player_state/i,
         rows: [
           {
             account_id: 'u-1',
@@ -178,19 +178,19 @@ describe('lazy provisioning', () => {
     ];
     const inv = await readInventory('amy');
     expect(inv).toEqual({ ownedIds: [], equippedIds: [] });
-    const inserts = queries.filter((q) => /INSERT INTO pokox_player_state/i.test(q.text));
+    const inserts = queries.filter((q) => /INSERT INTO portal\.pokox_player_state/i.test(q.text));
     expect(inserts.length).toBe(1);
     // Second read: SELECT hits, no second INSERT.
     await readInventory('amy');
-    expect(queries.filter((q) => /INSERT INTO pokox_player_state/i.test(q.text)).length).toBe(1);
+    expect(queries.filter((q) => /INSERT INTO portal\.pokox_player_state/i.test(q.text)).length).toBe(1);
   });
 
   it('a brand-new wallet reads as the starter grant', async () => {
     rules = [
       { pattern: /FROM pokox_accounts/i, rows: [ACCOUNT_ROW] },
-      { pattern: /FROM pokox_player_state/i, rows: [DEFAULT_STATE_ROW], once: true },
-      { pattern: /INSERT INTO pokox_player_state/i, rows: [DEFAULT_STATE_ROW], once: true },
-      { pattern: /FROM pokox_player_state/i, rows: [DEFAULT_STATE_ROW] },
+      { pattern: /FROM portal\.pokox_player_state/i, rows: [DEFAULT_STATE_ROW], once: true },
+      { pattern: /INSERT INTO portal\.pokox_player_state/i, rows: [DEFAULT_STATE_ROW], once: true },
+      { pattern: /FROM portal\.pokox_player_state/i, rows: [DEFAULT_STATE_ROW] },
     ];
     const wallet = await readWallet('amy');
     expect(wallet.balance).toBe(250);
@@ -208,7 +208,7 @@ describe('store-owned gates', () => {
     rules = [
       { pattern: /FROM pokox_accounts/i, rows: [ACCOUNT_ROW], once: true },
       {
-        pattern: /FROM pokox_player_state/i,
+        pattern: /FROM portal\.pokox_player_state/i,
         rows: [{ account_id: 'u-1', wallet: null, avatar: { head: 'javascript:alert(1)', torso: '#3b82f6' }, inventory: null }],
       },
     ];
@@ -220,7 +220,7 @@ describe('store-owned gates', () => {
       { pattern: /FROM pokox_accounts/i, rows: [ACCOUNT_ROW], once: true },
     ];
     await writeAvatarColors('amy', { head: 'not-a-color' });
-    const update = queries.find((q) => /INSERT INTO pokox_player_state/i.test(q.text));
+    const update = queries.find((q) => /INSERT INTO portal\.pokox_player_state/i.test(q.text));
     const written = JSON.parse(String(update!.values[1]));
     expect(written.head).toMatch(/^#[0-9a-fA-F]{6}$/);
   });
@@ -272,7 +272,7 @@ describe('purchaseItem transaction', () => {
     return [
       { pattern: /SELECT user_id, firebase_uid, username/i, rows: [ACCOUNT_ROW], once: true },
       {
-        pattern: /FROM pokox_player_state/i,
+        pattern: /FROM portal\.pokox_player_state/i,
         rows: [
           {
             account_id: 'u-1',
@@ -311,7 +311,7 @@ describe('purchaseItem transaction', () => {
     rules = [
       { pattern: /SELECT user_id, firebase_uid, username/i, rows: [ACCOUNT_ROW], once: true },
       {
-        pattern: /FROM pokox_player_state/i,
+        pattern: /FROM portal\.pokox_player_state/i,
         rows: [{ account_id: 'u-1', wallet: { balance: 10, transactions: [] }, avatar: null, inventory: { ownedIds: [], equippedIds: [] } }],
       },
     ];
@@ -336,7 +336,7 @@ describe('purchaseItem transaction', () => {
     rules = [
       { pattern: /SELECT user_id, firebase_uid, username/i, rows: [ACCOUNT_ROW], once: true },
       {
-        pattern: /FROM pokox_player_state/i,
+        pattern: /FROM portal\.pokox_player_state/i,
         rows: [{ account_id: 'u-1', wallet: { balance: 250, transactions: [] }, avatar: null, inventory: { ownedIds: ['hat-red'], equippedIds: ['hat-red'] } }],
       },
     ];

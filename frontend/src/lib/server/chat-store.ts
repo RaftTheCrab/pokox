@@ -60,7 +60,7 @@ export async function writeChatMessage(
   // query snapshot entirely (see withFreshRead in pg.ts).
   await withFreshRead(async (client) => {
     await client.query(
-      'INSERT INTO pokox_chat_messages (game_word, author_uid, author_username, body) VALUES ($1, $2, $3, $4)',
+      'INSERT INTO portal.pokox_chat_messages (game_word, author_uid, author_username, body) VALUES ($1, $2, $3, $4)',
       [gameWord, uid, authorUsername, trimmed],
     );
   });
@@ -80,7 +80,7 @@ export async function readChatHistory(
   // Fresh read: a message sent seconds ago must appear in history immediately.
   const result = await withFreshRead((client) =>
     client.query(
-      'SELECT id, author_uid, author_username, body, created_at FROM pokox_chat_messages WHERE game_word = $1 ORDER BY created_at DESC, id DESC LIMIT $2',
+      'SELECT id, author_uid, author_username, body, created_at FROM portal.pokox_chat_messages WHERE game_word = $1 ORDER BY created_at DESC, id DESC LIMIT $2',
       [gameWord, capped],
     ),
   );
