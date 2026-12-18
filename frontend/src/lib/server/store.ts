@@ -99,7 +99,7 @@ async function readPlayerState(
 ): Promise<PlayerStateRow> {
   const res = await client.query<PlayerStateRow>(
     `SELECT account_id, wallet, avatar, inventory
-       FROM pokox_player_state
+       FROM portal.pokox_player_state
       WHERE account_id = $1`,
     [accountId],
   );
@@ -107,7 +107,7 @@ async function readPlayerState(
   // Lazy-create with column defaults; the wallet default carries the same
   // starter grant the cookie era rendered for brand-new players.
   const inserted = await client.query<PlayerStateRow>(
-    `INSERT INTO pokox_player_state (account_id)
+    `INSERT INTO portal.pokox_player_state (account_id)
      VALUES ($1)
      ON CONFLICT (account_id) DO NOTHING
      RETURNING account_id, wallet, avatar, inventory`,
@@ -116,7 +116,7 @@ async function readPlayerState(
   if (inserted.rows.length > 0) return inserted.rows[0];
   const raced = await client.query<PlayerStateRow>(
     `SELECT account_id, wallet, avatar, inventory
-       FROM pokox_player_state
+       FROM portal.pokox_player_state
       WHERE account_id = $1`,
     [accountId],
   );
@@ -143,7 +143,7 @@ export async function writeWallet(username: string, wallet: WalletState): Promis
   await ensureSchema();
   const account = await getOrCreateAccount(username);
   await getPool().query(
-    `INSERT INTO pokox_player_state (account_id, wallet, updated_at)
+    `INSERT INTO portal.pokox_player_state (account_id, wallet, updated_at)
      VALUES ($1, $2, now())
      ON CONFLICT (account_id) DO UPDATE
         SET wallet = $2, updated_at = now()`,
@@ -167,7 +167,7 @@ export async function writeAvatarColors(
   const account = await getOrCreateAccount(username);
   const clean = sanitizeAvatarColors(colors);
   await getPool().query(
-    `INSERT INTO pokox_player_state (account_id, avatar, updated_at)
+    `INSERT INTO portal.pokox_player_state (account_id, avatar, updated_at)
      VALUES ($1, $2, now())
      ON CONFLICT (account_id) DO UPDATE
         SET avatar = $2, updated_at = now()`,
@@ -193,7 +193,7 @@ export async function writeInventory(username: string, inv: InventoryState): Pro
   await ensureSchema();
   const account = await getOrCreateAccount(username);
   await getPool().query(
-    `INSERT INTO pokox_player_state (account_id, inventory, updated_at)
+    `INSERT INTO portal.pokox_player_state (account_id, inventory, updated_at)
      VALUES ($1, $2, now())
      ON CONFLICT (account_id) DO UPDATE
         SET inventory = $2, updated_at = now()`,
@@ -252,14 +252,14 @@ export async function purchaseItem(
           ].slice(0, MAX_WALLET_TXNS),
         };
         await client.query(
-          `UPDATE pokox_player_state
+          `UPDATE portal.pokox_player_state
               SET wallet = $2, updated_at = now()
             WHERE account_id = $1`,
           [account.userId, JSON.stringify(nextWallet)],
         );
       }
       await client.query(
-        `UPDATE pokox_player_state
+        `UPDATE portal.pokox_player_state
             SET inventory = $2, updated_at = now()
           WHERE account_id = $1`,
         [
@@ -273,7 +273,7 @@ export async function purchaseItem(
       );
     } else if (autoEquip && !inv.equippedIds.includes(itemId)) {
       await client.query(
-        `UPDATE pokox_player_state
+        `UPDATE portal.pokox_player_state
             SET inventory = $2, updated_at = now()
           WHERE account_id = $1`,
         [account.userId, JSON.stringify({ ...inv, equippedIds: [...inv.equippedIds, itemId] })],

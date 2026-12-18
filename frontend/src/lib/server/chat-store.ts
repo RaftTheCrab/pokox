@@ -57,7 +57,7 @@ export async function writeChatMessage(
   }
   await ensureSchema();
   await getPool().query(
-    'INSERT INTO pokox_chat_messages (game_word, author_uid, author_username, body) VALUES ($1, $2, $3, $4)',
+    'INSERT INTO portal.pokox_chat_messages (game_word, author_uid, author_username, body) VALUES ($1, $2, $3, $4)',
     [gameWord, uid, authorUsername, trimmed],
   );
 }
@@ -74,7 +74,7 @@ export async function readChatHistory(
   const capped = Math.max(1, Math.min(CHAT_HISTORY_LIMIT, Math.floor(limit)));
   await ensureSchema();
   const result = await getPool().query(
-    'SELECT id, author_uid, author_username, body, created_at FROM pokox_chat_messages WHERE game_word = $1 ORDER BY created_at DESC, id DESC LIMIT $2',
+    'SELECT id, author_uid, author_username, body, created_at FROM portal.pokox_chat_messages WHERE game_word = $1 ORDER BY created_at DESC, id DESC LIMIT $2',
     [gameWord, capped],
   );
   const rows = result.rows as Array<{
