@@ -1,3 +1,8 @@
+// OD-8 D2 — Session route. GET is unchanged (same contract). POST now
+// requires a FULLY VERIFIED Firebase ID token: signature against Google's
+// public keys, expiry, audience, issuer, subject. The username-only path is
+// gone — no session is issued on an unverified identity. Response contracts
+// (shapes, error field) are unchanged; failure modes are distinct and honest.
 import { NextResponse } from 'next/server';
 import {
   createSessionToken,
@@ -5,7 +10,12 @@ import {
   SESSION_COOKIE_NAME,
 } from '@/lib/auth/session';
 import { isSameOriginRequest } from '@/lib/security/csrf';
-import { ensureAccount, readAvatarColors, readWallet } from '@/lib/server/store';
+import { readAvatarColors, readWallet } from '@/lib/server/store';
+import { resolveVerifiedAccount } from '@/lib/server/account-link';
+import {
+  FirebaseVerificationError,
+  verifyFirebaseIdToken,
+} from '@/lib/server/firebase-verify';
 import { DEFAULT_AVATAR } from '@/lib/player/avatar';
 
 export async function GET() {
@@ -35,49 +45,73 @@ export async function GET() {
   });
 }
 
+function errorFor(code: string): { status: number; message: string } {
+  switch (code) {
+    case 'missing-token':
+      return { status: 400, message: 'Sign-in token missing.' };
+    case 'malformed-token':
+      return { status: 400, message: 'Sign-in token is malformed.' };
+    case 'invalid-signature':
+      return { status: 401, message: 'Sign-in token failed verification.' };
+    case 'expired-token':
+      return { status: 401, message: 'Session expired — sign in again.' };
+    case 'invalid-audience':
+    case 'invalid-issuer':
+      return { status: 401, message: 'Sign-in token was not issued for this app.' };
+    case 'invalid-subject':
+      return { status: 401, message: 'Sign-in token has no subject.' };
+    default:
+      // Non-rejection failure (env/config/Google unreachable): honest 502,
+      // never a session.
+      return { status: 502, message: 'Identity service unavailable.' };
+  }
+}
+
 export async function POST(req: Request) {
   if (!isSameOriginRequest(req)) {
     return NextResponse.json({ error: 'Cross-origin request blocked.' }, { status: 403 });
   }
 
-  let body: { username?: unknown; password?: unknown; mode?: unknown; ageConfirmed?: unknown } = {};
+  let body: { idToken?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const rawUsername = typeof body.username === 'string' ? body.username.trim() : '';
-  if (rawUsername.length < 3 || rawUsername.length > 32) {
-    return NextResponse.json(
-      { error: 'Username or email must be 3–32 characters.' },
-      { status: 400 },
-    );
+  if (typeof body.idToken !== 'string') {
+    return NextResponse.json({ error: 'Sign-in token missing.' }, { status: 400 });
   }
 
-  const rawPassword = typeof body.password === 'string' ? body.password : '';
-  if (rawPassword.length < 6 || rawPassword.length > 128) {
-    return NextResponse.json(
-      { error: 'Password must be 6–128 characters.' },
-      { status: 400 },
-    );
+  let claims;
+  try {
+    claims = await verifyFirebaseIdToken(body.idToken);
+  } catch (err) {
+    if (err instanceof FirebaseVerificationError) {
+      const { status, message } = errorFor(err.code);
+      return NextResponse.json({ error: message }, { status });
+    }
+    const { status, message } = errorFor('unavailable');
+    return NextResponse.json({ error: message }, { status: 502 });
   }
 
-  if (body.mode === 'signup' && body.ageConfirmed !== true) {
-    return NextResponse.json(
-      { error: 'You must confirm you are 13+ to create an online account.' },
-      { status: 403 },
-    );
+  // Display username: the verified email's local part (emails are unique per
+  // Firebase user). The client never supplies it.
+  const email = claims.email ?? `${claims.sub}@users.pokox.local`;
+  const username = email.split('@')[0].slice(0, 32) || claims.sub.slice(0, 32);
+
+  // Resolve (or claim/upgrade/create) the canonical account row for this
+  // verified identity. Throws only on infrastructure failure -> 502.
+  try {
+    await resolveVerifiedAccount(claims.sub, username);
+  } catch {
+    return NextResponse.json({ error: 'Identity service unavailable.' }, { status: 502 });
   }
 
-  // Store-backed: the account row is provisioned (or adopted) at signup so
-  // the signed token resolves to a canonical account on every later request.
-  await ensureAccount(rawUsername);
-
-  const token = createSessionToken(rawUsername);
+  const token = createSessionToken(username);
   const res = NextResponse.json({
     authenticated: true,
-    user: { username: rawUsername },
+    user: { username },
   });
 
   res.cookies.set(SESSION_COOKIE_NAME, token, {

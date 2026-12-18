@@ -38,6 +38,29 @@ vi.mock('@/lib/server/store', () => ({
   removeFriend: vi.fn(async () => true),
 }));
 
+vi.mock('@/lib/server/account-link', () => ({
+  resolveVerifiedAccount: vi.fn(async () => ({ userId: 'u-1', firebaseUid: 'fb-amy', username: 'amy' })),
+}));
+
+// OD-8 D2: the verifier is mocked; tests drive the accepted path and every
+// rejection code through the route's real mapping.
+let verifyResult: unknown = null;
+vi.mock('@/lib/server/firebase-verify', () => {
+  class FirebaseVerificationError extends Error {
+    constructor(public readonly code: string) {
+      super(code);
+    }
+  }
+  return {
+    FirebaseVerificationError,
+    verifyFirebaseIdToken: vi.fn(async () => {
+      if (verifyResult === 'unavailable') throw new Error('FIREBASE_PROJECT_ID is not set');
+      if (verifyResult instanceof Error) throw verifyResult;
+      return verifyResult;
+    }),
+  };
+});
+
 let purchaseOutcome: (...args: unknown[]) => Promise<{ ok: boolean; error?: string }> = async () => ({ ok: true });
 let listedFriends: unknown[] = [];
 let addFriendResult: 'added' | 'exists' | 'self' = 'added';
@@ -47,6 +70,7 @@ import { GET as walletGET } from '@/app/api/player/wallet/route';
 import { GET as avatarGET, POST as avatarPOST } from '@/app/api/player/avatar/route';
 import { GET as invGET, POST as invPOST } from '@/app/api/player/inventory/route';
 import { GET as socialGET, POST as socialPOST } from '@/app/api/player/social/route';
+import { FirebaseVerificationError } from '@/lib/server/firebase-verify';
 
 function jsonReq(url: string, body: unknown, init: RequestInit = {}): Request {
   return new Request(url, {
@@ -63,6 +87,7 @@ beforeEach(() => {
   purchaseOutcome = async () => ({ ok: true });
   listedFriends = [];
   addFriendResult = 'added';
+  verifyResult = null;
 });
 
 // -- /api/auth/session -------------------------------------------------------
@@ -93,8 +118,16 @@ describe('GET /api/auth/session', () => {
 });
 
 describe('POST /api/auth/session', () => {
-  it('valid sign-in: golden shape, sets the session cookie', async () => {
-    const res = await authPOST(jsonReq('http://x/api/auth/session', { username: 'amy', password: 'hunter22' }));
+  it('verified token sign-in: golden shape, sets the session cookie', async () => {
+    verifyResult = {
+      iss: 'https://securetoken.google.com/test-project',
+      aud: 'test-project',
+      sub: 'fb-amy',
+      exp: Math.floor(Date.now() / 1000) + 3600,
+      iat: Math.floor(Date.now() / 1000),
+      email: 'amy@pokox.dev',
+    };
+    const res = await authPOST(jsonReq('http://x/api/auth/session', { idToken: 'token.from.firebase' }));
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({ authenticated: true, user: { username: 'amy' } });
     const setCookie = res.headers.get('set-cookie') ?? '';
@@ -102,21 +135,39 @@ describe('POST /api/auth/session', () => {
     expect(setCookie).toContain('Max-Age=604800');
   });
 
-  it('error strings are byte-identical to the cookie era', async () => {
-    const short = await authPOST(jsonReq('http://x/api/auth/session', { username: 'ab', password: 'hunter22' }));
-    expect(short.status).toBe(400);
-    await expect(short.json()).resolves.toEqual({ error: 'Username or email must be 3–32 characters.' });
+  it('missing token: 400 with the honest error', async () => {
+    const missing = await authPOST(jsonReq('http://x/api/auth/session', {}));
+    expect(missing.status).toBe(400);
+    await expect(missing.json()).resolves.toEqual({ error: 'Sign-in token missing.' });
+  });
 
-    const pw = await authPOST(jsonReq('http://x/api/auth/session', { username: 'amy', password: 'abc' }));
-    expect(pw.status).toBe(400);
-    await expect(pw.json()).resolves.toEqual({ error: 'Password must be 6–128 characters.' });
+  it('every rejection maps to its distinct, honest error', async () => {
+    const cases: Array<[Error, number, string]> = [
+      [new FirebaseVerificationError('malformed-token'), 400, 'Sign-in token is malformed.'],
+      [new FirebaseVerificationError('invalid-signature'), 401, 'Sign-in token failed verification.'],
+      [new FirebaseVerificationError('expired-token'), 401, 'Session expired — sign in again.'],
+      [new FirebaseVerificationError('invalid-audience'), 401, 'Sign-in token was not issued for this app.'],
+      [new FirebaseVerificationError('invalid-issuer'), 401, 'Sign-in token was not issued for this app.'],
+      [new FirebaseVerificationError('invalid-subject'), 401, 'Sign-in token has no subject.'],
+    ];
+    for (const [error, status, message] of cases) {
+      verifyResult = error;
+      const res = await authPOST(jsonReq('http://x/api/auth/session', { idToken: 'token' }));
+      expect(res.status).toBe(status);
+      await expect(res.json()).resolves.toEqual({ error: message });
+    }
+  });
 
-    const age = await authPOST(jsonReq('http://x/api/auth/session', { username: 'amy', password: 'hunter22', mode: 'signup' }));
-    expect(age.status).toBe(403);
-    await expect(age.json()).resolves.toEqual({ error: 'You must confirm you are 13+ to create an online account.' });
+  it('verifier infrastructure failure: 502, never a session', async () => {
+    verifyResult = 'unavailable';
+    const res = await authPOST(jsonReq('http://x/api/auth/session', { idToken: 'token' }));
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toEqual({ error: 'Identity service unavailable.' });
+  });
 
+  it('cross-origin requests stay blocked', async () => {
     sameOrigin = false;
-    const csrf = await authPOST(jsonReq('http://x/api/auth/session', { username: 'amy', password: 'hunter22' }));
+    const csrf = await authPOST(jsonReq('http://x/api/auth/session', { idToken: 'token' }));
     sameOrigin = true;
     expect(csrf.status).toBe(403);
     await expect(csrf.json()).resolves.toEqual({ error: 'Cross-origin request blocked.' });
