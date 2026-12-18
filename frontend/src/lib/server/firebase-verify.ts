@@ -115,15 +115,11 @@ function extractSpkiFromCert(cert: Uint8Array): Uint8Array {
     cursor = first.end;
     first = readDerTlv(cert, cursor);
   }
-  // serialNumber (INTEGER), signature (SEQUENCE), issuer (SEQUENCE),
-  // validity (SEQUENCE), subject (SEQUENCE), then subjectPublicKeyInfo.
+  // `first` is serialNumber. FIVE children follow it before
+  // subjectPublicKeyInfo: signature, issuer, validity, subject, SPKI.
+  // (Verified byte-identical against `openssl x509 -pubkey` ground truth.)
   let node = first;
   for (let i = 0; i < 5; i += 1) {
-    cursor = node.end;
-    node = readDerTlv(cert, cursor);
-  }
-  // `node` is now serialNumber; four more children follow it before SPKI.
-  for (let i = 0; i < 4; i += 1) {
     cursor = node.end;
     node = readDerTlv(cert, cursor);
   }
