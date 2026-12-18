@@ -43,6 +43,7 @@ vi.mock('@/lib/server/pg', () => ({
   getPool: () => ({ query: fakeQuery }),
   ensureSchema: async () => undefined,
   resetPoolForTests: () => undefined,
+  withFreshRead: async <T,>(fn: (c: { query: typeof fakeQuery }) => Promise<T>) => fn({ query: fakeQuery }),
 }));
 
 import {

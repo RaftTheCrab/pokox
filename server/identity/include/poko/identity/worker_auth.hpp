@@ -140,12 +140,13 @@ public:
     if (header_s.empty() || payload_s.empty() || sig_s.empty()) return {std::nullopt, FirebaseTokenError::Code::malformed};
 
     // Header: alg must be RS256 (never "none", never HS256) and a kid must
-    // name the signing key.
+    // name the signing key. An empty kid names nothing — OD-1 D1.
     std::vector<std::uint8_t> header_json;
     if (!base64url_decode(header_s, header_json)) return {std::nullopt, FirebaseTokenError::Code::malformed};
     const std::string header(header_json.begin(), header_json.end());
     if (header.find("\"alg\":\"RS256\"") == std::string::npos) return {std::nullopt, FirebaseTokenError::Code::bad_header};
-    if (header.find("\"kid\":\"") == std::string::npos) return {std::nullopt, FirebaseTokenError::Code::bad_header};
+    const std::size_t kid_at = header.find("\"kid\":\"");
+    if (kid_at == std::string::npos || header[kid_at + 7] == '"') return {std::nullopt, FirebaseTokenError::Code::bad_header};
 
     // Signature over the exact signing input, before any claim is trusted.
     std::vector<std::uint8_t> signature;

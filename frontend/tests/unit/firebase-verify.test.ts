@@ -62,7 +62,7 @@ vi.mock('global-fetch', () => ({}));
 const fetchMock = vi.fn(async () => ({
   ok: true,
   status: 200,
-  json: async () => ({ [KID]: spkiPem(publicKey) }),
+  json: async (): Promise<Record<string, string>> => ({ [KID]: spkiPem(publicKey) }),
 }));
 vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch);
 

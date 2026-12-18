@@ -1617,6 +1617,9 @@ target_compile_features(pokox_identity_postgres_account_store_test PRIVATE cxx_s
 set_target_properties(pokox_identity_postgres_account_store_test PROPERTIES CXX_EXTENSIONS OFF)
 if(WIN32)
   target_link_libraries(pokox_identity_postgres_account_store_test PRIVATE ws2_32 secur32 crypt32)
+elseif(POKO_WITH_OPENSSL)
+  # Same transport as pokox_host: the pg wire client's TLS needs the link.
+  target_link_libraries(pokox_identity_postgres_account_store_test PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 endif()
 add_test(NAME pokox_identity_postgres_account_store_test COMMAND pokox_identity_postgres_account_store_test)
 set_tests_properties(pokox_identity_postgres_account_store_test PROPERTIES TIMEOUT 60)
@@ -1629,6 +1632,8 @@ target_compile_features(pokox_migrate PRIVATE cxx_std_20)
 set_target_properties(pokox_migrate PROPERTIES CXX_EXTENSIONS OFF)
 if(WIN32)
   target_link_libraries(pokox_migrate PRIVATE ws2_32 secur32 crypt32)
+elseif(POKO_WITH_OPENSSL)
+  target_link_libraries(pokox_migrate PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 endif()
 
 # P2: persistence probe — seed in one process, verify in another; a passing
@@ -1640,6 +1645,8 @@ target_compile_features(pokox_persist_probe PRIVATE cxx_std_20)
 set_target_properties(pokox_persist_probe PROPERTIES CXX_EXTENSIONS OFF)
 if(WIN32)
   target_link_libraries(pokox_persist_probe PRIVATE ws2_32 secur32 crypt32)
+elseif(POKO_WITH_OPENSSL)
+  target_link_libraries(pokox_persist_probe PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 endif()
 
 # NET-01: UDP socket echo (two endpoints, exact-byte round-trip).
@@ -1723,13 +1730,19 @@ add_test(NAME pokox_authority_session_test COMMAND pokox_authority_session_test)
 set_tests_properties(pokox_authority_session_test PROPERTIES TIMEOUT 15)
 
 # BAK-03: Firebase token verification at the Worker plus the 30-minute
-# session ticket with 5-minute HMAC key rotation (spec 17).
+# session ticket with 5-minute HMAC key rotation (spec 17). Under
+# POKO_WITH_OPENSSL the same binary also exercises the real RSA layer
+# (OD-1 D1): tokens signed with the embedded test keypair through the
+# production OpenSslRsaVerify.
 add_executable(pokox_identity_worker_auth_test
   server/identity/tests/unit/worker_auth_test.cpp)
 target_include_directories(pokox_identity_worker_auth_test
-  PRIVATE server/identity/include server/net/include)
+  PRIVATE server/identity/include server/identity/tests server/net/include)
 target_compile_features(pokox_identity_worker_auth_test PRIVATE cxx_std_20)
 set_target_properties(pokox_identity_worker_auth_test PROPERTIES CXX_EXTENSIONS OFF)
+if(POKO_WITH_OPENSSL)
+  target_link_libraries(pokox_identity_worker_auth_test PRIVATE OpenSSL::Crypto)
+endif()
 add_test(NAME pokox_identity_worker_auth_test COMMAND pokox_identity_worker_auth_test)
 set_tests_properties(pokox_identity_worker_auth_test PROPERTIES TIMEOUT 15)
 
@@ -1856,7 +1869,7 @@ add_executable(pokox_host_test
   server/host/tests/unit/host_test.cpp)
 target_include_directories(pokox_host_test
   PRIVATE server/host/include server/authority/include server/matchmaker/include
-          server/net/include server/identity/include mute/include)
+          server/net/include server/identity/include server/identity/tests mute/include)
 target_compile_features(pokox_host_test PRIVATE cxx_std_20)
 set_target_properties(pokox_host_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(pokox_host_test PRIVATE poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
@@ -1964,7 +1977,7 @@ add_executable(pokox_client_control_test
   client/windows/net/control/tests/unit/session_client_test.cpp)
 target_include_directories(pokox_client_control_test
   PRIVATE server/host/include server/authority/include server/matchmaker/include
-          server/net/include server/identity/include mute/include)
+          server/net/include server/identity/include server/identity/tests mute/include)
 target_link_libraries(pokox_client_control_test
   PRIVATE poko_client_control poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
 target_compile_features(pokox_client_control_test PRIVATE cxx_std_20)
@@ -1976,7 +1989,7 @@ add_executable(pokox_client_reconnect_test
   client/windows/net/control/tests/unit/session_reconnect_test.cpp)
 target_include_directories(pokox_client_reconnect_test
   PRIVATE server/host/include server/authority/include server/matchmaker/include
-          server/net/include server/identity/include mute/include)
+          server/net/include server/identity/include server/identity/tests mute/include)
 target_link_libraries(pokox_client_reconnect_test
   PRIVATE poko_client_control poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
 target_compile_features(pokox_client_reconnect_test PRIVATE cxx_std_20)
@@ -1989,16 +2002,24 @@ set_tests_properties(pokox_client_reconnect_test PROPERTIES TIMEOUT 30)
 # driven by two real SessionClients: sign in, join, per-slot writes, shared
 # snapshots, and kill + RECONNECT (session, nonce) seat recovery. ctest hands
 # the test the host binary path, so CI needs no extra wiring.
-add_executable(pokox_two_client_e2e
-  server/host/tests/e2e/two_client_e2e.cpp)
-target_include_directories(pokox_two_client_e2e
-  PRIVATE server/net/include)
-target_link_libraries(pokox_two_client_e2e PRIVATE poko_client_control)
-target_compile_features(pokox_two_client_e2e PRIVATE cxx_std_20)
-set_target_properties(pokox_two_client_e2e PROPERTIES CXX_EXTENSIONS OFF)
-add_test(NAME pokox_two_client_e2e
-  COMMAND pokox_two_client_e2e $<TARGET_FILE:pokox_host>)
-set_tests_properties(pokox_two_client_e2e PROPERTIES TIMEOUT 120)
+# OD-1 D1: sign-in now carries real Firebase ID tokens, so both ends need the
+# RSA layer: the spawned host verifies through OpenSslRsaVerify (its key set
+# handed over as a --firebase-certs metadata file) and the test signs with
+# the embedded keypair. That is only possible in a POKO_WITH_OPENSSL build —
+# a host without OpenSSL fails every sign-in closed — so the target (and its
+# ctest entry) exist only there; the OpenSSL CI job runs it.
+if(POKO_WITH_OPENSSL)
+  add_executable(pokox_two_client_e2e
+    server/host/tests/e2e/two_client_e2e.cpp)
+  target_include_directories(pokox_two_client_e2e
+    PRIVATE server/net/include server/identity/include server/identity/tests)
+  target_link_libraries(pokox_two_client_e2e PRIVATE poko_client_control OpenSSL::Crypto)
+  target_compile_features(pokox_two_client_e2e PRIVATE cxx_std_20)
+  set_target_properties(pokox_two_client_e2e PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_two_client_e2e
+    COMMAND pokox_two_client_e2e $<TARGET_FILE:pokox_host>)
+  set_tests_properties(pokox_two_client_e2e PROPERTIES TIMEOUT 120)
+endif()
 
 add_executable(pokox_matchmaker_match_queue_test
   server/matchmaker/tests/unit/match_queue_test.cpp)

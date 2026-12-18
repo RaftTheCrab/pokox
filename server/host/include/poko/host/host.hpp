@@ -16,8 +16,11 @@
 // Wire protocol (demo transport; TLS termination at the VPS is DEMO-02):
 //
 //   Control plane — plain ASCII datagrams, one verb per datagram:
-//     SIGNIN <firebase_uid>
+//     SIGNIN <firebase-id-token>
 //       -> "OK SIGNIN <user_id>" | "ERR <reason>"
+//       (the token is a verified Firebase ID token — see handle_sign_in;
+//        any rejected or unconfigured sign-in answers a generic "ERR" that
+//        never echoes the claim)
 //     JOIN <request_id> [version]
 //       -> "OK JOIN <session> <slot> <version> <nonce> <mac_hex> <tick>"
 //        | "WAKING <slot>" | "QUEUED <position> <eta>" | "ERR <reason>"
@@ -55,6 +58,7 @@
 #include "poko/host/rule_runner.hpp"
 #include "poko/identity/account_store_selector.hpp"
 #include "poko/identity/sign_in.hpp"
+#include "poko/identity/worker_auth.hpp"
 #include "poko/matchmaker/allocator.hpp"
 #include "poko/matchmaker/match_queue.hpp"
 #include "poko/matchmaker/reconnect.hpp"
@@ -66,8 +70,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <deque>
+#include <functional>
 #include <limits>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -114,6 +120,14 @@ struct HostConfig {
   std::string ticket_secret;        // required; fail closed when empty
   authority::PkbSchema schema;
   std::string rule_source;          // optional Mute rule module (fn tick(n: i32) -> i32)
+  // OD-1 D1: verified SIGNIN. The wire form is `SIGNIN <firebase-id-token>`;
+  // the token must carry the Firebase project's claims, a signature that
+  // rsa_verify accepts, and exp/iat (unix seconds — real tokens, unlike the
+  // tick-derived session clock, so the wall clock is injected). Any missing
+  // piece fails every SIGNIN closed: there is no unverified fallback.
+  std::string firebase_project_id;
+  identity::FirebaseTokenVerifier::RsaVerify rsa_verify;
+  std::function<std::int64_t()> unix_now;
 };
 
 struct Outgoing {
@@ -124,6 +138,12 @@ struct Outgoing {
 // P3 D1: chat is bounded on the wire - the sanitized remainder after the
 // CHAT verb, control characters already stripped.
 inline constexpr std::size_t kMaxChatChars = 256;
+
+// OD-1 D1: a real Firebase ID token is a roughly kilobyte JWS — far over the
+// text tokenizer's 128-char token cap — so SIGNIN parses the raw remainder
+// after the verb (the CHAT precedent). Tokens over this bound are refused,
+// never parsed.
+inline constexpr std::size_t kMaxSignInTokenChars = 4096;
 
 // P3 D1: presence refresh cadence to the control plane, matching the
 // slot-heartbeat period in main.cpp.
@@ -162,6 +182,12 @@ public:
         reconnect_(registry_, signer_),
         allocator_(/*latency_weight=*/1.0, /*load_penalty=*/1.0, /*platform_ccu_now=*/0),
         next_session_id_(first_session_id) {
+    if (!cfg_.firebase_project_id.empty() && cfg_.rsa_verify && cfg_.unix_now) {
+      // OD-1 D1: the token verifier exists only fully configured; an
+      // unconfigured host refuses every SIGNIN (fail closed) instead of
+      // trusting any claim.
+      token_verifier_.emplace(cfg_.firebase_project_id, cfg_.rsa_verify);
+    }
     if (!cfg_.rule_source.empty()) {
       (void)rule_runner_.load(cfg_.rule_source);
     }
@@ -419,6 +445,43 @@ private:
 
   // ---- text (control plane) ----------------------------------------------
 
+  // OD-1 D1: SIGNIN carries a Firebase ID token, verified before any account
+  // is touched. The token rides the raw remainder after the verb (the CHAT
+  // precedent — a real JWS is over the tokenizer's 128-char cap). A rejected
+  // or unconfigured sign-in is a generic "ERR sign-in" that never echoes the
+  // claim, and creates no peer record, no presence transition and no account
+  // row. Empty/absent credentials keep the historical "ERR missing-uid".
+  [[nodiscard]] std::vector<std::uint8_t> handle_sign_in(const std::string& peer_key,
+                                                         std::string_view raw_token) {
+    while (!raw_token.empty() && (raw_token.front() == ' ' || raw_token.front() == '\t' ||
+                                  raw_token.front() == '\n' || raw_token.front() == '\r'))
+      raw_token.remove_prefix(1);
+    while (!raw_token.empty() && (raw_token.back() == ' ' || raw_token.back() == '\t' ||
+                                  raw_token.back() == '\n' || raw_token.back() == '\r'))
+      raw_token.remove_suffix(1);
+    if (raw_token.empty()) return bytes_of("ERR missing-uid");
+    if (!token_verifier_ || !cfg_.unix_now) return bytes_of("ERR sign-in"); // unconfigured: fail closed
+    if (raw_token.size() > kMaxSignInTokenChars) return bytes_of("ERR sign-in");
+    const auto result = token_verifier_->verify(raw_token, cfg_.unix_now());
+    if (!result.token) return bytes_of("ERR sign-in"); // generic; never echoes the claim
+    identity::FirebaseIdentity id;
+    id.uid = result.token->uid;
+    id.email = result.token->email;
+    id.display_name = result.token->display_name;
+    try {
+      const auto record = sign_in_.sign_in(id);
+      Peer& p = peers_[peer_key]; // signed-in peers get (or keep) a record
+      p.user_id = record.user_id;
+      // P3 D1: sign-in is a presence transition - unless a held seat (a
+      // dropped socket waiting for RECONNECT) already says in-game.
+      if (presence_.find(record.user_id) == presence_.end())
+        queue_presence(record.user_id, "online", "", 0);
+      return bytes_of("OK SIGNIN " + record.user_id);
+    } catch (const std::exception&) {
+      return bytes_of("ERR sign-in"); // generic; never echoes the claim
+    }
+  }
+
   [[nodiscard]] std::vector<std::uint8_t> handle_text(const std::string& peer_key, std::string_view text,
                                                       std::uint64_t now_sec) {
     // Leading whitespace is insignificant for every verb (tokenize skips it).
@@ -432,29 +495,16 @@ private:
     if (text.substr(0, verb_end) == "CHAT")
       return handle_chat(peer_key,
                          verb_end == std::string_view::npos ? std::string_view{} : text.substr(verb_end + 1));
+    // OD-1 D1: same exception as CHAT - the credential after SIGNIN is a
+    // ~1 KB JWS, so it must never pass through tokenize()'s caps.
+    if (text.substr(0, verb_end) == "SIGNIN")
+      return handle_sign_in(peer_key,
+                            verb_end == std::string_view::npos ? std::string_view{} : text.substr(verb_end + 1));
     const auto tok = tokenize(text);
     if (tok.empty()) return {};
     const std::string_view verb = tok[0];
 
     if (verb == "PING") return bytes_of("OK PONG");
-
-    if (verb == "SIGNIN") {
-      if (tok.size() < 2 || tok[1].empty()) return bytes_of("ERR missing-uid");
-      identity::FirebaseIdentity id;
-      id.uid.assign(tok[1]);
-      try {
-        const auto record = sign_in_.sign_in(id);
-        Peer& p = peers_[peer_key]; // signed-in peers get (or keep) a record
-        p.user_id = record.user_id;
-        // P3 D1: sign-in is a presence transition - unless a held seat (a
-        // dropped socket waiting for RECONNECT) already says in-game.
-        if (presence_.find(record.user_id) == presence_.end())
-          queue_presence(record.user_id, "online", "", 0);
-        return bytes_of("OK SIGNIN " + record.user_id);
-      } catch (const std::exception&) {
-        return bytes_of("ERR sign-in"); // generic; never echoes the claim
-      }
-    }
 
     if (verb == "JOIN") {
       auto pit = peers_.find(peer_key);
@@ -1070,6 +1120,9 @@ private:
   // Postgres (durable, P2); unset -> in-memory (local dev / CI, pre-P2 shape).
   identity::AccountStoreSelector accounts_;
   identity::SignInService sign_in_{accounts_.store()};
+  // OD-1 D1: set only when cfg_ carries a full Firebase verification config;
+  // otherwise handle_sign_in fails every attempt closed.
+  std::optional<identity::FirebaseTokenVerifier> token_verifier_;
   std::vector<std::uint32_t> slot_ids_;
   std::uint64_t next_session_id_;
   std::uint64_t next_join_salt_ = 0;

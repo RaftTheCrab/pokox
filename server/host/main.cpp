@@ -2,6 +2,7 @@
 //
 //   pokox_host [--port N] [--ws-port N] [--tick-hz N] [--slots N]
 //              [--schema file.pkb] [--secret S]
+//              [--firebase-project P] [--firebase-certs file]
 //
 // --secret (or $POKO_TICKET_SECRET) is required: the HMAC ticket signer
 // fails closed on an empty secret, and the host refuses to start without
@@ -12,6 +13,10 @@
 // its network allows. This file only owns sockets, timing and logging.
 #include "poko/host/host.hpp"
 #include "poko/host/ws_host.hpp"
+
+#if defined(POKO_WITH_OPENSSL)
+#include "poko/identity/firebase_rsa.hpp"
+#endif
 
 #include "poko/net/tcp_socket.hpp"
 #include "poko/net/udp_echo.hpp"
@@ -129,6 +134,7 @@ int main(int argc, char** argv) {
   poko::host::HostConfig cfg;
   std::string schema_path;
   std::string rule_path;
+  std::string certs_path;
 
   std::uint16_t port = 7777;
   std::uint16_t ws_port = 7778; // 0 disables the WebSocket listener
@@ -171,6 +177,11 @@ int main(int argc, char** argv) {
       if (rule_path.empty()) { std::cerr << "--rule needs a path\n"; return 2; }
     } else if (arg == "--secret") {
       cfg.ticket_secret = next();
+    } else if (arg == "--firebase-project") {
+      cfg.firebase_project_id = next();
+    } else if (arg == "--firebase-certs") {
+      certs_path = next();
+      if (certs_path.empty()) { std::cerr << "--firebase-certs needs a path\n"; return 2; }
     } else if (arg == "--control-host") {
       control_host = next();
     } else if (arg == "--control-port") {
@@ -180,7 +191,8 @@ int main(int argc, char** argv) {
       slot_id = next();
     } else if (arg == "--help" || arg == "-h") {
       std::cout << "usage: pokox_host [--port N] [--ws-port N] [--tick-hz N] [--slots N]"
-                   " [--schema file] [--rule file] [--secret S]   (secret falls back to $POKO_TICKET_SECRET,"
+                   " [--schema file] [--rule file] [--secret S] [--firebase-project P] [--firebase-certs file]"
+                   "   (secret falls back to $POKO_TICKET_SECRET, project to $POKO_FIREBASE_PROJECT_ID;"
                    " --ws-port 0 disables the WebSocket listener)\n";
       return 0;
     } else {
@@ -206,6 +218,54 @@ int main(int argc, char** argv) {
                  "(the signer fails closed without one).\n";
     return 2;
   }
+
+  // OD-1 D1: verified SIGNIN. The Firebase project id comes from
+  // --firebase-project or $POKO_FIREBASE_PROJECT_ID; when it is unset the
+  // host starts but refuses every SIGNIN (fail closed), because there is no
+  // unverified fallback to fall back to.
+  if (cfg.firebase_project_id.empty()) {
+#ifdef _MSC_VER
+    char* env = nullptr;
+    std::size_t env_len = 0;
+    if (_dupenv_s(&env, &env_len, "POKO_FIREBASE_PROJECT_ID") == 0 && env) {
+      cfg.firebase_project_id = env;
+      std::free(env);
+    }
+#else
+    if (const char* env = std::getenv("POKO_FIREBASE_PROJECT_ID")) cfg.firebase_project_id = env;
+#endif
+  }
+  // Tokens carry unix exp/iat (and the cert cache ages in unix time), which
+  // the tick-derived session clock does not know about — inject the real one.
+  cfg.unix_now = [] {
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
+  };
+#if defined(POKO_WITH_OPENSSL)
+  if (!cfg.firebase_project_id.empty()) {
+    if (certs_path.empty()) {
+      // Production: Google's rotating signing keys over verified TLS.
+      cfg.rsa_verify = poko::identity::OpenSslRsaVerify(poko::identity::fetch_google_certs_https, cfg.unix_now);
+    } else {
+      // Test/offline override: the same metadata document from a local file
+      // (the e2e test hands the spawned host its issuer's public key).
+      cfg.rsa_verify = poko::identity::OpenSslRsaVerify(
+          [certs_path](poko::identity::CertMap& out) {
+            std::ifstream in(certs_path, std::ios::binary);
+            if (!in) return false;
+            std::stringstream ss;
+            ss << in.rdbuf();
+            return poko::identity::parse_cert_map_json(ss.str(), out);
+          },
+          cfg.unix_now);
+    }
+  }
+#else
+  if (!cfg.firebase_project_id.empty()) {
+    std::cerr << "warning: SIGNIN disabled - this build has no OpenSSL (POKO_WITH_OPENSSL=OFF), so no token "
+                 "can be verified; every sign-in fails closed\n";
+  }
+#endif
 
   if (!schema_path.empty()) {
     std::ifstream in(schema_path, std::ios::binary);
@@ -253,6 +313,11 @@ int main(int argc, char** argv) {
             << " port=" << port << " tick_hz=" << host.config().tick_hz
             << " slots=" << host.config().platform_slots << " fields=" << schema.fields.size() << "\n";
   std::cout << "pokox host: account store: " << host.account_store_name() << "\n";
+  std::cout << "pokox host: sign-in: "
+            << (!host.config().firebase_project_id.empty() && host.config().rsa_verify
+                    ? "verified Firebase ID tokens (project " + host.config().firebase_project_id + ")"
+                    : std::string("DISABLED - every SIGNIN fails closed (configure --firebase-project / $POKO_FIREBASE_PROJECT_ID)"))
+            << "\n";
   for (std::size_t i = 0; i < schema.fields.size(); ++i)
     std::cout << "  field " << (i + 1) << ": " << schema.fields[i].name << "\n";
   std::cout << "listening on udp/" << port << "\n";

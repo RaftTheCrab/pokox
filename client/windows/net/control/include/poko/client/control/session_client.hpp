@@ -49,7 +49,12 @@ public:
 
   // Text verbs. Each waits up to `timeout_ms` for the reply that is not a tick
   // broadcast. Empty string means the server stayed silent.
-  std::string sign_in(const std::string& firebase_uid, int timeout_ms = 4000);
+  //
+  // OD-1 D1: sign_in carries the Firebase ID token (a verified-identity JWS),
+  // not a bare uid — the host verifies it and rejects anything else. The
+  // client gets the token from the portal sign-in handoff; it never mints
+  // credentials itself.
+  std::string sign_in(const std::string& id_token, int timeout_ms = 4000);
   std::string join(const std::string& request_id, int timeout_ms = 4000);
   std::string request_state(int timeout_ms = 4000);
   std::string send_leave(int timeout_ms = 4000);

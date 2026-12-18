@@ -17,11 +17,12 @@
 // pool is safe and is used instead.
 // All statements across the store layer are parameterized — values are never
 // concatenated into SQL strings.
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { K_PORTAL_MIGRATION_SQL } from './migration-0003';
 import { K_PORTAL_MIGRATION_SQL as K_PORTAL_MIGRATION_0004_SQL } from './migration-0004';
 import { K_PORTAL_MIGRATION_SQL as K_PORTAL_MIGRATION_0005_SQL } from './migration-0005';
+import { K_PORTAL_MIGRATION_SQL as K_PORTAL_MIGRATION_0006_SQL } from './migration-0006';
 
 type CfContext = {
   env?: { HYPERDRIVE?: { connectionString?: string } };
@@ -88,6 +89,7 @@ const PORTAL_MIGRATIONS: ReadonlyArray<{ version: number; sql: string }> = [
   { version: 3, sql: K_PORTAL_MIGRATION_SQL },
   { version: 4, sql: K_PORTAL_MIGRATION_0004_SQL },
   { version: 5, sql: K_PORTAL_MIGRATION_0005_SQL },
+  { version: 6, sql: K_PORTAL_MIGRATION_0006_SQL },
 ];
 
 /**
@@ -98,12 +100,45 @@ const PORTAL_MIGRATIONS: ReadonlyArray<{ version: number; sql: string }> = [
 async function appliedMigrationVersions(): Promise<Set<number>> {
   try {
     const res = await getPool().query<{ version: number }>(
-      'SELECT version FROM pokox_schema_migrations WHERE version >= 3 AND version <= 5',
+      'SELECT version FROM pokox_schema_migrations WHERE version >= 3 AND version <= 6',
     );
     return new Set(res.rows.map((row) => Number(row.version)));
   } catch (err) {
     if ((err as { code?: string }).code === '42P01') return new Set();
     throw err;
+  }
+}
+
+/**
+ * Runs `fn` inside an explicit transaction. Hyperdrive's managed query cache
+ * (on by default; not disableable with the current API-token permissions)
+ * serves pooled statements from a snapshot keyed on query text — repeated
+ * identical SELECTs returned results that predated rows created seconds
+ * earlier (OD-8: "account resolution failed" on every authenticated GET after
+ * a successful sign-in POST; the fresh INSERT's row was invisible to the
+ * same-text SELECT). workerd statements inside an explicit transaction always
+ * hit the origin — diagnostic-confirmed 2026-12-18 (plain SELECT and a
+ * comment-busting variant both served stale results; the transaction-wrapped
+ * read saw the fresh row). All freshness-critical reads — anything that must
+ * observe rows written moments earlier, or whose staleness corrupts an
+ * adopt-or-create flow — go through this helper.
+ */
+export async function withFreshRead<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // connection already gone; nothing to roll back
+    }
+    throw err;
+  } finally {
+    client.release();
   }
 }
 

@@ -10,6 +10,7 @@ import {
   SESSION_COOKIE_NAME,
 } from '@/lib/auth/session';
 import { isSameOriginRequest } from '@/lib/security/csrf';
+import { clientIpFrom, enforceRateLimit } from '@/lib/security/rate-limit';
 import { readAvatarColors, readWallet } from '@/lib/server/store';
 import { resolveVerifiedAccount } from '@/lib/server/account-link';
 import {
@@ -71,6 +72,11 @@ export async function POST(req: Request) {
   if (!isSameOriginRequest(req)) {
     return NextResponse.json({ error: 'Cross-origin request blocked.' }, { status: 403 });
   }
+
+  // Auth tier (plan 27 §2.2): per-IP — no session exists before sign-in, and
+  // this route mints sessions and hits Postgres on every accepted attempt.
+  const limited = enforceRateLimit(req, 'auth', clientIpFrom(req));
+  if (limited) return limited;
 
   let body: { idToken?: unknown } = {};
   try {
