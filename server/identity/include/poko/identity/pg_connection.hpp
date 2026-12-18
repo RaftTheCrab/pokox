@@ -17,6 +17,12 @@ struct PgConnectionInfo {
   std::string user;
   std::string password;
   std::string database;
+  // Raw value of the libpq `options` connection parameter (e.g.
+  // "-c search_path=portal"), forwarded verbatim in the startup packet;
+  // empty pins nothing. Accepted explicitly so the DSN can carry
+  // server-side GUC settings (OD-7 P2); every other unknown key is still
+  // rejected.
+  std::string options;
   // require (default) wraps the connection in TLS via poko::net::TlsSocket;
   // disable speaks plaintext for local scratch servers. libpq's default is
   // "prefer"; this client has no silent fallback, so the safe mode wins.
@@ -123,6 +129,7 @@ inline PgConnectionInfo parse_pg_connection_string(const std::string& text) {
         const std::string value =
             eq == std::string::npos ? "" : pg_uri_decode(item.substr(eq + 1));
         if (key == "sslmode") info.sslmode = value;
+        else if (key == "options") info.options = value;
         else throw std::invalid_argument("postgres: unsupported connection parameter '" + key + "'");
         if (amp == std::string::npos) break;
         i = amp + 1;
@@ -164,6 +171,7 @@ inline PgConnectionInfo parse_pg_connection_string(const std::string& text) {
       else if (key == "password") info.password = value;
       else if (key == "dbname" || key == "database") info.database = value;
       else if (key == "sslmode") info.sslmode = value;
+      else if (key == "options") info.options = value;
       else throw std::invalid_argument("postgres: unsupported connection parameter '" + key + "'");
     }
     if (info.host.empty()) throw std::invalid_argument("postgres: connection string has no host");
