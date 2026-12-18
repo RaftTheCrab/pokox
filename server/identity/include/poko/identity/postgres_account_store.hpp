@@ -73,8 +73,12 @@ inline std::string pg_quote_literal(const std::string& s) {
   return out;
 }
 
-// text[] <-> Postgres array-literal text form. Every element is written
-// quoted with backslash-escaped specials, which the parser mirrors.
+// text[] <-> Postgres array-literal text form. encode_text_array writes every
+// element quoted with backslash-escaped specials; parse_text_array accepts the
+// full Postgres OUTPUT grammar too — the server emits elements UNQUOTED when
+// they need no quoting (SELECT roles on a real row yields {player}), so a bare
+// element reads until ',' or the closing brace. Whitespace around the literal
+// is tolerated; genuinely malformed literals still throw.
 inline std::string encode_text_array(const std::vector<std::string>& items) {
   if (items.empty()) return "{}";
   std::string out = "{";
@@ -93,21 +97,49 @@ inline std::string encode_text_array(const std::vector<std::string>& items) {
 
 inline std::vector<std::string> parse_text_array(const std::string& literal) {
   std::vector<std::string> items;
-  if (literal.size() < 2 || literal.front() != '{' || literal.back() != '}')
+  const auto is_space = [](char c) {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
+  };
+  std::size_t i = 0;
+  while (i < literal.size() && is_space(literal[i])) ++i;
+  std::size_t end = literal.size();
+  while (end > i && is_space(literal[end - 1])) --end;
+  if (end - i < 2 || literal[i] != '{' || literal[end - 1] != '}')
     throw std::runtime_error("postgres: malformed array literal: " + literal);
-  std::size_t i = 1;
-  while (i + 1 < literal.size()) {
-    if (literal[i] == ',') { ++i; continue; }
-    if (literal[i] != '"') throw std::runtime_error("postgres: unsupported array element: " + literal);
+  ++i;   // opening brace
+  --end; // exclusive bound at the closing brace
+
+  while (i < end) {
     std::string item;
-    ++i;
-    while (i < literal.size() && literal[i] != '"') {
-      if (literal[i] == '\\' && i + 1 < literal.size()) ++i;
-      item.push_back(literal[i]);
+    if (literal[i] == '"') { // quoted element: backslash escapes the next char
       ++i;
+      while (i < end && literal[i] != '"') {
+        if (literal[i] == '\\' && i + 1 < end) ++i;
+        item.push_back(literal[i]);
+        ++i;
+      }
+      if (i >= end)
+        throw std::runtime_error("postgres: unterminated array element: " + literal);
+      ++i; // closing quote
+    } else { // bare element: Postgres omits quotes when none are needed
+      while (i < end && literal[i] != ',') {
+        if (literal[i] == '\\' && i + 1 < end) ++i;
+        item.push_back(literal[i]);
+        ++i;
+      }
+      // An empty element must be written quoted (""); a bare slot between
+      // commas is malformed, same as the server rejects it.
+      if (item.empty())
+        throw std::runtime_error("postgres: empty unquoted element: " + literal);
     }
     items.push_back(std::move(item));
-    ++i; // closing quote
+    if (i < end) {
+      if (literal[i] != ',')
+        throw std::runtime_error("postgres: expected ',' between elements: " + literal);
+      ++i;
+      if (i == end)
+        throw std::runtime_error("postgres: trailing comma in array literal: " + literal);
+    }
   }
   return items;
 }
