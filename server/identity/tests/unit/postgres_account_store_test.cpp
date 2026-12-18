@@ -140,6 +140,35 @@ int main() {
   check(encode_text_array({}) == "{}", "empty array encodes to {}");
   check(parse_text_array("{}").empty(), "empty array parses to empty vector");
 
+  // Postgres's canonical OUTPUT grammar: elements are unquoted when they need
+  // no quoting (SELECT roles on a real row yields {player}) and quoted with
+  // backslash escapes when they do. The parser must accept both forms --
+  // row_to_record used to throw on the bare form and every existing account
+  // failed sign-in with the host's generic ERR sign-in.
+  const auto eq = [&](const std::vector<std::string>& got,
+                      const std::vector<std::string>& want, const char* what) {
+    check(got == want, what);
+  };
+  eq(parse_text_array("{player}"), {"player"}, "bare single element parses");
+  eq(parse_text_array("{\"player\"}"), {"player"}, "quoted single element parses");
+  eq(parse_text_array("{a,b}"), {"a", "b"}, "bare multi-element parses");
+  eq(parse_text_array("{\"a,b\",\"c\\\"d\"}"), {"a,b", "c\"d"}, "quoted specials parse");
+  eq(parse_text_array("{\"\",\"x\"}"), {"", "x"}, "empty-string element parses");
+  eq(parse_text_array("{\"two words\"}"), {"two words"}, "space stays quoted form");
+  eq(parse_text_array(" {} "), {}, "whitespace around empty literal tolerated");
+  eq(parse_text_array(" {player,other} "), {"player", "other"}, "whitespace around bare elements");
+  eq(parse_text_array("{a , b}"), {"a ", " b"}, "interior whitespace is element content");
+  eq(parse_text_array(encode_text_array({"player"})), {"player"}, "encode->parse single");
+  eq(parse_text_array(encode_text_array({"a,b", "c\"d", "", "e\\f"})),
+     {"a,b", "c\"d", "", "e\\f"}, "encode->parse specials round-trip");
+
+  // Genuinely malformed literals must still throw.
+  for (const char* bad : {"player", "{", "}", "{a,,b}", "{a,}", "{\"unterminated}", "{"}) {
+    bool threw = false;
+    try { parse_text_array(bad); } catch (const std::exception&) { threw = true; }
+    check(threw, "malformed literal rejected");
+  }
+
   // Embedded migrations must match the canonical .sql files. The compile
   // definition carries the repo source dir (CMakeLists).
   const std::string dir = POKO_IDENTITY_MIGRATIONS_DIR;
@@ -151,7 +180,14 @@ int main() {
         "0002_friends.sql matches the embedded SQL");
 
   if (const char* conn = std::getenv("POKO_PG_CONNECTION"); conn && *conn) {
-    errors += live_errors(conn);
+    try {
+      // Surface the failure instead of aborting silently (MSVC Debug abort
+      // exits 3 with no output when a live-section exception escapes main).
+      errors += live_errors(conn);
+    } catch (const std::exception& e) {
+      std::cerr << "LIVE-ERROR: " << e.what() << "\n";
+      ++errors;
+    }
   } else {
     std::cout << "SKIP: POKO_PG_CONNECTION not set; live Postgres store tests skipped\n";
   }
