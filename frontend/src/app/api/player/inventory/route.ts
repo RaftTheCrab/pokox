@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from '@/lib/auth/session';
 import { isSameOriginRequest } from '@/lib/security/csrf';
+import { clientIpFrom, enforceRateLimit } from '@/lib/security/rate-limit';
 import { STORE_ITEMS } from '@/lib/data/store';
 import {
   purchaseItem,
@@ -24,6 +25,9 @@ export async function POST(req: Request) {
   }
 
   const session = await getServerSession();
+  // Economy tier (plan 27 §2.2): per user, IP fallback for signed-out callers.
+  const limited = enforceRateLimit(req, 'economy', session?.username ?? clientIpFrom(req));
+  if (limited) return limited;
   if (!session) {
     return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 });
   }

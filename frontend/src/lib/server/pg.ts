@@ -21,6 +21,7 @@ import { Pool, type PoolClient } from 'pg';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { K_PORTAL_MIGRATION_SQL } from './migration-0003';
 import { K_PORTAL_MIGRATION_SQL as K_PORTAL_MIGRATION_0004_SQL } from './migration-0004';
+import { K_PORTAL_MIGRATION_SQL as K_PORTAL_MIGRATION_0006_SQL } from './migration-0006';
 
 type CfContext = {
   env?: { HYPERDRIVE?: { connectionString?: string } };
@@ -126,6 +127,7 @@ export async function ensureSchema(): Promise<void> {
     const applied = getPool()
       .query(K_PORTAL_MIGRATION_SQL)
       .then(() => getPool().query(K_PORTAL_MIGRATION_0004_SQL))
+      .then(() => getPool().query(K_PORTAL_MIGRATION_0006_SQL))
       .then(() => undefined);
     schemaReady = applied;
     // Reset on failure so the next caller retries (floating handled rejection).
