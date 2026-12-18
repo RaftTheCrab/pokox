@@ -16,7 +16,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="dark">
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
       <body style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
         <Navbar />
         <SidebarNav />

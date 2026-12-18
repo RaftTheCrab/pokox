@@ -147,16 +147,17 @@ export function LoginForm() {
       style={{
         width: '100%',
         padding: '1.5rem',
-        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.35)',
+        border: '1px solid rgba(255, 255, 255, 0.08)',
+        boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45)',
       }}
     >
       <div
         style={{
           display: 'grid',
           gridTemplateColumns: '1fr 1fr',
-          background: 'var(--poko-surface-elevated)',
+          background: 'rgba(0, 0, 0, 0.25)',
           borderRadius: 8,
-          border: '1px solid var(--poko-border)',
+          border: '1px solid rgba(255, 255, 255, 0.06)',
           padding: 3,
           marginBottom: '1.25rem',
         }}
@@ -174,8 +175,9 @@ export function LoginForm() {
             fontSize: '0.8125rem',
             fontWeight: 600,
             cursor: 'pointer',
-            background: mode === 'login' ? 'var(--poko-blue)' : 'transparent',
+            background: mode === 'login' ? 'rgba(255, 255, 255, 0.1)' : 'transparent',
             color: mode === 'login' ? '#ffffff' : 'var(--poko-text-muted)',
+            boxShadow: mode === 'login' ? '0 1px 2px rgba(0, 0, 0, 0.25)' : 'none',
           }}
         >
           Log In
@@ -193,8 +195,9 @@ export function LoginForm() {
             fontSize: '0.8125rem',
             fontWeight: 600,
             cursor: 'pointer',
-            background: mode === 'signup' ? 'var(--poko-blue)' : 'transparent',
+            background: mode === 'signup' ? 'rgba(255, 255, 255, 0.1)' : 'transparent',
             color: mode === 'signup' ? '#ffffff' : 'var(--poko-text-muted)',
+            boxShadow: mode === 'signup' ? '0 1px 2px rgba(0, 0, 0, 0.25)' : 'none',
           }}
         >
           Sign Up

@@ -7,13 +7,14 @@ export default function LoginPage() {
     <main
       style={{
         position: 'relative',
-        overflow: 'hidden',
-        minHeight: '100dvh',
+        overflowX: 'hidden',
+        overflowY: 'auto',
+        height: '100%',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '1.25rem 1rem',
+        padding: '1rem',
       }}
     >
       <AuthTokenPin />
@@ -49,27 +50,28 @@ export default function LoginPage() {
       <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: 380, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <Link
           href="/home"
+          aria-label="PokoX"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '0.6rem',
-            marginBottom: '1.25rem',
+            gap: '0.14rem',
+            marginBottom: '1.5rem',
           }}
         >
           <img
-            src="/images/branding/pokox-logo.jpg"
-            alt="PokoX"
-            width={34}
-            height={34}
-            style={{ borderRadius: 8, objectFit: 'cover' }}
+            src="/images/branding/pokox-logo.svg"
+            alt="P"
+            width={30}
+            height={30}
+            style={{ display: 'block', marginTop: -1 }}
           />
-          <span style={{ fontWeight: 800, fontSize: 22, letterSpacing: '0.03em' }}>POKOX</span>
+          <span style={{ fontWeight: 800, fontSize: 23, letterSpacing: '0.02em', lineHeight: 1 }}>OKOX</span>
         </Link>
 
         <LoginForm />
       </div>
 
-      <footer style={{ position: 'relative', zIndex: 1, textAlign: 'center', marginTop: '1.5rem' }}>
+      <footer style={{ position: 'relative', zIndex: 1, textAlign: 'center', marginTop: '1rem' }}>
         <div
           style={{
             fontSize: '0.75rem',

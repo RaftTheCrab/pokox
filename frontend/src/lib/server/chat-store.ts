@@ -5,7 +5,7 @@
 // attributed here from the portal session — the browser never gets to pick
 // the author of a stored row. All statements are parameterized; the DSN is
 // never logged or echoed (see pg.ts).
-import { ensureSchema, getPool } from './pg';
+import { ensureSchema, withFreshRead } from './pg';
 
 /** Mirrors the host's relay cap: the host refuses >256 before fanning out. */
 export const CHAT_MESSAGE_CAP = 256;
@@ -56,10 +56,14 @@ export async function writeChatMessage(
     throw new ChatMessageValidationError('Chat message exceeds 256 characters');
   }
   await ensureSchema();
-  await getPool().query(
-    'INSERT INTO pokox_chat_messages (game_word, author_uid, author_username, body) VALUES ($1, $2, $3, $4)',
-    [gameWord, uid, authorUsername, trimmed],
-  );
+  // Origin write (no cache); a transaction keeps the write off Hyperdrive's
+  // query snapshot entirely (see withFreshRead in pg.ts).
+  await withFreshRead(async (client) => {
+    await client.query(
+      'INSERT INTO pokox_chat_messages (game_word, author_uid, author_username, body) VALUES ($1, $2, $3, $4)',
+      [gameWord, uid, authorUsername, trimmed],
+    );
+  });
 }
 
 /**
@@ -73,9 +77,12 @@ export async function readChatHistory(
   assertGameWord(gameWord);
   const capped = Math.max(1, Math.min(CHAT_HISTORY_LIMIT, Math.floor(limit)));
   await ensureSchema();
-  const result = await getPool().query(
-    'SELECT id, author_uid, author_username, body, created_at FROM pokox_chat_messages WHERE game_word = $1 ORDER BY created_at DESC, id DESC LIMIT $2',
-    [gameWord, capped],
+  // Fresh read: a message sent seconds ago must appear in history immediately.
+  const result = await withFreshRead((client) =>
+    client.query(
+      'SELECT id, author_uid, author_username, body, created_at FROM pokox_chat_messages WHERE game_word = $1 ORDER BY created_at DESC, id DESC LIMIT $2',
+      [gameWord, capped],
+    ),
   );
   const rows = result.rows as Array<{
     id: string | number;
