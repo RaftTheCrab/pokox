@@ -90,7 +90,7 @@ int main() {
     const std::vector<std::uint8_t> too_big(kMaxDatagramBytes + 1, 0x00);
     bool threw = false;
     try { (void)ws_encode_server(too_big); } catch (const std::runtime_error&) { threw = true; }
-    check(threw, "payload over 1200 bytes is refused");
+    check(threw, "payload over the cap is refused");
   }
 
   // The acceptance itself: a NET-03 frame over WebSocket. Pack a real frame,

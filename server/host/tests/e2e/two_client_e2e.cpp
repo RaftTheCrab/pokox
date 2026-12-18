@@ -16,9 +16,12 @@
 
 #include "poko/net/tcp_socket.hpp"
 #include "poko/net/ws_handshake.hpp"
+#include "support/test_tokens.hpp"
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <random>
 #include <string>
@@ -308,13 +311,42 @@ int main(int argc, char** argv) {
   const std::string host_exe = argv[1];
   const std::string host_log = "pokox_two_client_e2e_host.log";
 
+  // OD-1 D1: SIGNIN is verified tokens now, so the spawned host verifies
+  // against the test issuer's public key (handed over as a metadata file in
+  // Google's document shape) and the clients sign with the matching embedded
+  // keypair. This test is only built under POKO_WITH_OPENSSL.
+  const std::string certs_path =
+      (std::filesystem::temp_directory_path() /
+       ("pokox_e2e_certs_" + random_hex(8) + ".json")).string();
+  {
+    std::ofstream certs(certs_path, std::ios::binary);
+    certs << poko::test_tokens::test_certs_json();
+    certs.close();
+    if (!certs) {
+      std::cerr << "FAIL: could not write the test cert metadata file\n";
+      return 1;
+    }
+  }
+
+  // The spawned host verifies against its real wall clock (main.cpp injects
+  // the system clock), so the tokens are minted with real unix time — only
+  // the in-process unit tests can anchor to the deterministic kTestNow.
+  const auto real_now =
+      std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+          .count();
+  const auto e2e_token = [&](const std::string& sub) {
+    return poko::test_tokens::make_rsa_token(sub, poko::test_tokens::kTestProject, real_now - 60, real_now + 3600);
+  };
+
   HostProcess host;
   std::uint16_t port = 0;
   for (int attempt = 0; attempt < 5 && port == 0; ++attempt) {
     const auto candidate = pick_free_port();
     if (!host.spawn(host_exe,
                     {"--ws-port", std::to_string(candidate), "--port", "0",
-                     "--secret", random_hex(32), "--slots", "2"},
+                     "--secret", random_hex(32), "--slots", "2",
+                     "--firebase-project", poko::test_tokens::kTestProject,
+                     "--firebase-certs", certs_path},
                     host_log)) {
       std::cerr << "FAIL: could not spawn " << host_exe << "\n";
       return 1;
@@ -339,8 +371,9 @@ int main(int argc, char** argv) {
     host.stop();
     return 1;
   }
-  eq(alice.sign_in("alice-fb"), "OK SIGNIN u-000000000001", "first client signs in to the spawned host");
-  eq(bob.sign_in("bob-fb"), "OK SIGNIN u-000000000002", "second client signs in");
+  eq(alice.sign_in(e2e_token("alice-fb")), "OK SIGNIN u-000000000001",
+     "first client signs in to the spawned host");
+  eq(bob.sign_in(e2e_token("bob-fb")), "OK SIGNIN u-000000000002", "second client signs in");
   starts_with(alice.join("d2-e2e-a"), "OK JOIN ", "first client joins");
   starts_with(bob.join("d2-e2e-b"), "OK JOIN ", "second client joins");
   check(alice.ticket().session_id != 0 && alice.ticket().session_id == bob.ticket().session_id,
@@ -376,7 +409,8 @@ int main(int argc, char** argv) {
     host.stop();
     return 1;
   }
-  eq(alice_back.sign_in("alice-fb"), "OK SIGNIN u-000000000001", "returning client signs in");
+  eq(alice_back.sign_in(e2e_token("alice-fb")), "OK SIGNIN u-000000000001",
+     "returning client signs in");
   starts_with(alice_back.reconnect(session, nonce),
               "OK RECONNECT " + std::to_string(session) + " ",
               "reconnect restores the seat from (session, nonce)");
@@ -401,9 +435,9 @@ int main(int argc, char** argv) {
   RawWsClient chat_b;
   check(chat_a.connect(port), "chat client A completed the websocket upgrade");
   check(chat_b.connect(port), "chat client B completed the websocket upgrade");
-  eq(chat_a.transact("SIGNIN chat-a-fb", "OK SIGNIN u-000000000003", 4000),
+  eq(chat_a.transact("SIGNIN " + e2e_token("chat-a-fb"), "OK SIGNIN u-000000000003", 4000),
      "OK SIGNIN u-000000000003", "chat client A signs in");
-  eq(chat_b.transact("SIGNIN chat-b-fb", "OK SIGNIN u-000000000004", 4000),
+  eq(chat_b.transact("SIGNIN " + e2e_token("chat-b-fb"), "OK SIGNIN u-000000000004", 4000),
      "OK SIGNIN u-000000000004", "chat client B signs in");
   eq(chat_a.transact("WATCH", "OK WATCH", 4000), "OK WATCH", "chat client A watches");
   eq(chat_b.transact("WATCH", "OK WATCH", 4000), "OK WATCH", "chat client B watches");

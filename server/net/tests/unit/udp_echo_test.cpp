@@ -186,17 +186,17 @@ int main(int argc, char** argv) {
   bool oversized_rejected = false;
   try { client.send_to("127.0.0.1", child.port, std::vector<std::uint8_t>(kMaxDatagramBytes + 1, 0)); }
   catch (const std::exception&) { oversized_rejected = true; }
-  check(oversized_rejected, ">1200-byte datagram rejected");
+  check(oversized_rejected, "over-cap datagram rejected");
 
   // Quiet socket: nothing sent to us, receive times out.
   RecvResult quiet = client.receive(50);
   check(quiet.error == SocketError::would_block, "no data yields would_block");
 
-  // Max-size (1200 bytes) datagram round-trips across the two processes.
+  // Max-size datagram round-trips across the two processes.
   const std::vector<std::uint8_t> max_payload(kMaxDatagramBytes, 0xAB);
   client.send_to("127.0.0.1", child.port, max_payload);
   RecvResult max_reply = client.receive(2000);
-  check(max_reply.error == SocketError::none && max_reply.payload == max_payload, "1200-byte datagram round-trips");
+  check(max_reply.error == SocketError::none && max_reply.payload == max_payload, "max-size datagram round-trips");
 
   child.kill();
   std::filesystem::remove(port_file, ec);

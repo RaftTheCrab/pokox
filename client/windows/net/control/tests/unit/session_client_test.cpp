@@ -4,6 +4,8 @@
 #include "poko/client/control/session_client.hpp"
 #include "poko/host/ws_host.hpp"
 
+#include "support/test_tokens.hpp"
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -40,6 +42,11 @@ std::unique_ptr<poko::host::HostServer> make_host(std::uint32_t slots) {
   poko::host::HostConfig cfg;
   cfg.tick_hz = 1; // seconds are ticks, as in host_test: queue ETAs stay legible
   cfg.ticket_secret = "demo-secret";
+  // OD-1 D1: SIGNIN carries Firebase ID tokens, so the in-process host gets
+  // the deterministic test issuer — real-shape tokens, HMAC-signed.
+  cfg.firebase_project_id = poko::test_tokens::kTestProject;
+  cfg.rsa_verify = poko::test_tokens::hmac_rsa_verify;
+  cfg.unix_now = [] { return poko::test_tokens::kTestNow; };
   const auto err = poko::authority::load_pkb_schema(poko::host::kDemoSchemaText, cfg.schema);
   check(err.code == poko::authority::PkbLoadError::Code::none, "demo schema parses");
   auto host = std::make_unique<poko::host::HostServer>(std::move(cfg), 1);
@@ -140,7 +147,7 @@ int main() {
   }
   check(client.connected(), "client completed the websocket upgrade");
 
-  eq(client.sign_in("alice-fb"), "OK SIGNIN u-000000000001", "sign-in over websocket");
+  eq(client.sign_in(poko::test_tokens::make_token("alice-fb")), "OK SIGNIN u-000000000001", "sign-in over websocket");
   starts_with(client.join("req-1"), "OK JOIN 1 1 ", "join hands session 1 / slot 1");
   check(client.joined(), "client adopted the session ticket");
   check(client.ticket().frame_key.size() == 16, "ticket carries a 16-byte frame key");
@@ -154,7 +161,7 @@ int main() {
 
   poko::client::control::SessionClient second;
   second.connect("127.0.0.1", ws.port());
-  eq(second.sign_in("bob-fb"), "OK SIGNIN u-000000000002", "second client signs in");
+  eq(second.sign_in(poko::test_tokens::make_token("bob-fb")), "OK SIGNIN u-000000000002", "second client signs in");
   starts_with(second.join("req-2"), "OK JOIN 1 1 ", "a second client joins the same live session");
   check(second.joined() && second.ticket().frame_key != client.ticket().frame_key,
         "each client gets its own frame key");
@@ -177,7 +184,7 @@ int main() {
     loop.stop();
     return 1;
   }
-  eq(third.sign_in("carol-fb"), "OK SIGNIN u-000000000003", "listener survives a refused handshake");
+  eq(third.sign_in(poko::test_tokens::make_token("carol-fb")), "OK SIGNIN u-000000000003", "listener survives a refused handshake");
   third.close();
 
   // RFC 6455 section 5.1: a client frame without the mask bit must fail the
@@ -196,7 +203,7 @@ int main() {
   poko::client::control::SessionClient fourth;
   try {
     fourth.connect("127.0.0.1", ws.port());
-    eq(fourth.sign_in("dave-fb"), "OK SIGNIN u-000000000004", "listener survives refused unmasked frames");
+    eq(fourth.sign_in(poko::test_tokens::make_token("dave-fb")), "OK SIGNIN u-000000000004", "listener survives refused unmasked frames");
     fourth.close();
   } catch (const std::exception& e) {
     ++errors;

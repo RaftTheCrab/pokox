@@ -81,7 +81,7 @@ Until that is verified, everything else is decoration on an unproven core.
 
 - Shipped in P3: live chat and presence on the deployed host wss (wss://raftthecrab-pokox.hf.space/ws), SIGNIN/WATCH protocol, host-attributed relays, binary frames.
 - Shipped in OD-8 D1: persistent chat history - Postgres table via portal migration 0004, sender-side persist on the host relay echo, GET/POST /api/games/[word]/chat, panel loads the last 50 messages on join and on reconnect. System notices stay session-local.
-- Shipped in OD-8 D2: full Firebase ID-token verification (signature/expiry/audience/issuer) on /api/auth/session; the username-only unverified login path is gone; account linkage upgrades portal: placeholder UIDs; distinct honest errors (400/401/502). Host-side SIGNIN identity unification remains the open follow-up (host still accepts any non-empty uid).
+- Shipped in OD-8 D2: full Firebase ID-token verification (signature/expiry/audience/issuer) on /api/auth/session; the username-only unverified login path is gone; account linkage upgrades portal: placeholder UIDs; distinct honest errors (400/401/502). Host-side SIGNIN identity unification shipped in OD-1 D1: the host now verifies a real Firebase ID token (RS256 against Google's published keys with the same one-hour cert cache and rotation refetch the portal uses, expiry, issuer, audience) before any sign-in; the trust-any-uid path is gone (hard cutover, no fallback).
 - Remaining for public launch: rate-limiting and moderation hooks on public chat, per section 5.
 
 ### Updated dependency chain
@@ -122,5 +122,5 @@ The real-chat-and-presence phase is done, including the two items P3 deferred:
 - Persistent chat history shipped in OD-8: portal migration 0004 creates pokox_chat_messages on the shared Aiven Postgres; the sender portal-side persists a message when its own client observes the host relay echo (the acceptance signal); GET/POST /api/games/[word]/chat serve it; GameChatPanel loads the last 50 messages on join and reconnect.
 - Full Firebase ID-token verification shipped in OD-8: /api/auth/session POST requires a verified token (RS256 signature against Google public certs, expiry, audience, issuer, subject); the username-only unverified login path is removed; accounts link real Firebase UIDs (portal: placeholders upgrade in place, keeping player state); failure modes are distinct and honest (400/401/502). Firebase project: pokox-44abd.
 - Verified 2026-12-18: laptop typecheck clean, 146/146 unit tests (migration integrity, store caps/validation, verifier accept/reject matrix, account linkage, rewritten session contract tests). Staging redeploy and the cross-device chat-history proof are recorded in the OD-8 delivery.
-- Still open after OD-8: host-side SIGNIN identity unification (host accepts any non-empty uid), rate-limiting/moderation hooks on public chat, custom-domain decision.
+- Still open after OD-8: rate-limiting/moderation hooks on public chat, custom-domain decision. (Host-side SIGNIN unification closed by OD-1 D1: SIGNIN now carries a verified Firebase ID token; per-peer SIGNIN attempt caps remain a noted follow-up.)
 
