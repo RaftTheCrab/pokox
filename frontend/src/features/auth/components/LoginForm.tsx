@@ -1,25 +1,67 @@
 'use client';
 
+// OD-8 D2: sign-in runs through Firebase Auth. This component authenticates
+// with Firebase (email/password, or Google when the provider is enabled in
+// the project), obtains the ID token, and posts it to /api/auth/session —
+// the server verifies it fully (signature, expiry, audience, issuer) before
+// issuing the portal session cookie. The browser never picks its identity:
+// the server derives the username from the VERIFIED token's email.
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  getIdToken,
+  GoogleAuthProvider,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+} from 'firebase/auth';
+import { FirebaseConfigError, getFirebaseAuth } from '@/lib/auth/firebase-client';
+
+function firebaseErrorMessage(errorCode: string): string {
+  switch (errorCode) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Incorrect email or password.';
+    case 'auth/email-already-in-use':
+      return 'That email already has an account — log in instead.';
+    case 'auth/weak-password':
+      return 'Password must be at least 6 characters.';
+    case 'auth/invalid-email':
+      return 'Enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts — wait a moment and try again.';
+    case 'auth/operation-not-allowed':
+    case 'auth/configuration-not-found':
+      return 'This sign-in method is not enabled yet for PokoX.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Google sign-in was cancelled.';
+    case 'auth/network-request-failed':
+      return 'Network error reaching the sign-in service.';
+    default:
+      return 'Sign-in failed. Please try again.';
+  }
+}
 
 export function LoginForm() {
   const router = useRouter();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [showPassword, setShowPassword] = useState(false);
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  /** Firebase sign-in, then the verified-token exchange for the session cookie. */
   async function submitAuth(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    const trimmed = username.trim();
-    if (trimmed.length < 3) {
-      setError('Enter a username or email (at least 3 characters).');
+    const trimmed = email.trim();
+    if (trimmed.length === 0 || !trimmed.includes('@')) {
+      setError('Enter a valid email address.');
       return;
     }
     if (password.length < 6) {
@@ -33,15 +75,18 @@ export function LoginForm() {
 
     setSubmitting(true);
     try {
+      const auth = getFirebaseAuth();
+      if (mode === 'signup') {
+        await createUserWithEmailAndPassword(auth, trimmed, password);
+      } else {
+        await signInWithEmailAndPassword(auth, trimmed, password);
+      }
+      const idToken = await getIdToken(auth.currentUser!);
+
       const res = await fetch('/api/auth/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: trimmed,
-          password,
-          mode,
-          ageConfirmed: mode === 'signup' ? ageConfirmed : true,
-        }),
+        body: JSON.stringify({ idToken }),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -51,8 +96,46 @@ export function LoginForm() {
       window.dispatchEvent(new Event('pokox-state-changed'));
       router.push('/home');
       router.refresh();
-    } catch {
-      setError('Network error while signing in. Please try again.');
+    } catch (err) {
+      if (err instanceof FirebaseConfigError) {
+        setError(err.message);
+        return;
+      }
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+      setError(code.startsWith('auth/') ? firebaseErrorMessage(code) : 'Sign-in failed. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function signInWithGoogle() {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const auth = getFirebaseAuth();
+      const provider = new GoogleAuthProvider();
+      await signInWithPopup(auth, provider);
+      const idToken = await getIdToken(auth.currentUser!);
+      const res = await fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? 'Authentication failed.');
+        return;
+      }
+      window.dispatchEvent(new Event('pokox-state-changed'));
+      router.push('/home');
+      router.refresh();
+    } catch (err) {
+      if (err instanceof FirebaseConfigError) {
+        setError(err.message);
+        return;
+      }
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+      setError(code.startsWith('auth/') ? firebaseErrorMessage(code) : 'Google sign-in failed. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -121,15 +204,15 @@ export function LoginForm() {
       <form onSubmit={submitAuth} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
           <span style={{ fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.05em', color: 'var(--poko-text-muted)' }}>
-            USERNAME OR EMAIL
+            EMAIL
           </span>
           <input
-            type="text"
+            type="email"
             className="poko-input"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="Enter username or email"
-            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Enter email"
+            autoComplete="email"
             style={{
               height: 38,
               padding: '0 0.8rem',
@@ -241,9 +324,7 @@ export function LoginForm() {
       <button
         type="button"
         disabled={submitting}
-        onClick={() => {
-          setError('Google sign-in requires Firebase Auth configuration.');
-        }}
+        onClick={signInWithGoogle}
         className="poko-btn poko-btn-ghost"
         style={{ width: '100%', height: 38 }}
       >
