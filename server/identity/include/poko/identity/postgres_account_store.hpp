@@ -60,6 +60,41 @@ CREATE TABLE IF NOT EXISTS pokox_schema_migrations (
 );
 )SQL";
 
+// -- 0003_host_schema_move: the three host-owned tables follow the portal's
+// tables into the portal schema; the host's unqualified SQL keeps resolving
+// them through the connection's search_path, which the DSN's options
+// parameter pins to portal (OD-7 P2). SET SCHEMA cannot carry IF NOT EXISTS,
+// so each move is to_regclass-guarded inside a DO block — the same idiom as
+// the portal's 0005. The ledger needs one extra branch: a session whose
+// search_path already points at portal has the runner's CREATE TABLE IF NOT
+// EXISTS create an empty portal ledger before this block runs; that case
+// backfills the public ledger's history and drops the public shell (the one
+// guarded destructive statement here, intentional). run_migrations() applies
+// this version first — see the comment on its migration list.
+inline constexpr const char* kHostSchemaMoveSql = R"SQL(
+CREATE SCHEMA IF NOT EXISTS portal;
+
+DO $$
+BEGIN
+IF to_regclass('public.pokox_accounts') IS NOT NULL THEN
+ALTER TABLE public.pokox_accounts SET SCHEMA portal;
+END IF;
+IF to_regclass('public.pokox_friends') IS NOT NULL THEN
+ALTER TABLE public.pokox_friends SET SCHEMA portal;
+END IF;
+IF to_regclass('public.pokox_schema_migrations') IS NOT NULL THEN
+IF to_regclass('portal.pokox_schema_migrations') IS NULL THEN
+ALTER TABLE public.pokox_schema_migrations SET SCHEMA portal;
+ELSE
+INSERT INTO portal.pokox_schema_migrations (version, name, applied_at)
+SELECT version, name, applied_at FROM public.pokox_schema_migrations s
+WHERE NOT EXISTS (SELECT 1 FROM portal.pokox_schema_migrations p WHERE p.version = s.version);
+DROP TABLE public.pokox_schema_migrations;
+END IF;
+END IF;
+END $$;
+)SQL";
+
 // Escapes a literal for the simple-query protocol. The client never changes
 // standard_conforming_strings, so a doubled quote is a complete escape.
 inline std::string pg_quote_literal(const std::string& s) {
@@ -172,7 +207,14 @@ class PostgresAccountStore final : public AccountStore, public FriendStore {
   void run_migrations() {
     std::lock_guard<std::mutex> lock(mutex_);
     connection().run(kSchemaMigrationsTableSql);
+    // Version 3 is applied FIRST: once the DSN carries options=-c
+    // search_path=portal, the CREATE TABLE IF NOT EXISTS above resolves into
+    // portal and creates an empty ledger there; moving the host tables
+    // before versions 1 and 2 re-check means they see the moved (real)
+    // ledger's rows instead of re-running against an empty one and
+    // shadowing the real tables with empty portal twins.
     const Migration migrations[] = {
+        {3, "host_schema_move", kHostSchemaMoveSql},
         {1, "accounts", kAccountsMigrationSql},
         {2, "friends", kFriendsMigrationSql},
     };

@@ -46,6 +46,18 @@ int main() {
   check(kv.database == "pokox", "kv dbname");
   check(kv.sslmode == "disable", "kv sslmode");
 
+  // OD-7 P2: the libpq `options` parameter passes through in both forms —
+  // the host's search_path pin rides on it. Percent-decoding applies.
+  const auto opt = parse_pg_connection_string(
+      "postgres://u:p@h.example/db?sslmode=require&options=-c%20search_path%3Dportal");
+  check(opt.options == "-c search_path=portal", "uri options percent-decoded");
+  check(opt.sslmode == "require", "uri options keeps sslmode");
+  const auto optkv = parse_pg_connection_string(
+      "host=h.example user=u password=p dbname=db options='-c search_path=portal'");
+  check(optkv.options == "-c search_path=portal", "kv options quoted value");
+  check(parse_pg_connection_string("postgres://h/db").options.empty(),
+        "options empty by default");
+
   // Rejections.
   throws("", "empty string rejected");
   throws("mysql://x/y", "foreign scheme rejected");

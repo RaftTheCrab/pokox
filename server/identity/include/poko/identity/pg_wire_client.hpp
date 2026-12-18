@@ -165,6 +165,11 @@ class PgWireClient {
     // not c-string terminators.
     params.append("user\0", 5).append(info_.user).append(1, '\0');
     params.append("database\0", 9).append(info_.database).append(1, '\0');
+    // libpq's `options` parameter (OD-7 P2): the server applies it as GUC
+    // settings at session start (e.g. -c search_path=portal). Omitted when
+    // empty so plain DSNs produce a byte-identical startup packet.
+    if (!info_.options.empty())
+      params.append("options\0", 8).append(info_.options).append(1, '\0');
     params.append("client_encoding\0UTF8\0", 21);
     params.append(1, '\0');
     // StartupMessage: length includes itself, protocol version 3.0.
