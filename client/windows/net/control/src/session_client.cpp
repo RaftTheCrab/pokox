@@ -243,8 +243,8 @@ void SessionClient::adopt_ticket(const std::vector<std::string>& words) {
   seen_.clear();
 }
 
-std::string SessionClient::sign_in(const std::string& firebase_uid, int timeout_ms) {
-  return transact("SIGNIN " + firebase_uid, timeout_ms);
+std::string SessionClient::sign_in(const std::string& id_token, int timeout_ms) {
+  return transact("SIGNIN " + id_token, timeout_ms);
 }
 
 std::string SessionClient::join(const std::string& request_id, int timeout_ms) {

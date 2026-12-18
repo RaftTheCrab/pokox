@@ -8,6 +8,7 @@
 #include "poko/host/host.hpp"
 
 #include "poko/net/frame.hpp"
+#include "support/test_tokens.hpp"
 
 #include <deque>
 #include <iostream>
@@ -47,6 +48,14 @@ std::string text(const Bytes& b) { return {b.begin(), b.end()}; }
 std::string send(poko::host::HostServer& host, const std::string& peer, const std::string& cmd, std::uint64_t now) {
   const Bytes cmd_bytes(cmd.begin(), cmd.end());
   return text(host.handle_datagram(peer, cmd_bytes.data(), cmd_bytes.size(), now));
+}
+
+// OD-1 D1: sign in a peer with a token from the test issuer. The token's sub
+// IS the old fake-uid fixture string, so every existing assertion keeps its
+// u-ids; only the wire credential changed.
+std::string sign_in_as(poko::host::HostServer& host, const std::string& peer, const std::string& sub,
+                       std::uint64_t now = 0) {
+  return send(host, peer, "SIGNIN " + poko::test_tokens::make_token(sub), now);
 }
 
 std::vector<std::string> words(const std::string& s) {
@@ -137,6 +146,11 @@ std::unique_ptr<poko::host::HostServer> make_host(std::uint32_t slots, std::uint
   poko::host::HostConfig cfg;
   cfg.tick_hz = 1; // seconds are ticks: easy deterministic time
   cfg.ticket_secret = "demo-secret";
+  // OD-1 D1: the deterministic test issuer — real-shape tokens, HMAC-signed;
+  // the host's verifier runs its full claim/structure logic on them.
+  cfg.firebase_project_id = poko::test_tokens::kTestProject;
+  cfg.rsa_verify = poko::test_tokens::hmac_rsa_verify;
+  cfg.unix_now = [] { return poko::test_tokens::kTestNow; };
   const auto err = poko::authority::load_pkb_schema(poko::host::kDemoSchemaText, cfg.schema);
   check(err.code == poko::authority::PkbLoadError::Code::none, "demo schema parses");
   auto host = std::make_unique<poko::host::HostServer>(std::move(cfg), first_session_id);
@@ -147,10 +161,11 @@ std::unique_ptr<poko::host::HostServer> make_host(std::uint32_t slots, std::uint
 void test_sign_in_and_gates() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  eq(send(host, "a:1", "SIGNIN alice-fb", 0), "OK SIGNIN u-000000000001", "sign-in mints u-1");
-  eq(send(host, "a:1", "SIGNIN alice-fb", 0), "OK SIGNIN u-000000000001", "sign-in idempotent");
-  eq(send(host, "b:1", "SIGNIN bob-fb", 0), "OK SIGNIN u-000000000002", "second account u-2");
-  eq(send(host, "c:1", "SIGNIN", 0), "ERR missing-uid", "empty uid refused");
+  eq(sign_in_as(host, "a:1", "alice-fb"), "OK SIGNIN u-000000000001", "sign-in mints u-1");
+  eq(sign_in_as(host, "a:1", "alice-fb"), "OK SIGNIN u-000000000001", "sign-in idempotent");
+  eq(sign_in_as(host, "b:1", "bob-fb"), "OK SIGNIN u-000000000002", "second account u-2");
+  eq(send(host, "c:1", "SIGNIN", 0), "ERR missing-uid", "empty credential refused");
+  eq(send(host, "c:1", "SIGNIN ", 0), "ERR missing-uid", "whitespace-only credential refused");
   eq(send(host, "a:1", "PING", 0), "OK PONG", "ping");
 
   // Unauthenticated and unsigned-in peers are refused at the gate.
@@ -165,8 +180,8 @@ void test_sign_in_and_gates() {
 void test_join_two_clients_and_tick_broadcast() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
-  send(host, "b:1", "SIGNIN bob-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
+  sign_in_as(host, "b:1", "bob-fb", 0);
 
   const auto ra = send(host, "a:1", "JOIN req-a-1", 1);
   starts_with(ra, "OK JOIN ", "alice allocated");
@@ -204,7 +219,7 @@ void test_join_two_clients_and_tick_broadcast() {
 void test_authority_policy_over_frames() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   Client a;
   a.peer = "a:1";
   a.adopt_ticket(words(send(host, "a:1", "JOIN req-a-1", 1)));
@@ -239,8 +254,8 @@ void test_authority_policy_over_frames() {
 void test_slot_ownership() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
-  send(host, "b:1", "SIGNIN bob-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
+  sign_in_as(host, "b:1", "bob-fb", 0);
   Client a;
   a.peer = "a:1";
   a.adopt_ticket(words(send(host, "a:1", "JOIN req-a-1", 1)));
@@ -278,7 +293,7 @@ void test_slot_ownership() {
 void test_leave_and_seat_release() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   starts_with(send(host, "a:1", "JOIN req-a-1", 1), "OK JOIN 1 ", "joined session 1");
   check(host.slot_players(1) == 1, "one seat taken");
 
@@ -294,7 +309,7 @@ void test_leave_and_seat_release() {
 void test_queue_then_drain() {
   auto host_up = make_host(0); // no capacity: the request must queue
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   starts_with(send(host, "a:1", "JOIN req-a-1", 1), "QUEUED 1 ", "no slots: queued at 1");
   starts_with(send(host, "a:1", "JOIN req-a-1", 1), "QUEUED 1 ", "queued retry is idempotent");
   check(host.queue_depth(1) == 1, "queue depth is 1");
@@ -316,7 +331,7 @@ void test_queue_then_drain() {
 void test_disconnected_session_expiry_releases_seat() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   starts_with(send(host, "a:1", "JOIN req-a-1", 1), "OK JOIN 1 ", "joined reserved session");
   host.peer_disconnected("a:1");
   check(host.session_clients(1) == 0, "dropped endpoint leaves no live session client");
@@ -332,7 +347,7 @@ void test_disconnected_session_expiry_releases_seat() {
 void test_reconnect() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   const auto w = words(send(host, "a:1", "JOIN req-a-1", 1));
   const std::string session = w[2];
   const std::string nonce = w[5];
@@ -340,12 +355,12 @@ void test_reconnect() {
   // RECONNECT is authenticated and bound to both the user and the exact
   // outstanding nonce. Neither another user nor a made-up nonce can evict
   // the live endpoint or consume Alice's credential.
-  send(host, "x:1", "SIGNIN bob-fb", 2);
+  sign_in_as(host, "x:1", "bob-fb", 2);
   eq(send(host, "x:1", "RECONNECT " + session + " " + nonce, 3), "ERR reconnect",
      "another signed-in user cannot steal the session");
   host.peer_disconnected("x:1");
 
-  send(host, "b:1", "SIGNIN alice-fb", 3);
+  sign_in_as(host, "b:1", "alice-fb", 3);
   const auto forged_nonce = std::to_string(std::stoull(nonce) ^ 1ULL);
   eq(send(host, "b:1", "RECONNECT " + session + " " + forged_nonce, 4), "ERR reconnect",
      "never-issued nonce refused");
@@ -369,10 +384,10 @@ void test_reconnect() {
   eq(words(snap)[1], "2", "resume continues at the next commit");
 
   // Nonces are single-use; ended sessions refuse even a fresh credential.
-  send(host, "c:1", "SIGNIN alice-fb", 7);
+  sign_in_as(host, "c:1", "alice-fb", 7);
   eq(send(host, "c:1", "RECONNECT " + session + " " + nonce, 7), "ERR reconnect", "reused nonce refused");
   eq(send(host, "b:1", "LEAVE", 8), "OK LEAVE", "resumed client can leave");
-  send(host, "d:1", "SIGNIN alice-fb", 9);
+  sign_in_as(host, "d:1", "alice-fb", 9);
   eq(send(host, "d:1", "RECONNECT " + session + " " + w2[5], 9), "ERR reconnect",
      "ended session refuses reconnect");
 }
@@ -383,7 +398,7 @@ void test_reconnect() {
 void test_ack_bits() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   Client a;
   a.peer = "a:1";
   a.adopt_ticket(words(send(host, "a:1", "JOIN req-a-1", 1)));
@@ -431,6 +446,11 @@ void test_mute_rule_execution() {
 
   HostConfig cfg;
   cfg.ticket_secret = "unit-test-secret";
+  // OD-1 D1: the same deterministic test issuer make_host uses — this test
+  // builds its config directly to layer a bad rule on top of a good one.
+  cfg.firebase_project_id = poko::test_tokens::kTestProject;
+  cfg.rsa_verify = poko::test_tokens::hmac_rsa_verify;
+  cfg.unix_now = [] { return poko::test_tokens::kTestNow; };
   check(poko::authority::load_pkb_schema(kDemoSchemaText, cfg.schema).code ==
             poko::authority::PkbLoadError::Code::none,
         "load demo schema");
@@ -447,7 +467,7 @@ void test_mute_rule_execution() {
   check(host.rule_loaded(), "valid Mute rule compiles on host");
   check(host.add_slot(1, 0), "add slot 1");
 
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   Client a;
   a.peer = "a:1";
   a.adopt_ticket(words(send(host, "a:1", "JOIN req-a-1", 1)));
@@ -470,7 +490,7 @@ void test_chat_requires_signin() {
   auto& host = *host_up;
   eq(send(host, "a:1", "CHAT hi", 0), "ERR chat not-signed-in", "chat before sign-in refused");
   // Signed in but the message is empty after sanitize.
-  eq(send(host, "a:1", "SIGNIN alice-fb", 0), "OK SIGNIN u-000000000001", "sign-in for chat");
+  eq(sign_in_as(host, "a:1", "alice-fb", 0), "OK SIGNIN u-000000000001", "sign-in for chat");
   eq(send(host, "a:1", "CHAT    ", 0), "ERR chat empty", "whitespace-only message refused");
   eq(send(host, "a:1", "CHAT", 0), "ERR chat empty", "bare CHAT refused");
   // A spoofed-author form is impossible on the wire: the host attributes.
@@ -481,9 +501,9 @@ void test_chat_requires_signin() {
 void test_chat_relay_fanout() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
-  send(host, "b:1", "SIGNIN bob-fb", 0);
-  send(host, "c:1", "SIGNIN carol-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
+  sign_in_as(host, "b:1", "bob-fb", 0);
+  sign_in_as(host, "c:1", "carol-fb", 0);
   eq(send(host, "a:1", "WATCH", 0), "OK WATCH", "alice watches");
   eq(send(host, "b:1", "WATCH", 0), "OK WATCH", "bob watches");
   // carol does not WATCH: she gets nothing.
@@ -508,7 +528,7 @@ void test_chat_relay_fanout() {
 void test_chat_rejects_oversize() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   eq(send(host, "a:1", "WATCH", 0), "OK WATCH", "watch for oversize test");
   const std::string ok_msg(256, 'x');
   eq(send(host, "a:1", "CHAT " + ok_msg, 0), "OK CHAT", "256 chars accepted");
@@ -530,7 +550,7 @@ void test_chat_rejects_oversize() {
 void test_chat_rate_one_per_tick() {
   auto host_up = make_host(1);
   auto& host = *host_up;
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   eq(send(host, "a:1", "WATCH", 0), "OK WATCH", "watch for rate test");
   eq(send(host, "a:1", "CHAT first", 1), "OK CHAT", "first message queued");
   eq(send(host, "a:1", "CHAT second", 1), "ERR chat rate-limited", "second message same tick refused");
@@ -549,8 +569,8 @@ void test_presence_transitions_emit_events() {
   auto& host = *host_up;
   // Alice signs in first so her uid is u-000000000001; the watcher (u-2)
   // subscribes to observe her transitions.
-  send(host, "a:1", "SIGNIN alice-fb", 0);
-  send(host, "w:1", "SIGNIN watcher-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
+  sign_in_as(host, "w:1", "watcher-fb", 0);
   eq(send(host, "w:1", "WATCH", 0), "OK WATCH", "watcher watches");
   // Drain: sign-in -> online.
   auto out = host.tick(1);
@@ -591,7 +611,7 @@ void test_presence_push_on_transitions() {
   auto& host = *host_up;
   host.set_presence_pusher(&pusher);
 
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   (void)host.tick(1);
   check(pusher.saw("u-000000000001", "online"), "sign-in pushed online");
 
@@ -618,7 +638,7 @@ void test_seat_held_not_offline() {
   auto& host = *host_up;
   host.set_presence_pusher(&pusher);
 
-  send(host, "a:1", "SIGNIN alice-fb", 0);
+  sign_in_as(host, "a:1", "alice-fb", 0);
   starts_with(send(host, "a:1", "JOIN req-a-1", 1), "OK JOIN 1 ", "joined");
   (void)host.tick(2);
   check(pusher.saw("u-000000000001", "in-game"), "in-game before the drop");
@@ -640,10 +660,61 @@ void test_seat_held_not_offline() {
   check(host.presence_of("u-000000000001") == nullptr, "offline erases the entry");
 }
 
+// OD-1 D1 acceptance: every unverified credential is refused with a generic
+// ERR, and a refusal leaves nothing behind — no peer record, no presence
+// transition, and no account row (proven by the first *accepted* sign-in
+// still minting u-1, which a refused row would have stolen).
+void test_sign_in_rejects_unverified_tokens() {
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  const std::size_t peers_before = host.peer_count();
+  using namespace poko::test_tokens;
+
+  eq(send(host, "g:1", "SIGNIN not-a-jwt", 0), "ERR sign-in", "garbage token refused");
+  eq(send(host, "g:1", "SIGNIN " + make_forged_token("mallory-fb"), 0), "ERR sign-in",
+     "forged signature refused");
+  eq(send(host, "g:1",
+          "SIGNIN " + make_token("expired-fb", kTestProject, kTestNow - 60, kTestNow - 1), 0),
+     "ERR sign-in", "expired token refused");
+  eq(send(host, "g:1", "SIGNIN " + make_token("cross-fb", "other-game"), 0), "ERR sign-in",
+     "wrong-project token refused");
+  eq(send(host, "g:1",
+          "SIGNIN " + make_token("nokid-fb", kTestProject, kTestNow - 60, kTestNow + 3600, ""), 0),
+     "ERR sign-in", "empty-kid header refused");
+  const std::string huge_token(poko::net::kMaxDatagramBytes, 'e'); // "SIGNIN " + this exceeds the wire cap
+  eq(send(host, "g:1", "SIGNIN " + huge_token, 0), "", "an over-long credential is silenced at the wire cap");
+
+  check(host.peer_count() == peers_before, "no refused sign-in creates a peer record");
+  check(host.presence_of("mallory-fb") == nullptr && host.presence_of("cross-fb") == nullptr &&
+            host.presence_of("expired-fb") == nullptr,
+        "no refused sign-in emits a presence transition");
+
+  // The proof that nothing was minted: the first accepted sign-in still gets
+  // u-000000000001, which any refusal-created row would have consumed.
+  eq(sign_in_as(host, "g:1", "alice-fb"), "OK SIGNIN u-000000000001",
+     "the accepted sign-in after the refusals still mints u-1");
+  check(host.presence_of("u-000000000001") != nullptr, "accepted sign-in emits its presence transition");
+
+  // An unconfigured host (no Firebase project / verifier / clock) fails
+  // every sign-in closed — there is no dev-mode fallback to fall back to.
+  poko::host::HostConfig raw_cfg;
+  raw_cfg.tick_hz = 1;
+  raw_cfg.ticket_secret = "demo-secret";
+  const auto err = poko::authority::load_pkb_schema(poko::host::kDemoSchemaText, raw_cfg.schema);
+  check(err.code == poko::authority::PkbLoadError::Code::none, "unconfigured: demo schema parses");
+  poko::host::HostServer unconfigured(std::move(raw_cfg));
+  eq(send(unconfigured, "g:1", "SIGNIN " + make_token("anyone-fb"), 0), "ERR sign-in",
+     "unconfigured host fails closed on SIGNIN");
+  eq(send(unconfigured, "g:1", "SIGNIN anyone-fb", 0), "ERR sign-in",
+     "unconfigured host refuses even a fake-uid SIGNIN");
+  check(unconfigured.peer_count() == 0, "unconfigured host creates no peer records");
+}
+
 } // namespace
 
 int main() {
   test_sign_in_and_gates();
+  test_sign_in_rejects_unverified_tokens();
   test_join_two_clients_and_tick_broadcast();
   test_authority_policy_over_frames();
   test_slot_ownership();
