@@ -5,6 +5,8 @@
 #include "poko/client/control/session_client.hpp"
 #include "poko/host/ws_host.hpp"
 
+#include "support/test_tokens.hpp"
+
 #include <atomic>
 #include <chrono>
 #include <iostream>
@@ -38,6 +40,11 @@ std::unique_ptr<poko::host::HostServer> make_host(std::uint32_t slots) {
   poko::host::HostConfig cfg;
   cfg.tick_hz = 1;
   cfg.ticket_secret = "demo-secret";
+  // OD-1 D1: SIGNIN carries Firebase ID tokens, so the in-process host gets
+  // the deterministic test issuer — real-shape tokens, HMAC-signed.
+  cfg.firebase_project_id = poko::test_tokens::kTestProject;
+  cfg.rsa_verify = poko::test_tokens::hmac_rsa_verify;
+  cfg.unix_now = [] { return poko::test_tokens::kTestNow; };
   const auto err = poko::authority::load_pkb_schema(poko::host::kDemoSchemaText, cfg.schema);
   check(err.code == poko::authority::PkbLoadError::Code::none, "demo schema parses");
   auto host = std::make_unique<poko::host::HostServer>(std::move(cfg), 1);
@@ -110,8 +117,8 @@ int main() {
     return 1;
   }
 
-  eq(alice.sign_in("alice-fb"), "OK SIGNIN u-000000000001", "first player signs in");
-  eq(bob.sign_in("bob-fb"), "OK SIGNIN u-000000000002", "second player signs in");
+  eq(alice.sign_in(poko::test_tokens::make_token("alice-fb")), "OK SIGNIN u-000000000001", "first player signs in");
+  eq(bob.sign_in(poko::test_tokens::make_token("bob-fb")), "OK SIGNIN u-000000000002", "second player signs in");
   starts_with(alice.join("req-a"), "OK JOIN 1 1 ", "first player joins the session");
   starts_with(bob.join("req-b"), "OK JOIN 1 1 ", "second player joins the same session");
 
@@ -151,7 +158,7 @@ int main() {
     loop.stop();
     return 1;
   }
-  eq(bob_back.sign_in("bob-fb"), "OK SIGNIN u-000000000002", "returning player signs in");
+  eq(bob_back.sign_in(poko::test_tokens::make_token("bob-fb")), "OK SIGNIN u-000000000002", "returning player signs in");
   starts_with(bob_back.reconnect(session, kept_nonce), "OK RECONNECT 1 1 ", "returning player resumes the session");
   check(bob_back.joined() && !bob_back.ticket().frame_key.empty(), "reconnect hands back a usable ticket");
 
@@ -179,7 +186,7 @@ int main() {
     loop.stop();
     return 1;
   }
-  eq(alice_back.sign_in("alice-fb"), "OK SIGNIN u-000000000001", "first player signs back in");
+  eq(alice_back.sign_in(poko::test_tokens::make_token("alice-fb")), "OK SIGNIN u-000000000001", "first player signs back in");
   starts_with(alice_back.reconnect(session, alice_nonce), "OK RECONNECT 1 1 ", "both players can resume");
   check(host->session_client_of(session, "u-000000000001") == alice_seat, "the first player keeps her seat");
   check(host->session_client_of(session, "u-000000000002") == bob_seat, "the second player keeps his seat");

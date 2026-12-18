@@ -58,6 +58,7 @@ vi.mock('@/lib/server/pg', () => ({
   getPool: () => fakePool,
   ensureSchema: async () => undefined,
   resetPoolForTests: () => undefined,
+  withFreshRead: async <T,>(fn: (c: typeof fakeClient) => Promise<T>) => fn(fakeClient),
 }));
 
 // The fake pool: every query goes through one recorded client (the store's

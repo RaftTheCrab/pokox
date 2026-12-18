@@ -27,7 +27,10 @@
 
 namespace poko::net {
 
-inline constexpr std::size_t kMaxDatagramBytes = 1200;
+// OD-1 D1: SIGNIN carries a full Firebase ID token — a ~1 KB JWS that real
+// tokens with name/picture claims push well past 1200 bytes — so one wire
+// message (text plane and game frames alike) is bounded at 4096 bytes.
+inline constexpr std::size_t kMaxDatagramBytes = 4096;
 
 enum class SocketError {
   none = 0,

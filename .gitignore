@@ -53,6 +53,8 @@ htmlcov/
 .env.*.local
 .env.example
 *.pem
+*.crt
+*credentials.txt
 *-firebase-adminsdk-*.json
 
 # Rust shell bridge (SHL-01) build output
@@ -126,3 +128,6 @@ desktop.ini
 
 # The Office runtime state (agent memory log, LLM traces)
 /office/data/
+
+# Local dev control-plane database
+.poko-local-backend/

@@ -151,9 +151,9 @@ export function Navbar() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, minWidth: 0 }}>
-          <Link href="/home" aria-label="PokoX home" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
-            <img src="/images/branding/pokox-logo.jpg" alt="" width={28} height={28} style={{ borderRadius: 6, objectFit: 'cover', display: 'block' }} />
-            <span style={{ fontWeight: 800, fontSize: '0.95rem', letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>POKOX</span>
+          <Link href="/home" aria-label="PokoX home" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.12rem', flexShrink: 0 }}>
+            <img src="/images/branding/pokox-logo.svg" alt="P" width={24} height={24} style={{ display: 'block', marginTop: -1 }} />
+            <span style={{ fontWeight: 800, fontSize: '0.95rem', letterSpacing: '0.03em', lineHeight: 1, whiteSpace: 'nowrap' }}>OKOX</span>
           </Link>
           <nav aria-label="Primary" className="poko-desktop-nav">
             {NAV_ITEMS.map((item) => {

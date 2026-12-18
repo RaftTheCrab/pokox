@@ -7,7 +7,7 @@
 //   - the signed-out and brand-new experience is identical to today's:
 //     starter-grant wallet (250), DEFAULT_FRIENDS fixture, default avatar
 import type { FriendEntry } from '@/lib/social/friend-entry';
-import { ensureSchema, getPool } from './pg';
+import { ensureSchema, getPool, withFreshRead } from './pg';
 import type { Pool } from 'pg';
 import {
   sanitizeAvatarColors,
@@ -58,28 +58,33 @@ function toAccountRow(row: {
  */
 export async function getOrCreateAccount(username: string): Promise<AccountRow> {
   await ensureSchema();
-  const pool = getPool();
   const select = `SELECT user_id, firebase_uid, username
                     FROM pokox_accounts
                    WHERE lower(username) = lower($1)
                    LIMIT 1`;
-  const adopted = await pool.query(select, [username]);
-  if (adopted.rows.length > 0) return toAccountRow(adopted.rows[0]);
+  // Whole adopt-or-create flow inside one explicit transaction: Hyperdrive's
+  // query cache serves pooled statements from a snapshot keyed on query text
+  // (see withFreshRead in pg.ts) — without this, the INSERT's own row is
+  // invisible to the re-SELECT and the next request 500s on a fresh account.
+  return withFreshRead(async (client) => {
+    const adopted = await client.query(select, [username]);
+    if (adopted.rows.length > 0) return toAccountRow(adopted.rows[0]);
 
-  // No row: create. A concurrent creator (portal or host) can win the unique
-  // index — re-read and adopt that row instead of surfacing an error.
-  const inserted = await pool.query(
-    `INSERT INTO pokox_accounts (user_id, firebase_uid, username)
-     VALUES ($1, $2, $3)
-     ON CONFLICT DO NOTHING
-     RETURNING user_id, firebase_uid, username`,
-    [`u-${crypto.randomUUID()}`, `portal:${username}`, username],
-  );
-  if (inserted.rows.length > 0) return toAccountRow(inserted.rows[0]);
+    // No row: create. A concurrent creator (portal or host) can win the unique
+    // index — re-read and adopt that row instead of surfacing an error.
+    const inserted = await client.query(
+      `INSERT INTO pokox_accounts (user_id, firebase_uid, username)
+       VALUES ($1, $2, $3)
+       ON CONFLICT DO NOTHING
+       RETURNING user_id, firebase_uid, username`,
+      [`u-${crypto.randomUUID()}`, `portal:${username}`, username],
+    );
+    if (inserted.rows.length > 0) return toAccountRow(inserted.rows[0]);
 
-  const raced = await pool.query(select, [username]);
-  if (raced.rows.length > 0) return toAccountRow(raced.rows[0]);
-  throw new Error('account resolution failed');
+    const raced = await client.query(select, [username]);
+    if (raced.rows.length > 0) return toAccountRow(raced.rows[0]);
+    throw new Error('account resolution failed');
+  });
 }
 
 /** Resolve the signed-in portal user to an account row (creates on miss). */
@@ -126,7 +131,8 @@ async function readPlayerState(
 
 export async function readWallet(username: string): Promise<WalletState> {
   const account = await getOrCreateAccount(username);
-  const row = await readPlayerState(getPool(), account.userId);
+  // Fresh read: the row may have been provisioned moments ago (see withFreshRead).
+  const row = await withFreshRead((client) => readPlayerState(client, account.userId));
   const wallet = row.wallet;
   if (
     wallet &&
@@ -153,7 +159,7 @@ export async function writeWallet(username: string, wallet: WalletState): Promis
 
 export async function readAvatarColors(username: string): Promise<AvatarColors> {
   const account = await getOrCreateAccount(username);
-  const row = await readPlayerState(getPool(), account.userId);
+  const row = await withFreshRead((client) => readPlayerState(client, account.userId));
   // Sanitization lives here (spec): stored values that fail the hex gate
   // fall back to the defaults exactly as the cookie reader did.
   return sanitizeAvatarColors(row.avatar);
@@ -185,7 +191,7 @@ function normalizeInventory(raw: Partial<InventoryState> | null): InventoryState
 
 export async function readInventory(username: string): Promise<InventoryState> {
   const account = await getOrCreateAccount(username);
-  const row = await readPlayerState(getPool(), account.userId);
+  const row = await withFreshRead((client) => readPlayerState(client, account.userId));
   return normalizeInventory(row.inventory);
 }
 
@@ -300,16 +306,19 @@ export async function purchaseItem(
 export async function listFriends(username: string): Promise<FriendEntry[]> {
   await ensureSchema();
   const account = await getOrCreateAccount(username);
-  const res = await getPool().query<{
-    friend_username: string | null;
-    state: string;
-  }>(
-    `SELECT a.username AS friend_username, f.state
+  // Fresh read: a friend edge added seconds ago must be visible immediately.
+  const res = await withFreshRead((client) =>
+    client.query<{
+      friend_username: string | null;
+      state: string;
+    }>(
+      `SELECT a.username AS friend_username, f.state
        FROM pokox_friends f
        LEFT JOIN pokox_accounts a ON a.user_id = f.friend_id
       WHERE f.user_id = $1
       ORDER BY f.created_at, f.friend_id`,
-    [account.userId],
+      [account.userId],
+    ),
   );
   const friends: FriendEntry[] = [];
   for (const row of res.rows) {

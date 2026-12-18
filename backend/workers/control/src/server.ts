@@ -86,14 +86,35 @@ function signLaunchTicket(
 }
 
 export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      name TEXT PRIMARY KEY,
+      applied_at INTEGER NOT NULL
+    );
+  `);
   const migrations = [
     '0001_word_reservations.sql',
     '0002_release_registry.sql',
     '0003_takedowns.sql',
   ];
+  const hasAnyMigration = db.prepare('SELECT 1 FROM schema_migrations LIMIT 1').get();
+  const hasWordReservations = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'word_reservations'")
+    .get();
+  const markMigration = db.prepare('INSERT OR IGNORE INTO schema_migrations (name, applied_at) VALUES (?, ?)');
+  if (!hasAnyMigration && hasWordReservations) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (const file of migrations) {
+      markMigration.run(file, nowSec);
+    }
+  }
+
+  const hasMigration = db.prepare('SELECT 1 FROM schema_migrations WHERE name = ?');
   for (const file of migrations) {
+    if (hasMigration.get(file)) continue;
     const sql = readFileSync(join(d1SchemaDir, file), 'utf8');
     db.exec(sql);
+    markMigration.run(file, Math.floor(Date.now() / 1000));
   }
 
   db.exec(`

@@ -133,11 +133,11 @@ export default function DownloadPage() {
         <section className="poko-card" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <img
-              src="/images/branding/pokox-logo.jpg"
+              src="/images/branding/pokox-logo.svg"
               alt="PokoX"
               width={42}
               height={42}
-              style={{ borderRadius: 8, objectFit: 'cover' }}
+              style={{ display: 'block' }}
             />
             <div>
               <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>PokoX</h2>

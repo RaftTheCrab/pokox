@@ -43,3 +43,39 @@ jobs:
 
       - name: Run tests
         run: ctest --test-dir build-ci --output-on-failure --no-tests=error
+
+  # OD-1 D1: verified SIGNIN needs OpenSSL (RSA verify of Firebase ID
+  # tokens), and the two-client e2e only exists in an OpenSSL build. The
+  # dependency-free job above proves the tree still builds and tests with no
+  # crypto dependency at all (SIGNIN fails closed there); this job runs the
+  # full suite — host, identity and the e2e — with the real RSA layer.
+  linux-openssl:
+    name: Linux GCC (OpenSSL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out PokoX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install OpenSSL headers
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+
+      - name: Configure
+        run: >
+          cmake -S . -B build-ci-openssl -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DBUILD_TESTING=ON
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DPOKO_IMGUI=OFF
+          -DPOKO_DEBUG=OFF
+          -DPOKO_D3D12=OFF
+          -DPOKO_WITH_OPENSSL=ON
+
+      - name: Build
+        run: cmake --build build-ci-openssl --parallel 2 -- -k 0
+
+      - name: Run tests
+        run: ctest --test-dir build-ci-openssl --output-on-failure --no-tests=error
