@@ -180,7 +180,14 @@ int main() {
         "0002_friends.sql matches the embedded SQL");
 
   if (const char* conn = std::getenv("POKO_PG_CONNECTION"); conn && *conn) {
-    errors += live_errors(conn);
+    try {
+      // Surface the failure instead of aborting silently (MSVC Debug abort
+      // exits 3 with no output when a live-section exception escapes main).
+      errors += live_errors(conn);
+    } catch (const std::exception& e) {
+      std::cerr << "LIVE-ERROR: " << e.what() << "\n";
+      ++errors;
+    }
   } else {
     std::cout << "SKIP: POKO_PG_CONNECTION not set; live Postgres store tests skipped\n";
   }
