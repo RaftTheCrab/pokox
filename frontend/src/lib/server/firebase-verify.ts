@@ -43,8 +43,11 @@ export interface FirebaseTokenClaims {
   firebase?: { sign_in_provider?: string };
 }
 
+// Correct endpoint per Firebase docs (verified live: the /robots/ variant
+// 404s with an HTML page — a wrong character produced honest 502s in the
+// first staging deploy, diagnostic-confirmed 2026-12-18).
 const CERTS_URL =
-  'https://www.googleapis.com/robots/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
 // Per-isolate cache with Google's suggested one-hour max-age. On a key
 // rotation an unknown kid forces one refetch (see getSigningKeys).
