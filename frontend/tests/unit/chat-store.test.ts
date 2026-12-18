@@ -30,10 +30,10 @@ const fakeQuery = vi.fn(async (text: unknown, values?: unknown[]) => {
     failNextQuery = null;
     throw error;
   }
-  if (/INSERT INTO pokox_chat_messages/.test(q.text)) {
+  if (/INSERT INTO portal\.pokox_chat_messages/.test(q.text)) {
     return { rows: [], rowCount: 1 };
   }
-  if (/FROM pokox_chat_messages/.test(q.text)) {
+  if (/FROM portal\.pokox_chat_messages/.test(q.text)) {
     return { rows: historyRows, rowCount: historyRows.length };
   }
   return { rows: [], rowCount: 0 };
@@ -65,7 +65,7 @@ describe('writeChatMessage', () => {
     await writeChatMessage('bakery', 'u-000000000001', 'alice', '  hello world  ');
     expect(queries).toHaveLength(1);
     expect(queries[0].values).toEqual(['bakery', 'u-000000000001', 'alice', 'hello world']);
-    expect(queries[0].text).toContain('INSERT INTO pokox_chat_messages');
+    expect(queries[0].text).toContain('INSERT INTO portal.pokox_chat_messages');
     expect(queries[0].text).not.toContain('hello world'); // parameterized, never concatenated
   });
 
