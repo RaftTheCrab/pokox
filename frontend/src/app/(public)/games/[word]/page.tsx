@@ -66,7 +66,7 @@ export default async function GameDetailPage({ params }: { params: Promise<{ wor
             {game ? 'Original concept artwork' : 'Procedural world'}
           </span>
         </div>
-        <GameChatPanel gameTitle={title} />
+        <GameChatPanel gameTitle={title} gameWord={word} />
       </article>
 
       <DetailTabs
