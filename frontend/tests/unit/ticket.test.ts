@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { createHmac } from 'node:crypto';
 import {
   buildMatchmakeBody,
   controlPlaneBaseUrl,
   isLaunchTicket,
   LAUNCH_TICKET_FIELDS,
+  serviceTokenHeaders,
   type LaunchTicket,
 } from '@/lib/games/ticket';
 
@@ -69,5 +71,30 @@ describe('buildMatchmakeBody', () => {
       game_id: 'poko-arena',
       word_key: 'aa11',
     });
+  });
+});
+
+describe('serviceTokenHeaders (OD-2 D1)', () => {
+  // The control plane derives the same token from the same secret
+  // (backend/workers/control/src/auth.ts deriveServiceToken) — this is the
+  // cross-check that both ends agree on the derivation.
+  const expectedToken = (secret: string) =>
+    createHmac('sha256', secret).update('pokox-control-plane v1').digest('hex');
+
+  it('derives the HMAC service token the control plane expects', () => {
+    expect(serviceTokenHeaders({ POKO_TICKET_SECRET: 'shared_secret' })).toEqual({
+      'x-pokox-service-token': expectedToken('shared_secret'),
+    });
+  });
+
+  it('trims the secret before deriving', () => {
+    expect(serviceTokenHeaders({ POKO_TICKET_SECRET: '  shared_secret  ' })).toEqual({
+      'x-pokox-service-token': expectedToken('shared_secret'),
+    });
+  });
+
+  it('sends no header when the secret is unset or blank (fail-closed)', () => {
+    expect(serviceTokenHeaders({})).toEqual({});
+    expect(serviceTokenHeaders({ POKO_TICKET_SECRET: '   ' })).toEqual({});
   });
 });
