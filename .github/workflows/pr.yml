@@ -46,4 +46,6 @@ jobs:
           node-version: '24'
 
       - name: Run control-plane tests
-        run: node --test backend/workers/control/tests/
+        # Shell-expanded file list: some node --test builds resolve a
+        # directory argument as a module instead of discovering in it.
+        run: node --test backend/workers/control/tests/*.test.ts
