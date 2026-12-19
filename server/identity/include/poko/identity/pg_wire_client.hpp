@@ -69,9 +69,15 @@ class PgWireClient {
     read_pos_ = 0;
   }
 
-  // Runs one simple-query round trip. Safe to call again after a transport
-  // failure: the connection is re-established and the statement retried once
-  // (every statement this store issues is a single idempotent statement).
+  // Runs one simple-query round trip. On any failure the transport is healed
+  // (closed and re-established) and the error RETHROWN — never retried. A
+  // retry here would be unsound twice over: the statement may have been
+  // applied server-side before the failure (blind retries can double-apply
+  // non-idempotent statements), and inside an explicit transaction the retry
+  // would land on a fresh connection, silently escaping the caller's BEGIN —
+  // the OD-7 corruption where a ledger row was recorded without the
+  // migration's effects. Callers that can retry safely do so at their level;
+  // the re-established connection is ready for the next statement.
   // Caller owns serialization — PostgresAccountStore guards this with a mutex.
   Result run(const std::string& sql) {
     try {
@@ -79,7 +85,7 @@ class PgWireClient {
     } catch (const std::exception&) {
       close();
       connect_and_authenticate();
-      return run_once(sql);
+      throw;
     }
   }
 

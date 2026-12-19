@@ -149,7 +149,8 @@ int main() {
   check(normalize_sql(kFriendsMigrationSql) ==
             normalize_sql(read_file(dir + "/0002_friends.sql")),
         "0002_friends.sql matches the embedded SQL");
-  check(normalize_sql(kHostSchemaMoveSql) ==
+  check(normalize_sql(std::string(kHostSchemaMoveCreateSchemaSql) + "\n" +
+                      kHostSchemaMoveDoSql) ==
             normalize_sql(read_file(dir + "/0003_host_schema_move.sql")),
         "0003_host_schema_move.sql matches the embedded SQL");
 

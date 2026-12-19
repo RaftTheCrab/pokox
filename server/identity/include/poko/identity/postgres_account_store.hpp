@@ -70,10 +70,13 @@ CREATE TABLE IF NOT EXISTS pokox_schema_migrations (
 // EXISTS create an empty portal ledger before this block runs; that case
 // backfills the public ledger's history and drops the public shell (the one
 // guarded destructive statement here, intentional). run_migrations() applies
-// this version first — see the comment on its migration list.
-inline constexpr const char* kHostSchemaMoveSql = R"SQL(
-CREATE SCHEMA IF NOT EXISTS portal;
+// this version first — see the comment on its migration list. The two
+// statements travel as separate run() calls (per-statement, inside the
+// version's transaction) so no multi-statement string ever rides the wire.
+inline constexpr const char* kHostSchemaMoveCreateSchemaSql =
+    "CREATE SCHEMA IF NOT EXISTS portal;";
 
+inline constexpr const char* kHostSchemaMoveDoSql = R"SQL(
 DO $$
 BEGIN
 IF to_regclass('public.pokox_accounts') IS NOT NULL THEN
@@ -203,47 +206,62 @@ class PostgresAccountStore final : public AccountStore, public FriendStore {
   // -- migrations ----------------------------------------------------------
   // Idempotent and race-safe: each pending migration applies inside a
   // transaction holding a Postgres advisory lock, recorded in
-  // pokox_schema_migrations, so N hosts can start concurrently.
+  // pokox_schema_migrations, so N hosts can start concurrently. Every
+  // version is all-or-nothing: its statements, its ledger INSERT and the
+  // COMMIT travel as individual run() calls inside one explicit transaction,
+  // and any failure propagates (the wire client heals the transport but
+  // never retries), leaving the version unrecorded for the next start.
+  // NEVER send a multi-statement string here — per-statement calls keep each
+  // failure attributable to one statement.
   void run_migrations() {
     std::lock_guard<std::mutex> lock(mutex_);
     connection().run(kSchemaMigrationsTableSql);
-    // Version 3 is applied FIRST: once the DSN carries options=-c
+    // The host schema move is applied FIRST: once the DSN carries options=-c
     // search_path=portal, the CREATE TABLE IF NOT EXISTS above resolves into
-    // portal and creates an empty ledger there; moving the host tables
+    // portal and creates an empty portal ledger there; moving the host tables
     // before versions 1 and 2 re-check means they see the moved (real)
     // ledger's rows instead of re-running against an empty one and
     // shadowing the real tables with empty portal twins.
+    //
+    // The move records under 1000003, a host-reserved ledger version: the
+    // shared ledger's small ints belong to the portal's migration history
+    // (its version 3 is portal_player_state) — recording the move as version
+    // 3 collided with the backfilled history (23505) on every pinned-DSN
+    // start, which is what corrupted the OD-7 rebuild.
     const Migration migrations[] = {
-        {3, "host_schema_move", kHostSchemaMoveSql},
-        {1, "accounts", kAccountsMigrationSql},
-        {2, "friends", kFriendsMigrationSql},
+        {kHostSchemaMoveVersion, "host_schema_move",
+         {kHostSchemaMoveCreateSchemaSql, kHostSchemaMoveDoSql}},
+        {1, "accounts", {kAccountsMigrationSql}},
+        {2, "friends", {kFriendsMigrationSql}},
     };
     for (const auto& m : migrations) {
       const auto seen = connection().run(
           "SELECT 1 FROM pokox_schema_migrations WHERE version = " + std::to_string(m.version));
       if (!seen.rows.empty()) continue;
-      connection().run("BEGIN;");
+      connection().run("BEGIN");
       // pg_advisory_xact_lock serialises concurrent hosts; key is arbitrary
       // but fixed (bump the table lock to a new key if the layout ever forks).
       connection().run("SELECT pg_advisory_xact_lock(61694820321)");
       const auto again = connection().run(
           "SELECT 1 FROM pokox_schema_migrations WHERE version = " + std::to_string(m.version));
       if (!again.rows.empty()) {
-        connection().run("COMMIT;");
+        connection().run("COMMIT");
         continue;
       }
-      connection().run(m.sql);
+      for (const auto& statement : m.statements) connection().run(statement);
       connection().run("INSERT INTO pokox_schema_migrations (version, name) VALUES (" +
                        std::to_string(m.version) + ", " + pg_quote_literal(m.name) + ")");
-      connection().run("COMMIT;");
+      connection().run("COMMIT");
     }
   }
 
  private:
+  static constexpr int kHostSchemaMoveVersion = 1000003;
+
   struct Migration {
     int version;
     const char* name;
-    const char* sql;
+    std::vector<std::string> statements;
   };
 
   PgWireClient& connection() {
