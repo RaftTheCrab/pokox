@@ -34,10 +34,15 @@
 // P3 D1: the real presence pusher. It rides the same plain-HTTP worker path
 // as the slot heartbeat below; a failed push is dropped (the next transition
 // or the 20 s refresh re-sends the current state).
+//
+// OD-2 D1: both control-plane pushes present the service token derived from
+// the shared ticket secret (the same value the launch-ticket signer uses).
+// A push without it is answered 401 and dropped here — presence is
+// best-effort, but registration failure is logged by the caller.
 class ControlPresencePusher final : public poko::host::PresencePusher {
 public:
-  ControlPresencePusher(std::string control_host, std::uint16_t control_port)
-      : control_host_(std::move(control_host)), control_port_(control_port) {}
+  ControlPresencePusher(std::string control_host, std::uint16_t control_port, std::string service_token)
+      : control_host_(std::move(control_host)), control_port_(control_port), service_token_(std::move(service_token)) {}
 
   void push(const poko::host::PresenceEvent& event) noexcept override {
     try {
@@ -57,6 +62,7 @@ private:
     const std::string req =
         "POST /v1/presence HTTP/1.1\r\nHost: " + control_host_ + ":" +
         std::to_string(control_port_) +
+        "\r\nx-pokox-service-token: " + service_token_ +
         "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
         std::to_string(body.size()) + "\r\n\r\n" + body;
     sock.write_all(reinterpret_cast<const std::uint8_t*>(req.data()), req.size(), 1000);
@@ -66,12 +72,31 @@ private:
 
   std::string control_host_;
   std::uint16_t control_port_ = 0;
+  std::string service_token_;
 };
 
 namespace {
 
 volatile std::sig_atomic_t g_stop = 0;
 void on_signal(int) { g_stop = 1; }
+
+// OD-2 D1: the control-plane service token — HMAC-SHA256 over the same fixed
+// domain string the control plane's auth.ts uses, keyed by the shared ticket
+// secret. Must match deriveServiceToken() byte for byte.
+std::string control_plane_service_token(const std::string& ticket_secret) {
+  const std::string domain = "pokox-control-plane v1";
+  const auto mac = poko::net::hmac_sha256(
+      std::vector<std::uint8_t>(ticket_secret.begin(), ticket_secret.end()),
+      reinterpret_cast<const std::uint8_t*>(domain.data()), domain.size());
+  std::string hex;
+  hex.reserve(mac.size() * 2);
+  static const char* kHex = "0123456789abcdef";
+  for (const std::uint8_t b : mac) {
+    hex.push_back(kHex[b >> 4]);
+    hex.push_back(kHex[b & 0x0f]);
+  }
+  return hex;
+}
 
 std::string trim(const std::string& s) {
   std::size_t b = s.find_first_not_of(" \t\r\n");
@@ -87,6 +112,7 @@ std::uint64_t elapsed_ms_since(const std::chrono::steady_clock::time_point& t0) 
 
 bool register_slot_with_control(const std::string& control_host,
                                 std::uint16_t control_port,
+                                const std::string& service_token,
                                 const std::string& slot_id,
                                 const std::string& game_id,
                                 std::uint16_t udp_port,
@@ -102,6 +128,7 @@ bool register_slot_with_control(const std::string& control_host,
     const std::string req =
         "POST /v1/slots/register HTTP/1.1\r\nHost: " + control_host + ":" +
         std::to_string(control_port) +
+        "\r\nx-pokox-service-token: " + service_token +
         "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
         std::to_string(body.size()) + "\r\n\r\n" + body;
     sock.write_all(reinterpret_cast<const std::uint8_t*>(req.data()), req.size(), 1000);
@@ -367,7 +394,10 @@ int main(int argc, char** argv) {
   poko::host::HostServer host = make_host_or_exit(std::move(cfg));
   // P3 D1: presence pushes ride the same control-plane path as the slot
   // heartbeat; without a control plane there is nothing to push to.
-  ControlPresencePusher presence_pusher(control_host, control_port);
+  // OD-2 D1: both pushes present the service token derived from the ticket
+  // secret the host already holds.
+  const std::string service_token = control_plane_service_token(host.config().ticket_secret);
+  ControlPresencePusher presence_pusher(control_host, control_port, service_token);
   if (!control_host.empty() && control_port != 0) host.set_presence_pusher(&presence_pusher);
   if (!host.config().rule_source.empty() && !host.rule_loaded()) {
     std::cerr << "error: Mute rule compile failed: " << host.rule_error() << "\n";
@@ -431,7 +461,7 @@ int main(int argc, char** argv) {
   std::uint64_t last_heartbeat_ms = 0;
   if (!control_host.empty() && control_port != 0) {
     const bool ok = register_slot_with_control(
-        control_host, control_port, slot_id, schema.game_id, port, effective_ws_port);
+        control_host, control_port, service_token, slot_id, schema.game_id, port, effective_ws_port);
     std::cout << "control-plane registration (" << control_host << ":" << control_port
               << "): " << (ok ? "ok" : "deferred") << std::endl;
   }
@@ -448,7 +478,7 @@ int main(int argc, char** argv) {
     if (!control_host.empty() && control_port != 0 && now_ms - last_heartbeat_ms >= 20000) {
       last_heartbeat_ms = now_ms;
       (void)register_slot_with_control(
-          control_host, control_port, slot_id, schema.game_id, port, effective_ws_port);
+          control_host, control_port, service_token, slot_id, schema.game_id, port, effective_ws_port);
     }
     const auto now_tick = now_ms * host.config().tick_hz / 1000;
     if (now_tick > last_tick) {

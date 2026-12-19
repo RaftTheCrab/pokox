@@ -6,20 +6,39 @@
 #include <string>
 #include <vector>
 
+// OD-2 D1: the probe's bootstrap token. Production clients obtain a Firebase
+// ID token via the Identity Toolkit REST flow (HttpControlClient::sign_in);
+// this probe runs against the repo's published TEST keypair through the
+// POKOX_TEST_FB_TOKEN env hook — the same published-in-repo key the identity
+// e2e uses, so it can never sign anything real.
+#ifndef POKOX_TEST_FB_TOKEN
+#define POKOX_TEST_FB_TOKEN ""
+#endif
+
 int main(int argc, char** argv) {
   std::uint16_t control_port = 8787;
+  std::string fb_token = POKOX_TEST_FB_TOKEN;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--control-port") {
       control_port = static_cast<std::uint16_t>(std::strtoul(argv[++i], nullptr, 10));
+    } else if (std::string(argv[i]) == "--fb-token") {
+      fb_token = argv[++i];
     }
+  }
+  if (fb_token.empty()) {
+    if (const char* env = std::getenv("POKOX_TEST_FB_TOKEN")) fb_token = env;
+  }
+  if (fb_token.empty()) {
+    std::cerr << "no Firebase ID token: pass --fb-token T or set $POKOX_TEST_FB_TOKEN\n";
+    return 5;
   }
 
   poko::client::control::HttpControlClient ctrl("127.0.0.1", control_port);
   std::string err;
 
-  // 1. Auth
+  // 1. Auth (verified identity: the token is verified by the control plane)
   poko::client::control::AuthSessionInfo auth;
-  if (!ctrl.sign_in("E2EPlayer", "device", auth, &err)) {
+  if (!ctrl.sign_in_with_token(fb_token, "E2EPlayer", auth, &err)) {
     std::cerr << "sign_in failed: " << err << "\n";
     return 1;
   }
@@ -31,9 +50,9 @@ int main(int argc, char** argv) {
     return 2;
   }
 
-  // 3. Matchmake
+  // 3. Matchmake (carries the same verified identity)
   poko::client::control::MatchmakeSlotInfo slot;
-  if (!ctrl.matchmake(games[0].game_id, games[0].word_key, slot, &err)) {
+  if (!ctrl.matchmake(games[0].game_id, games[0].word_key, fb_token, slot, &err)) {
     std::cerr << "matchmake failed: " << err << "\n";
     return 3;
   }

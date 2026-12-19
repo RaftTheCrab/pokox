@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace poko::client::control {
@@ -42,6 +43,15 @@ struct MatchmakeSlotInfo {
   std::string mac_hex;
 };
 
+// OD-2 D1: what a Firebase Identity Toolkit REST sign-in needs. The client
+// never mints credentials — it exchanges email/password for a Firebase ID
+// token exactly as the portal does, then presents that token.
+struct FirebaseCredentials {
+  std::string api_key;
+  std::string email;
+  std::string password;
+};
+
 // Lightweight HTTP/1.1 client for the PokoX Control Plane (`backend/workers/control`).
 class HttpControlClient {
  public:
@@ -51,18 +61,41 @@ class HttpControlClient {
   [[nodiscard]] HttpResponse request(std::string_view method,
                                      std::string_view path,
                                      std::string_view json_body = {},
-                                     int timeout_ms = 3000) const;
+                                     int timeout_ms = 3000,
+                                     const std::vector<std::pair<std::string, std::string>>& extra_headers = {}) const;
 
-  [[nodiscard]] bool sign_in(std::string_view handle,
-                             std::string_view mode,
+  // OD-2 D1: sign-in presents a VERIFIED identity. The full flow exchanges
+  // FirebaseCredentials for an ID token (Identity Toolkit REST, the portal's
+  // pattern) and presents it to /v1/auth/session; the bare-handle mint is
+  // gone. `handle` is the display name only — it confers no trust.
+  [[nodiscard]] bool sign_in(const FirebaseCredentials& creds,
+                             std::string_view handle,
                              AuthSessionInfo& out,
                              std::string* error = nullptr) const;
+
+  // Presents a pre-obtained Firebase ID token: the portal-handoff path and
+  // the test hook (the e2e harness mints tokens from the repo's published
+  // test key). Same wire shape as sign_in.
+  [[nodiscard]] bool sign_in_with_token(std::string_view id_token,
+                                        std::string_view handle,
+                                        AuthSessionInfo& out,
+                                        std::string* error = nullptr) const;
+
+  // Firebase Identity Toolkit REST exchange (accounts:signInWithPassword),
+  // over the client's TLS transport with certificate validation on. Fails
+  // closed: any transport, HTTP, or shape error is a returned false.
+  [[nodiscard]] bool fetch_firebase_id_token(const FirebaseCredentials& creds,
+                                             std::string& out_id_token,
+                                             std::string* error = nullptr) const;
 
   [[nodiscard]] bool fetch_catalog(std::vector<CatalogGameInfo>& out,
                                    std::string* error = nullptr) const;
 
+  // Matchmake is a player route: it carries the same Firebase ID token the
+  // sign-in presented (match tier, per-identity).
   [[nodiscard]] bool matchmake(std::string_view game_id,
                                std::string_view word_key,
+                               std::string_view id_token,
                                MatchmakeSlotInfo& out,
                                std::string* error = nullptr) const;
 

@@ -6,6 +6,7 @@ import {
   buildMatchmakeBody,
   controlPlaneBaseUrl,
   isLaunchTicket,
+  serviceTokenHeaders,
 } from '@/lib/games/ticket';
 
 export async function POST(req: Request) {
@@ -39,8 +40,12 @@ export async function POST(req: Request) {
   }
 
   // The catalog row's word_key is what the matchmake endpoint signs the ticket
-  // against; it never involves client-supplied keys.
-  const catalogRes = await fetch(`${baseUrl}/v1/catalog`, { cache: 'no-store' });
+  // against; it never involves client-supplied keys. The catalog read is
+  // public, but the forward still presents the service token (OD-2 D1).
+  const catalogRes = await fetch(`${baseUrl}/v1/catalog`, {
+    headers: serviceTokenHeaders(),
+    cache: 'no-store',
+  });
   if (!catalogRes.ok) {
     return NextResponse.json({ error: 'Catalog is unavailable.' }, { status: 502 });
   }
@@ -52,7 +57,7 @@ export async function POST(req: Request) {
 
   const mmRes = await fetch(`${baseUrl}/v1/matchmake`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...serviceTokenHeaders() },
     body: JSON.stringify(buildMatchmakeBody(gameId, game.word_key)),
     cache: 'no-store',
   });
