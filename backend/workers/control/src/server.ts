@@ -1,9 +1,12 @@
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { PresenceTtlStore } from './presence-store.ts';
+import { RateLimitStore } from './rate-limit.ts';
+import { deriveServiceToken } from './auth.ts';
+import { enforceRoutePolicy } from './guard.ts';
 
 export interface ControlPlaneConfig {
   port?: number;
@@ -11,6 +14,11 @@ export interface ControlPlaneConfig {
   r2Dir: string;
   d1SchemaDir: string;
   ticketSecret: string;
+  /**
+   * Injectable clock for the rate-limit windows (unix ms), matching
+   * PresenceTtlStore's injected-clock pattern; defaults to the real time.
+   */
+  now?: () => number;
 }
 
 interface JsonBody {
@@ -150,6 +158,9 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
   initDatabase(db, cfg.d1SchemaDir);
 
   const presence = new PresenceTtlStore();
+  const rateLimits = new RateLimitStore();
+  const serviceToken = deriveServiceToken(cfg.ticketSecret);
+  const nowMs = cfg.now ?? (() => Date.now());
 
   const server = createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -157,20 +168,45 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
     const path = url.pathname;
     const nowSec = Math.floor(Date.now() / 1000);
 
+    // OD-2 D1: the one seam check (D1-a) — auth requirement and rate tier for
+    // every route, resolved from the policy table before any route runs.
+    const guard = await enforceRoutePolicy(req, method, path, {
+      serviceToken,
+      rateLimits,
+      nowMs: nowMs(),
+    });
+    if (guard.kind === 'rejected') {
+      const headers: Record<string, string> = {};
+      if (guard.retryAfterSec !== undefined) headers['retry-after'] = String(guard.retryAfterSec);
+      return json(res, guard.status, guard.body, headers);
+    }
+    // Verified Firebase claims (when the route's policy required one) ride
+    // the decision — routes read them from here, never from the raw request.
+    const firebaseClaims = guard.kind === 'allowed' ? guard.claims : undefined;
+
     try {
       if (method === 'GET' && path === '/health') {
         return json(res, 200, { ok: true, service: 'pokox-control-plane', now: nowSec });
       }
 
-      // 1. Auth session (Guest or Dev token)
+      // 1. Auth session (D1-d override): verifies the presented Firebase ID
+      // token — the same credential the portal verifies — and returns the
+      // session mapping. The bare-handle mint is gone; without a valid token
+      // the seam guard has already answered 401.
       if (method === 'POST' && path === '/v1/auth/session') {
         const body = await readJson(req);
         const handle = typeof body.handle === 'string' ? body.handle.trim() : '';
         if (handle.length < 2 || handle.length > 32) {
           return json(res, 400, { error: 'invalid_handle' });
         }
-        const trust = body.mode === 'guest' ? 'Guest' : 'Device';
-        const userId = `u_${sha256Hex(handle).slice(0, 12)}`;
+        const claims = firebaseClaims;
+        if (!claims) {
+          // Unreachable when the seam guard ran (it 401s first); kept as the
+          // fail-closed backstop so no code path mints without verification.
+          return json(res, 401, { error: 'unauthorized' });
+        }
+        const trust = 'Basic';
+        const userId = `u_${sha256Hex(claims.sub).slice(0, 12)}`;
         const exp = nowSec + 1800;
         const payload = `${userId}.${trust}.${exp}`;
         const sig = createHmac('sha256', cfg.ticketSecret).update(payload).digest('hex').slice(0, 16);
@@ -476,7 +512,8 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
 
       return json(res, 404, { error: 'not_found' });
     } catch (err) {
-      return json(res, 500, { error: 'internal_error', detail: String(err) });
+      // D1-f: redacted — the old `detail: String(err)` leaked internals.
+      return json(res, 500, { error: 'internal_error' });
     }
   });
 

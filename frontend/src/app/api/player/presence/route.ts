@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getServerSession } from '@/lib/auth/session';
 import { unsealSignedJson } from '@/lib/auth/signed-cookie';
-import { controlPlaneBaseUrl } from '@/lib/games/ticket';
+import { controlPlaneBaseUrl, serviceTokenHeaders } from '@/lib/games/ticket';
 import {
   mapFriendPresence,
   SOCIAL_COOKIE_NAME,
@@ -36,6 +36,7 @@ export async function GET() {
 
   const users = friends.map((f) => f.username).join(',');
   const res = await fetch(`${baseUrl}/v1/presence?users=${encodeURIComponent(users)}`, {
+    headers: serviceTokenHeaders(),
     cache: 'no-store',
   });
   if (!res.ok) {
