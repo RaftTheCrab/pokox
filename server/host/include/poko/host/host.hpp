@@ -128,6 +128,16 @@ struct HostConfig {
   std::string firebase_project_id;
   identity::FirebaseTokenVerifier::RsaVerify rsa_verify;
   std::function<std::int64_t()> unix_now;
+  // OD-2 D2: SIGNIN failure caps, keyed per peer_key and (when enabled) per
+  // source IP. Counted only on failed attempts, cleared on any successful
+  // SIGNIN, windowed by unix_now. Nonzero defaults so a host that never
+  // configures them is still protected — unset never means disabled; only
+  // sign_in_ip_max_failures == 0 turns the per-IP level off (the
+  // --sign-in-ip-cap=off escape hatch for shared-address topologies).
+  std::uint32_t sign_in_max_failures = 5;     // failures per peer_key per window
+  std::uint32_t sign_in_window_sec = 300;     // failure-counting window (wall clock)
+  std::uint32_t sign_in_cooldown_sec = 900;   // lockout duration after tripping
+  std::uint32_t sign_in_ip_max_failures = 30; // failures per IP per window; 0 = off
 };
 
 struct Outgoing {
@@ -148,6 +158,16 @@ inline constexpr std::size_t kMaxSignInTokenChars = 4096;
 // P3 D1: presence refresh cadence to the control plane, matching the
 // slot-heartbeat period in main.cpp.
 inline constexpr std::uint64_t kPresenceRefreshSec = 20;
+
+// OD-2 D2: the per-IP failure ceiling keys on the host portion of a peer_key
+// ("host:port") — the same parse the UDP reply path already does. WS keys
+// ("ws:host:port" / "ws:conn-N") never reach this: their per-IP bucket is
+// keyed by the full peer_key, which still aggregates reconnects per address
+// and decays with the shared window.
+[[nodiscard]] inline std::string ip_of_peer_key(const std::string& peer_key) {
+  const auto sep = peer_key.find(':');
+  return sep == std::string::npos ? peer_key : peer_key.substr(0, sep);
+}
 
 // One presence transition, user-keyed. state is "online", "in-game" or
 // "offline"; game_id/slot_id are meaningful only in-game. The same struct
@@ -334,6 +354,11 @@ public:
   // Introspection for the banner, monitoring and the unit test.
   [[nodiscard]] std::size_t session_count() const { return sessions_.size(); }
   [[nodiscard]] std::size_t peer_count() const { return peers_.size(); }
+  // OD-2 D2 test observability: live SIGNIN failure buckets (peer-level plus
+  // IP-level) — the pruning invariant asserts this stays bounded.
+  [[nodiscard]] std::size_t sign_in_failure_buckets() const {
+    return sign_in_peer_failures_.size() + sign_in_ip_failures_.size();
+  }
   [[nodiscard]] std::size_t session_clients(std::uint32_t session_id) const {
     const auto it = sessions_.find(session_id);
     return it == sessions_.end() ? 0 : it->second.clients.size();
@@ -422,6 +447,61 @@ private:
     std::string message;
   };
 
+  // OD-2 D2: SIGNIN failure accounting for one key (a peer_key, or an IP for
+  // the per-IP ceiling). Counting uses windowed buckets: failures counts
+  // failed attempts inside the window that opened at window_start; tripping
+  // the cap swaps the bucket for a cooldown_until deadline (0 = never
+  // locked). During cooldown the bucket is empty — the counter restarts
+  // after the lockout lifts, so a long slow-failure dribble can never ride
+  // an old window into a second lockout.
+  struct SignInFailureEntry {
+    std::int64_t window_start = 0;
+    std::uint32_t failures = 0;
+    std::int64_t cooldown_until = 0;
+  };
+
+  [[nodiscard]] static bool sign_in_locked(const SignInFailureEntry& entry, std::int64_t now_unix) {
+    return entry.cooldown_until != 0 && now_unix < entry.cooldown_until;
+  }
+
+  // Sliding lookups prune dead rows: UDP peer_keys are never erased
+  // (peer_disconnected is unreachable on the UDP path), so the counter maps
+  // must shed expired windows themselves or they grow unboundedly.
+  void prune_sign_in_failures(std::int64_t now_unix) {
+    const auto dead = [this, now_unix](const SignInFailureEntry& e) {
+      const bool cooled = e.cooldown_until == 0 || now_unix >= e.cooldown_until;
+      const bool window_gone =
+          e.window_start == 0 ||
+          now_unix - e.window_start >= static_cast<std::int64_t>(cfg_.sign_in_window_sec);
+      return cooled && window_gone;
+    };
+    for (auto it = sign_in_peer_failures_.begin(); it != sign_in_peer_failures_.end();) {
+      if (dead(it->second)) it = sign_in_peer_failures_.erase(it);
+      else ++it;
+    }
+    for (auto it = sign_in_ip_failures_.begin(); it != sign_in_ip_failures_.end();) {
+      if (dead(it->second)) it = sign_in_ip_failures_.erase(it);
+      else ++it;
+    }
+  }
+
+  // Record one failed attempt for `key` and trip the cooldown when its
+  // bucket reaches `max` (D2-a: counted failures only, cooldown from now).
+  void count_sign_in_failure(std::map<std::string, SignInFailureEntry>& map, const std::string& key, std::uint32_t max,
+                             std::int64_t now_unix) {
+    SignInFailureEntry& entry = map[key];
+    if (entry.window_start <= 0 ||
+        now_unix - entry.window_start >= static_cast<std::int64_t>(cfg_.sign_in_window_sec)) {
+      entry.window_start = now_unix;
+      entry.failures = 0;
+    }
+    if (++entry.failures >= max) {
+      entry.cooldown_until = now_unix + static_cast<std::int64_t>(cfg_.sign_in_cooldown_sec);
+      entry.window_start = 0;
+      entry.failures = 0;
+    }
+  }
+
   // One session per occupied slot. PkbAuthority captures `this` in its hash
   // hook, so it must never be copied or moved: sessions_ is a std::map and
   // sessions are only ever constructed in place.
@@ -451,19 +531,42 @@ private:
   // or unconfigured sign-in is a generic "ERR sign-in" that never echoes the
   // claim, and creates no peer record, no presence transition and no account
   // row. Empty/absent credentials keep the historical "ERR missing-uid".
+  //
+  // OD-2 D2: failed attempts are also counted — per peer_key always, per IP
+  // above it (D2-b) — and a capped peer receives the same generic "ERR
+  // sign-in" (D2-c: the reply must not reveal that a cap exists). Counting
+  // happens at this one funnel, before the crypto, for both transports; the
+  // window uses unix_now (wall clock), not tick time. A capped reply is the
+  // ONLY effect: a signed-in peer's record — its seat, its queued position —
+  // is never touched by a lockout.
   [[nodiscard]] std::vector<std::uint8_t> handle_sign_in(const std::string& peer_key,
                                                          std::string_view raw_token) {
+    const std::int64_t now_unix = cfg_.unix_now ? cfg_.unix_now() : 0;
+    prune_sign_in_failures(now_unix);
+    const std::string ip = ip_of_peer_key(peer_key);
+    const bool ip_cap_on = cfg_.sign_in_ip_max_failures != 0;
+    // D2-c: a locked-out peer gets the same generic reply as any failure,
+    // checked before the crypto so a lockout also saves the RSA work.
+    const auto locked = [&](const std::map<std::string, SignInFailureEntry>& map, const std::string& key) {
+      const auto it = map.find(key);
+      return it != map.end() && sign_in_locked(it->second, now_unix);
+    };
+    if (locked(sign_in_peer_failures_, peer_key) || (ip_cap_on && locked(sign_in_ip_failures_, ip)))
+      return bytes_of("ERR sign-in"); // generic; never reveals the cap or its reset
     while (!raw_token.empty() && (raw_token.front() == ' ' || raw_token.front() == '\t' ||
                                   raw_token.front() == '\n' || raw_token.front() == '\r'))
       raw_token.remove_prefix(1);
     while (!raw_token.empty() && (raw_token.back() == ' ' || raw_token.back() == '\t' ||
                                   raw_token.back() == '\n' || raw_token.back() == '\r'))
       raw_token.remove_suffix(1);
-    if (raw_token.empty()) return bytes_of("ERR missing-uid");
-    if (!token_verifier_ || !cfg_.unix_now) return bytes_of("ERR sign-in"); // unconfigured: fail closed
-    if (raw_token.size() > kMaxSignInTokenChars) return bytes_of("ERR sign-in");
-    const auto result = token_verifier_->verify(raw_token, cfg_.unix_now());
-    if (!result.token) return bytes_of("ERR sign-in"); // generic; never echoes the claim
+    // Fail-closed ordering (D2-a): every rejection path counts a failure and
+    // every reply is the generic one. missing-uid keeps its historical text
+    // but still counts — it is an attacker-shaped datagram like any other.
+    if (raw_token.empty()) return refuse_sign_in(peer_key, ip, ip_cap_on, now_unix, "ERR missing-uid");
+    if (!token_verifier_ || !cfg_.unix_now) return refuse_sign_in(peer_key, ip, ip_cap_on, now_unix, "ERR sign-in");
+    if (raw_token.size() > kMaxSignInTokenChars) return refuse_sign_in(peer_key, ip, ip_cap_on, now_unix, "ERR sign-in");
+    const auto result = token_verifier_->verify(raw_token, now_unix);
+    if (!result.token) return refuse_sign_in(peer_key, ip, ip_cap_on, now_unix, "ERR sign-in");
     identity::FirebaseIdentity id;
     id.uid = result.token->uid;
     id.email = result.token->email;
@@ -472,14 +575,33 @@ private:
       const auto record = sign_in_.sign_in(id);
       Peer& p = peers_[peer_key]; // signed-in peers get (or keep) a record
       p.user_id = record.user_id;
+      // OD-2 D2-a: any successful SIGNIN clears the peer's failure count
+      // (and the IP bucket holding it), so an honest client's transient
+      // failure can never reach a lockout.
+      sign_in_peer_failures_.erase(peer_key);
+      if (ip_cap_on) sign_in_ip_failures_.erase(ip);
       // P3 D1: sign-in is a presence transition - unless a held seat (a
       // dropped socket waiting for RECONNECT) already says in-game.
       if (presence_.find(record.user_id) == presence_.end())
         queue_presence(record.user_id, "online", "", 0);
       return bytes_of("OK SIGNIN " + record.user_id);
     } catch (const std::exception&) {
-      return bytes_of("ERR sign-in"); // generic; never echoes the claim
+      return refuse_sign_in(peer_key, ip, ip_cap_on, now_unix, "ERR sign-in");
     }
+  }
+
+  // OD-2 D2: one failure into each active counter, then the generic reply.
+  // A capped peer (per-key, or per-IP when the level is on) gets the same
+  // reply — the cap must be indistinguishable from any other refusal (D2-c).
+  // The reply is the only effect: no Peer record is created, erased or
+  // altered.
+  [[nodiscard]] std::vector<std::uint8_t> refuse_sign_in(const std::string& peer_key, const std::string& ip,
+                                                         bool ip_cap_on, std::int64_t now_unix,
+                                                         const char* reply) {
+    if (ip_cap_on)
+      count_sign_in_failure(sign_in_ip_failures_, ip, cfg_.sign_in_ip_max_failures, now_unix);
+    count_sign_in_failure(sign_in_peer_failures_, peer_key, cfg_.sign_in_max_failures, now_unix);
+    return bytes_of(reply);
   }
 
   [[nodiscard]] std::vector<std::uint8_t> handle_text(const std::string& peer_key, std::string_view text,
@@ -1141,6 +1263,10 @@ private:
   std::map<std::string, PresenceEntry> presence_;
   std::deque<PresenceEvent> pending_presence_;
   std::map<std::string, PendingChat> pending_chat_;
+  // OD-2 D2: SIGNIN failure counters, keyed per peer_key and per IP (the
+  // per-IP map is unused while sign_in_ip_max_failures == 0).
+  std::map<std::string, SignInFailureEntry> sign_in_peer_failures_;
+  std::map<std::string, SignInFailureEntry> sign_in_ip_failures_;
   PresencePusher* presence_pusher_ = nullptr;
   std::uint64_t last_presence_refresh_sec_ = 0;
 };

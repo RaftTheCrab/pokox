@@ -182,6 +182,35 @@ int main(int argc, char** argv) {
     } else if (arg == "--firebase-certs") {
       certs_path = next();
       if (certs_path.empty()) { std::cerr << "--firebase-certs needs a path\n"; return 2; }
+    } else if (arg == "--sign-in-max-failures") {
+      const std::string v = next();
+      if (v.empty() || v.find_first_not_of("0123456789") != std::string::npos) {
+        std::cerr << "--sign-in-max-failures needs a numeric value\n"; return 2;
+      }
+      cfg.sign_in_max_failures = static_cast<std::uint32_t>(std::strtoul(v.c_str(), nullptr, 10));
+    } else if (arg == "--sign-in-window-sec") {
+      const std::string v = next();
+      if (v.empty() || v.find_first_not_of("0123456789") != std::string::npos) {
+        std::cerr << "--sign-in-window-sec needs a numeric value\n"; return 2;
+      }
+      cfg.sign_in_window_sec = static_cast<std::uint32_t>(std::strtoul(v.c_str(), nullptr, 10));
+    } else if (arg == "--sign-in-cooldown-sec") {
+      const std::string v = next();
+      if (v.empty() || v.find_first_not_of("0123456789") != std::string::npos) {
+        std::cerr << "--sign-in-cooldown-sec needs a numeric value\n"; return 2;
+      }
+      cfg.sign_in_cooldown_sec = static_cast<std::uint32_t>(std::strtoul(v.c_str(), nullptr, 10));
+    } else if (arg == "--sign-in-ip-cap") {
+      const std::string v = next();
+      // OD-2 D2-b: "off" is the one way to disable the per-IP level; a
+      // number sets the ceiling. Unset never means disabled.
+      if (v == "off") {
+        cfg.sign_in_ip_max_failures = 0;
+      } else if (!v.empty() && v.find_first_not_of("0123456789") == std::string::npos) {
+        cfg.sign_in_ip_max_failures = static_cast<std::uint32_t>(std::strtoul(v.c_str(), nullptr, 10));
+      } else {
+        std::cerr << "--sign-in-ip-cap needs a number or 'off'\n"; return 2;
+      }
     } else if (arg == "--control-host") {
       control_host = next();
     } else if (arg == "--control-port") {
@@ -192,7 +221,11 @@ int main(int argc, char** argv) {
     } else if (arg == "--help" || arg == "-h") {
       std::cout << "usage: pokox_host [--port N] [--ws-port N] [--tick-hz N] [--slots N]"
                    " [--schema file] [--rule file] [--secret S] [--firebase-project P] [--firebase-certs file]"
+                   " [--sign-in-max-failures N] [--sign-in-window-sec N] [--sign-in-cooldown-sec N]"
+                   " [--sign-in-ip-cap N|off]"
                    "   (secret falls back to $POKO_TICKET_SECRET, project to $POKO_FIREBASE_PROJECT_ID;"
+                   " the sign-in cap knobs to $POKO_SIGN_IN_MAX_FAILURES / $POKO_SIGN_IN_WINDOW_SEC /"
+                   " $POKO_SIGN_IN_COOLDOWN_SEC / $POKO_SIGN_IN_IP_CAP;"
                    " --ws-port 0 disables the WebSocket listener)\n";
       return 0;
     } else {
@@ -235,6 +268,47 @@ int main(int argc, char** argv) {
     if (const char* env = std::getenv("POKO_FIREBASE_PROJECT_ID")) cfg.firebase_project_id = env;
 #endif
   }
+  // OD-2 D2: the SIGNIN cap knobs mirror from $POKO_ environment variables
+  // the same way --firebase-project does. The config fields carry nonzero
+  // defaults, so an operator who sets nothing still gets the caps; only an
+  // explicit "off" (flag or env) disables the per-IP level.
+  auto env_or_flag = [&](std::uint32_t& value, const char* name, std::uint32_t flag_default) {
+    if (value == flag_default) {
+#ifdef _MSC_VER
+      char* env = nullptr;
+      std::size_t env_len = 0;
+      if (_dupenv_s(&env, &env_len, name) == 0 && env) {
+        value = static_cast<std::uint32_t>(std::strtoul(env, nullptr, 10));
+        std::free(env);
+      }
+#else
+      if (const char* env = std::getenv(name)) value = static_cast<std::uint32_t>(std::strtoul(env, nullptr, 10));
+#endif
+    }
+  };
+  const std::uint32_t kDefaultIpCap = 30;
+  env_or_flag(cfg.sign_in_max_failures, "POKO_SIGN_IN_MAX_FAILURES", 5);
+  env_or_flag(cfg.sign_in_window_sec, "POKO_SIGN_IN_WINDOW_SEC", 300);
+  env_or_flag(cfg.sign_in_cooldown_sec, "POKO_SIGN_IN_COOLDOWN_SEC", 900);
+  // The IP level distinguishes "off" from a number, so its env mirror is
+  // parsed separately (an explicit "off"/"0" disables the level).
+  if (cfg.sign_in_ip_max_failures == kDefaultIpCap) {
+#ifdef _MSC_VER
+    char* env = nullptr;
+    std::size_t env_len = 0;
+    if (_dupenv_s(&env, &env_len, "POKO_SIGN_IN_IP_CAP") == 0 && env) {
+      if (std::string(env) == "off") cfg.sign_in_ip_max_failures = 0;
+      else cfg.sign_in_ip_max_failures = static_cast<std::uint32_t>(std::strtoul(env, nullptr, 10));
+      std::free(env);
+    }
+#else
+    if (const char* env = std::getenv("POKO_SIGN_IN_IP_CAP")) {
+      if (std::string(env) == "off") cfg.sign_in_ip_max_failures = 0;
+      else cfg.sign_in_ip_max_failures = static_cast<std::uint32_t>(std::strtoul(env, nullptr, 10));
+    }
+#endif
+  }
+
   // Tokens carry unix exp/iat (and the cert cache ages in unix time), which
   // the tick-derived session clock does not know about — inject the real one.
   cfg.unix_now = [] {
@@ -318,6 +392,17 @@ int main(int argc, char** argv) {
                     ? "verified Firebase ID tokens (project " + host.config().firebase_project_id + ")"
                     : std::string("DISABLED - every SIGNIN fails closed (configure --firebase-project / $POKO_FIREBASE_PROJECT_ID)"))
             << "\n";
+  // OD-2 D2: surface the cap mode so an operator can tell protection is
+  // active — peer cap always (nonzero default), IP level on or off.
+  {
+    const auto& c = host.config();
+    std::cout << "pokox host: sign-in cap: per-peer " << c.sign_in_max_failures << "/" << c.sign_in_window_sec
+              << "s cooldown " << c.sign_in_cooldown_sec << "s; per-IP "
+              << (c.sign_in_ip_max_failures != 0 ? std::to_string(c.sign_in_ip_max_failures) + "/" +
+                                                       std::to_string(c.sign_in_window_sec) + "s"
+                                                 : std::string("off"))
+              << "\n";
+  }
   for (std::size_t i = 0; i < schema.fields.size(); ++i)
     std::cout << "  field " << (i + 1) << ": " << schema.fields[i].name << "\n";
   std::cout << "listening on udp/" << port << "\n";
