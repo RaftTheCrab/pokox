@@ -37,9 +37,16 @@ namespace poko::net {
 #ifdef _WIN32
 using native_socket = SOCKET;
 inline constexpr native_socket kInvalidSocket = INVALID_SOCKET;
+inline constexpr int kSendFlags = 0; // Windows' send has no SIGPIPE semantics
 #else
 using native_socket = int;
 inline constexpr native_socket kInvalidSocket = -1;
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+// Never let a dead peer raise SIGPIPE — a closed connection is a catchable
+// fault (the pg wire client's reconnect path depends on it), not a kill.
+inline constexpr int kSendFlags = MSG_NOSIGNAL;
 #endif
 
 inline void close_native_socket(native_socket s) {
@@ -171,7 +178,7 @@ public:
     std::size_t sent = 0;
     while (sent < len) {
       const int n = ::send(fd_, reinterpret_cast<const char*>(data + sent),
-                           static_cast<int>(len - sent), 0);
+                           static_cast<int>(len - sent), kSendFlags);
       if (n > 0) {
         sent += static_cast<std::size_t>(n);
         continue;
