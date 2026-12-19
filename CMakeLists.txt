@@ -1624,6 +1624,23 @@ endif()
 add_test(NAME pokox_identity_postgres_account_store_test COMMAND pokox_identity_postgres_account_store_test)
 set_tests_properties(pokox_identity_postgres_account_store_test PROPERTIES TIMEOUT 60)
 
+# OD-7 fix-forward: wire-executed migration tests (real Postgres, in-test fault
+# proxy). Skips cleanly when POKO_TEST_PG_DSN is unset; when set, the DSN must
+# point at a disposable database (the test destroys the pokox_* tables there).
+add_executable(pokox_identity_postgres_migration_wire_test server/identity/tests/unit/postgres_migration_wire_test.cpp)
+target_include_directories(pokox_identity_postgres_migration_wire_test
+  PRIVATE server/identity/include server/net/include)
+target_compile_features(pokox_identity_postgres_migration_wire_test PRIVATE cxx_std_20)
+set_target_properties(pokox_identity_postgres_migration_wire_test PROPERTIES CXX_EXTENSIONS OFF)
+if(WIN32)
+  target_link_libraries(pokox_identity_postgres_migration_wire_test PRIVATE ws2_32 secur32 crypt32)
+elseif(POKO_WITH_OPENSSL)
+  target_link_libraries(pokox_identity_postgres_migration_wire_test PRIVATE OpenSSL::SSL OpenSSL::Crypto)
+endif()
+target_link_libraries(pokox_identity_postgres_migration_wire_test PUBLIC Threads::Threads)
+add_test(NAME pokox_identity_postgres_migration_wire_test COMMAND pokox_identity_postgres_migration_wire_test)
+set_tests_properties(pokox_identity_postgres_migration_wire_test PROPERTIES TIMEOUT 120)
+
 # P2: pokox-migrate applies pending identity schema migrations standalone.
 add_executable(pokox_migrate server/identity/tools/pokox_migrate.cpp)
 target_include_directories(pokox_migrate

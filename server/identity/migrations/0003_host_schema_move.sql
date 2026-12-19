@@ -1,9 +1,13 @@
--- OD-7 P2 — Host migration 3 (host tables follow the portal's tables into the
--- portal schema). Canonical source of truth is the embedded kHostSchemaMoveSql
--- in include/poko/identity/postgres_account_store.hpp; a unit test asserts
--- this file and the embedded string match. SET SCHEMA cannot carry IF NOT
--- EXISTS, so each move is to_regclass-guarded inside a DO block (the same
--- idiom as the portal's 0005). The ledger branch backfills an empty
+-- OD-7 P2 — Host migration host_schema_move (host tables follow the portal's
+-- tables into the portal schema). Canonical source of truth is the embedded
+-- kHostSchemaMoveCreateSchemaSql + kHostSchemaMoveDoSql pair in
+-- include/poko/identity/postgres_account_store.hpp; a unit test asserts this
+-- file and the embedded strings match. It records in the shared ledger under
+-- version 1000003 (host-reserved): the ledger's small ints belong to the
+-- portal's migration history, and the original version-3 record collided
+-- with the backfilled history (OD-7 fix-forward). SET SCHEMA cannot carry IF
+-- NOT EXISTS, so each move is to_regclass-guarded inside a DO block (the
+-- same idiom as the portal's 0005). The ledger branch backfills an empty
 -- search_path-created portal ledger and drops the public shell — the one
 -- guarded destructive statement here, intentional. Manual rollback (via psql):
 --   ALTER TABLE portal.pokox_accounts SET SCHEMA public;
