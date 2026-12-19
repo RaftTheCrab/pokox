@@ -40,6 +40,14 @@ int main(int argc, char** argv) {
   std::string handle = "PlayerOne";
   bool offline = false;
   int ticks = 5;
+  // OD-2 D1: Firebase credentials for the online bootstrap (Identity Toolkit
+  // REST flow, the portal's pattern). Env mirrors follow the --secret pattern.
+  // --fb-token is the test hook: a pre-obtained ID token (the e2e mints one
+  // from the repo's published test keypair) skips the REST exchange.
+  std::string fb_api_key;
+  std::string fb_email;
+  std::string fb_password;
+  std::string fb_token;
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -51,7 +59,29 @@ int main(int argc, char** argv) {
     else if (arg == "--handle") handle = next();
     else if (arg == "--offline") offline = true;
     else if (arg == "--ticks") ticks = std::atoi(next().c_str());
+    else if (arg == "--fb-api-key") fb_api_key = next();
+    else if (arg == "--fb-email") fb_email = next();
+    else if (arg == "--fb-password") fb_password = next();
+    else if (arg == "--fb-token") fb_token = next();
   }
+#ifdef _MSC_VER
+  auto dupenv = [](const char* name) {
+    char* v = nullptr; std::size_t len = 0;
+    _dupenv_s(&v, &len, name);
+    std::string out = v ? v : "";
+    std::free(v);
+    return out;
+  };
+#else
+  auto dupenv = [](const char* name) {
+    const char* v = std::getenv(name);
+    return std::string(v ? v : "");
+  };
+#endif
+  if (fb_token.empty()) fb_token = dupenv("POKOX_TEST_FB_TOKEN");
+  if (fb_api_key.empty()) fb_api_key = dupenv("POKO_FIREBASE_API_KEY");
+  if (fb_email.empty()) fb_email = dupenv("POKO_FB_EMAIL");
+  if (fb_password.empty()) fb_password = dupenv("POKO_FB_PASSWORD");
 
   // 1. Initialize ClientApp (Auth + Catalog + Cache)
   poko::client::ClientApp app(/*client_build=*/10);
@@ -88,12 +118,28 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  // 4. Online flow: Auth -> Catalog -> Matchmake -> GameTransport -> Tick loop
+  // 4. Online flow: Auth -> Catalog -> Matchmake -> GameTransport -> Tick loop.
+  // OD-2 D1: sign-in presents a verified Firebase ID token — obtained via the
+  // Identity Toolkit REST flow (the portal's pattern) from --fb-email/--fb-password
+  // and the public web API key. The bare-handle mint is gone.
   poko::client::control::HttpControlClient ctrl(control_host, control_port);
   poko::client::control::AuthSessionInfo auth;
   std::string err;
-  if (!ctrl.sign_in(handle, "device", auth, &err)) {
-    std::cerr << "sign_in failed: " << err << "\n";
+  if (!fb_token.empty()) {
+    // Test hook: a pre-obtained token (e2e / portal handoff).
+    if (!ctrl.sign_in_with_token(fb_token, handle, auth, &err)) {
+      std::cerr << "sign_in failed: " << err << "\n";
+      return 2;
+    }
+  } else if (!fb_api_key.empty() && !fb_email.empty() && !fb_password.empty()) {
+    const poko::client::control::FirebaseCredentials creds{fb_api_key, fb_email, fb_password};
+    if (!ctrl.sign_in(creds, handle, auth, &err)) {
+      std::cerr << "sign_in failed: " << err << "\n";
+      return 2;
+    }
+  } else {
+    std::cerr << "online sign-in needs --fb-api-key/--fb-email/--fb-password (or env mirrors); "
+                 "the bare-handle path is gone (OD-2 D1)\n";
     return 2;
   }
   (void)app.auth().sign_in_token(auth.user_id, auth.handle, "win-local",
@@ -108,7 +154,7 @@ int main(int argc, char** argv) {
   }
 
   poko::client::control::MatchmakeSlotInfo slot;
-  if (!ctrl.matchmake(games[0].game_id, games[0].word_key, slot, &err)) {
+  if (!ctrl.matchmake(games[0].game_id, games[0].word_key, fb_token, slot, &err)) {
     std::cerr << "matchmake failed: " << err << "\n";
     return 4;
   }

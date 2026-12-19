@@ -1,6 +1,7 @@
 // Pure helpers for the launch-ticket proxy route (OD-4 P3 D2).
 // Side effects (session lookup, control-plane fetch) stay in the route;
 // everything testable lives here.
+import { createHmac } from 'node:crypto';
 
 export interface LaunchTicket {
   session_id: string;
@@ -55,4 +56,15 @@ export function controlPlaneBaseUrl(env: Record<string, string | undefined> = pr
 /** Builds the control-plane matchmake request; word_key comes from the game catalog row. */
 export function buildMatchmakeBody(gameId: string, wordKey: string): { game_id: string; word_key: string } {
   return { game_id: gameId, word_key: wordKey };
+}
+
+// OD-2 D1: the control plane now authenticates its callers. The portal is a
+// trusted service — it presents the ticketSecret-derived token (spec D1-b,
+// A2: one secret, two jobs while the plane is loopback-only). The header
+// value is empty when the secret is unset, which the control plane rejects —
+// fail-closed, never an open door.
+export function serviceTokenHeaders(env: Record<string, string | undefined> = process.env): Record<string, string> {
+  const secret = env.POKO_TICKET_SECRET?.trim();
+  if (!secret) return {};
+  return { 'x-pokox-service-token': createHmac('sha256', secret).update('pokox-control-plane v1').digest('hex') };
 }

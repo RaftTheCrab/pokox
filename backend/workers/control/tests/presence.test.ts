@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { PresenceTtlStore } from '../src/presence-store.ts';
 import { createControlPlaneServer } from '../src/server.ts';
+import { deriveServiceToken } from '../src/auth.ts';
+import { makeFirebaseToken, stubGoogleCerts } from './support/firebase_test_tokens.ts';
 
 test('presence TTL store expires entries after 60s', () => {
   let now = 1_000_000;
@@ -46,12 +48,14 @@ test('presence TTL store returns only requested users', () => {
 });
 
 test('POST /v1/presence accepts a push and GET returns it', async () => {
+  const restoreCerts = stubGoogleCerts();
   const tempRoot = mkdtempSync(join(tmpdir(), 'poko-presence-'));
   const d1Dir = join(process.cwd(), 'backend', 'storage', 'd1', 'schema');
+  const ticketSecret = 'presence_test_secret';
   const { server } = createControlPlaneServer({
     r2Dir: join(tempRoot, 'r2'),
     d1SchemaDir: d1Dir,
-    ticketSecret: 'presence_test_secret',
+    ticketSecret,
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address();
@@ -61,12 +65,17 @@ test('POST /v1/presence accepts a push and GET returns it', async () => {
   try {
     const push = await fetch(`${baseUrl}/v1/presence`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        'x-pokox-service-token': deriveServiceToken(ticketSecret),
+      },
       body: JSON.stringify({ user_id: 'alice', state: 'in-game', game_id: 'poko-arena' }),
     });
     assert.equal(push.status, 200);
 
-    const query = await fetch(`${baseUrl}/v1/presence?users=alice,ghost`);
+    const query = await fetch(`${baseUrl}/v1/presence?users=alice,ghost`, {
+      headers: { authorization: `Bearer ${makeFirebaseToken({ sub: 'fb-presence-uid' })}` },
+    });
     assert.equal(query.status, 200);
     const rows = (await query.json()) as Array<{ user_id: string; state: string; game_id: string | null }>;
     assert.equal(rows.length, 1, 'only the pushed user comes back');
@@ -76,16 +85,19 @@ test('POST /v1/presence accepts a push and GET returns it', async () => {
   } finally {
     server.close();
     rmSync(tempRoot, { recursive: true, force: true });
+    restoreCerts();
   }
 });
 
 test('POST /v1/presence rejects invalid payloads', async () => {
+  const restoreCerts = stubGoogleCerts();
   const tempRoot = mkdtempSync(join(tmpdir(), 'poko-presence-'));
   const d1Dir = join(process.cwd(), 'backend', 'storage', 'd1', 'schema');
+  const ticketSecret = 'presence_test_secret';
   const { server } = createControlPlaneServer({
     r2Dir: join(tempRoot, 'r2'),
     d1SchemaDir: d1Dir,
-    ticketSecret: 'presence_test_secret',
+    ticketSecret,
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address();
@@ -93,21 +105,26 @@ test('POST /v1/presence rejects invalid payloads', async () => {
   const baseUrl = `http://127.0.0.1:${addr.port}`;
 
   try {
+    const serviceHeaders = {
+      'content-type': 'application/json',
+      'x-pokox-service-token': deriveServiceToken(ticketSecret),
+    };
     const badState = await fetch(`${baseUrl}/v1/presence`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: serviceHeaders,
       body: JSON.stringify({ user_id: 'alice', state: 'away' }),
     });
     assert.equal(badState.status, 400);
 
     const noUser = await fetch(`${baseUrl}/v1/presence`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: serviceHeaders,
       body: JSON.stringify({ state: 'online' }),
     });
     assert.equal(noUser.status, 400);
   } finally {
     server.close();
     rmSync(tempRoot, { recursive: true, force: true });
+    restoreCerts();
   }
 });

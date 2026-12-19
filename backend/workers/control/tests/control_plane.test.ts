@@ -5,14 +5,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createControlPlaneServer } from '../src/server.ts';
+import { deriveServiceToken } from '../src/auth.ts';
+import { makeFirebaseToken, stubGoogleCerts } from './support/firebase_test_tokens.ts';
 
 test('PokoX Control Plane end-to-end API & invariants', async () => {
+  const restoreCerts = stubGoogleCerts();
   const tempRoot = mkdtempSync(join(tmpdir(), 'poko-ctrl-'));
   const d1Dir = join(process.cwd(), 'backend', 'storage', 'd1', 'schema');
+  const ticketSecret = 'test_secret_123';
+  const serviceHeaders = {
+    'x-pokox-service-token': deriveServiceToken(ticketSecret),
+  };
   const { server, db } = createControlPlaneServer({
     r2Dir: join(tempRoot, 'r2'),
     d1SchemaDir: d1Dir,
-    ticketSecret: 'test_secret_123',
+    ticketSecret,
   });
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -21,11 +28,15 @@ test('PokoX Control Plane end-to-end API & invariants', async () => {
   const baseUrl = `http://127.0.0.1:${addr.port}`;
 
   try {
-    // 1. Auth session
+    // 1. Auth session (D1-d): a verified Firebase ID token mints the session
+    // mapping; the bare-handle path is gone.
     const authRes = await fetch(`${baseUrl}/v1/auth/session`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ handle: 'Mysti', mode: 'device' }),
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${makeFirebaseToken({ sub: 'fb-e2e-uid' })}`,
+      },
+      body: JSON.stringify({ handle: 'Mysti' }),
     });
     assert.equal(authRes.status, 200);
     const authJson = (await authRes.json()) as { user_id: string; session_token: string };
@@ -37,6 +48,7 @@ test('PokoX Control Plane end-to-end API & invariants', async () => {
     const cid = createHash('sha256').update(chunkBytes).digest('hex');
     const putRes = await fetch(`${baseUrl}/v1/chunks/${cid}`, {
       method: 'PUT',
+      headers: serviceHeaders,
       body: chunkBytes,
     });
     assert.equal(putRes.status, 201);
@@ -48,7 +60,7 @@ test('PokoX Control Plane end-to-end API & invariants', async () => {
     // 3. Publish first release with word 'publish' (allowed for first release)
     const pub1 = await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...serviceHeaders },
       body: JSON.stringify({
         game_id: 'poko-arena',
         developer_id: 'dev_1',
@@ -64,7 +76,7 @@ test('PokoX Control Plane end-to-end API & invariants', async () => {
     // Second release reusing reserved 'publish' must fail
     const pubBad = await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...serviceHeaders },
       body: JSON.stringify({
         game_id: 'poko-arena',
         developer_id: 'dev_1',
@@ -78,7 +90,7 @@ test('PokoX Control Plane end-to-end API & invariants', async () => {
     // Second release with 'SecretV1?' succeeds at position 2
     const pub2 = await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...serviceHeaders },
       body: JSON.stringify({
         game_id: 'poko-arena',
         developer_id: 'dev_1',
@@ -101,7 +113,7 @@ test('PokoX Control Plane end-to-end API & invariants', async () => {
     // 5. Register authority slot & matchmake -> 30s HMAC ticket
     const slotRes = await fetch(`${baseUrl}/v1/slots/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...serviceHeaders },
       body: JSON.stringify({
         slot_id: 'slot_1',
         game_id: 'poko-arena',
@@ -113,7 +125,10 @@ test('PokoX Control Plane end-to-end API & invariants', async () => {
 
     const mmRes = await fetch(`${baseUrl}/v1/matchmake`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${makeFirebaseToken({ sub: 'fb-e2e-uid' })}`,
+      },
       body: JSON.stringify({ game_id: 'poko-arena', word_key: pub2Json.word_key }),
     });
     assert.equal(mmRes.status, 200);
@@ -131,21 +146,23 @@ test('PokoX Control Plane end-to-end API & invariants', async () => {
     });
     const c1 = await fetch(`${baseUrl}/v1/internal/commit`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...serviceHeaders },
       body: commitBody,
     });
     assert.equal(c1.status, 201);
 
     const c2 = await fetch(`${baseUrl}/v1/internal/commit`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...serviceHeaders },
       body: commitBody,
     });
     assert.equal(c2.status, 200);
     const c2Json = (await c2.json()) as { idempotent_replay: boolean };
     assert.equal(c2Json.idempotent_replay, true);
 
-    const wRes = await fetch(`${baseUrl}/v1/wallet/${authJson.user_id}`);
+    const wRes = await fetch(`${baseUrl}/v1/wallet/${authJson.user_id}`, {
+      headers: { authorization: `Bearer ${makeFirebaseToken({ sub: 'fb-e2e-uid' })}` },
+    });
     const wJson = (await wRes.json()) as { balance_pokoins: number };
     assert.equal(wJson.balance_pokoins, 250);
 
@@ -156,5 +173,6 @@ test('PokoX Control Plane end-to-end API & invariants', async () => {
     server.close();
     db.close();
     rmSync(tempRoot, { recursive: true, force: true });
+    restoreCerts();
   }
 });
