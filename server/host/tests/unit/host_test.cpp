@@ -691,7 +691,10 @@ void test_sign_in_rejects_unverified_tokens() {
 
   // The proof that nothing was minted: the first accepted sign-in still gets
   // u-000000000001, which any refusal-created row would have consumed.
-  eq(sign_in_as(host, "g:1", "alice-fb"), "OK SIGNIN u-000000000001",
+  // (OD-2 D2: the refusals above also tripped the per-peer failure cap, so
+  // the honest sign-in comes from a fresh peer_key — exactly what a real
+  // client's reconnect does; the IP level is far from tripped at 5 < 30.)
+  eq(sign_in_as(host, "g:2", "alice-fb"), "OK SIGNIN u-000000000001",
      "the accepted sign-in after the refusals still mints u-1");
   check(host.presence_of("u-000000000001") != nullptr, "accepted sign-in emits its presence transition");
 
@@ -710,11 +713,188 @@ void test_sign_in_rejects_unverified_tokens() {
   check(unconfigured.peer_count() == 0, "unconfigured host creates no peer records");
 }
 
+// OD-2 D2 acceptance: the SIGNIN failure cap. Every knob is read from the
+// config fields (never hard-coded twice); time is a mutable wall clock
+// swapped into HostConfig, so cooldowns are deterministic with no sleeps.
+void test_sign_in_failure_cap() {
+  namespace tt = poko::test_tokens;
+
+  // A cap-specific host: mutable unix clock, deliberately tiny knobs.
+  std::int64_t clock = tt::kTestNow;
+  poko::host::HostConfig cfg;
+  cfg.tick_hz = 1;
+  cfg.ticket_secret = "demo-secret";
+  cfg.firebase_project_id = tt::kTestProject;
+  cfg.rsa_verify = tt::hmac_rsa_verify;
+  cfg.unix_now = [&clock] { return clock; };
+  const auto err = poko::authority::load_pkb_schema(poko::host::kDemoSchemaText, cfg.schema);
+  check(err.code == poko::authority::PkbLoadError::Code::none, "cap: demo schema parses");
+  cfg.sign_in_max_failures = 5;
+  cfg.sign_in_window_sec = 300;
+  cfg.sign_in_cooldown_sec = 900;
+  cfg.sign_in_ip_max_failures = 30;
+  poko::host::HostServer host(std::move(cfg));
+
+  // Defaults stay fail-closed on an unconfigured host: a default-constructed
+  // HostConfig already carries the approved nonzero knobs (5/300/900/30).
+  {
+    poko::host::HostConfig defaults;
+    check(defaults.sign_in_max_failures == 5 && defaults.sign_in_window_sec == 300 &&
+              defaults.sign_in_cooldown_sec == 900 && defaults.sign_in_ip_max_failures == 30,
+          "cap: defaults are the approved nonzero values (unset never means disabled)");
+  }
+
+  // Five failures trip the cap; the 6th attempt — even with a VALID token —
+  // is refused with the same generic ERR (D2-c: no distinct rate-limit reply,
+  // never a hint that the cap exists or when it resets).
+  const std::string locked_reply = send(host, "cap:1", "SIGNIN garbage", 0);
+  eq(locked_reply, "ERR sign-in", "cap: failure 1 is the generic ERR");
+  for (int i = 1; i < 5; ++i) eq(send(host, "cap:1", "SIGNIN garbage", 0), "ERR sign-in", "cap: failure refused");
+  eq(send(host, "cap:1", "SIGNIN " + tt::make_token("honest-fb"), 0), "ERR sign-in",
+     "cap: the 6th attempt is refused even with a valid token");
+  check(host.peer_count() == 0, "cap: a lockout creates no peer record");
+
+  // A fresh peer_key from the same IP is NOT poisoned by a neighbor's
+  // failures (per-key lockout is per-key), and the neighbor recovers after
+  // the cooldown — one second before the deadline counts as locked.
+  eq(send(host, "cap:2", "SIGNIN " + tt::make_token("honest-fb"), 0), "OK SIGNIN u-000000000001",
+     "cap: a fresh peer_key is not poisoned by a neighbor's lockout");
+  clock += 899;
+  eq(send(host, "cap:1", "SIGNIN " + tt::make_token("honest-fb"), 0), "ERR sign-in",
+     "cap: one second before the deadline is still locked");
+  clock += 1;
+  eq(send(host, "cap:1", "SIGNIN " + tt::make_token("other-fb"), 0), "OK SIGNIN u-000000000002",
+     "cap: after the cooldown the peer recovers");
+
+  // A successful SIGNIN resets the count mid-window: 4 failures, a success,
+  // then 4 more failures stay under the cap.
+  for (int i = 0; i < 4; ++i) eq(send(host, "cap:3", "SIGNIN garbage", 0), "ERR sign-in", "cap: pre-reset failures");
+  eq(sign_in_as(host, "cap:3", "reset-fb"), "OK SIGNIN u-000000000003", "cap: sign-in succeeds mid-window");
+  for (int i = 0; i < 4; ++i) eq(send(host, "cap:3", "SIGNIN garbage", 0), "ERR sign-in", "cap: post-reset failures");
+  eq(sign_in_as(host, "cap:3", "reset-fb"), "OK SIGNIN u-000000000003",
+     "cap: reset-on-success keeps a 4-failure dribble under the cap");
+}
+
+// D2-b: the per-IP ceiling. Failures across rotating peer_keys on one IP
+// aggregate; a success from that IP resets the bucket; "off" (0) disables
+// the level entirely.
+void test_sign_in_ip_cap() {
+  namespace tt = poko::test_tokens;
+  std::int64_t clock = tt::kTestNow;
+  auto make = [&](std::uint32_t ip_cap) {
+    poko::host::HostConfig cfg;
+    cfg.tick_hz = 1;
+    cfg.ticket_secret = "demo-secret";
+    cfg.firebase_project_id = tt::kTestProject;
+    cfg.rsa_verify = tt::hmac_rsa_verify;
+    cfg.unix_now = [&clock] { return clock; };
+    const auto err = poko::authority::load_pkb_schema(poko::host::kDemoSchemaText, cfg.schema);
+    check(err.code == poko::authority::PkbLoadError::Code::none, "ip cap: demo schema parses");
+    cfg.sign_in_max_failures = 500; // keep the per-key level out of the way
+    cfg.sign_in_window_sec = 300;
+    cfg.sign_in_cooldown_sec = 900;
+    cfg.sign_in_ip_max_failures = ip_cap;
+    return std::make_unique<poko::host::HostServer>(std::move(cfg));
+  };
+
+  // Rotating peer_keys (the UDP port-rotation attack) on one /32: the 30th
+  // failure locks the ADDRESS, and a valid token from a 31st fresh key on
+  // that IP is refused even though its own per-key count is 1.
+  auto host_up = make(30);
+  auto& host = *host_up;
+  for (int i = 1; i <= 30; ++i)
+    eq(send(host, "10.0.0.1:" + std::to_string(4000 + i), "SIGNIN garbage", 0), "ERR sign-in",
+       "ip cap: rotating-key failure refused");
+  eq(send(host, "10.0.0.1:9999", "SIGNIN " + tt::make_token("honest-fb"), 0), "ERR sign-in",
+     "ip cap: a valid token on the tripped address is refused");
+  // A different address is untouched.
+  eq(sign_in_as(host, "10.0.0.2:4000", "alice-fb"), "OK SIGNIN u-000000000001",
+     "ip cap: another address is unaffected by the lockout");
+
+  // A success from the tripped address resets its IP bucket... via a fresh
+  // key after the cooldown lifts.
+  clock += 900;
+  eq(sign_in_as(host, "10.0.0.1:9999", "bob-fb"), "OK SIGNIN u-000000000002",
+     "ip cap: after the cooldown a success from the address clears it");
+  for (int i = 1; i <= 29; ++i)
+    eq(send(host, "10.0.0.1:" + std::to_string(6000 + i), "SIGNIN garbage", 0), "ERR sign-in",
+       "ip cap: post-reset failures refused");
+  eq(sign_in_as(host, "10.0.0.1:9999", "bob-fb"), "OK SIGNIN u-000000000002",
+     "ip cap: 29 post-reset failures + a success stay under the 30 ceiling");
+
+  // --sign-in-ip-cap=off (0): rotating-key failures never lock the address.
+  auto off_up = make(0);
+  auto& off = *off_up;
+  for (int i = 1; i <= 60; ++i)
+    eq(send(off, "10.0.0.1:" + std::to_string(7000 + i), "SIGNIN garbage", 0), "ERR sign-in",
+       "ip cap off: rotating-key failure refused (per-key only)");
+  eq(sign_in_as(off, "10.0.0.1:7999", "carol-fb"), "OK SIGNIN u-000000000001",
+     "ip cap off: the address never locks");
+}
+
+// D2 invariants: a lockout touches only the reply — a signed-in, seat-holding
+// peer keeps its Peer record, its seat, and its JOIN/RECONNECT paths — and
+// the failure maps prune expired rows so memory stays bounded across many
+// peer_keys.
+void test_sign_in_cap_invariants() {
+  namespace tt = poko::test_tokens;
+  std::int64_t clock = tt::kTestNow;
+  poko::host::HostConfig cfg;
+  cfg.tick_hz = 1;
+  cfg.ticket_secret = "demo-secret";
+  cfg.firebase_project_id = tt::kTestProject;
+  cfg.rsa_verify = tt::hmac_rsa_verify;
+  cfg.unix_now = [&clock] { return clock; };
+  const auto err = poko::authority::load_pkb_schema(poko::host::kDemoSchemaText, cfg.schema);
+  check(err.code == poko::authority::PkbLoadError::Code::none, "invariants: demo schema parses");
+  cfg.sign_in_max_failures = 5;
+  cfg.sign_in_window_sec = 300;
+  cfg.sign_in_cooldown_sec = 900;
+  cfg.sign_in_ip_max_failures = 30;
+  poko::host::HostServer host(std::move(cfg));
+  check(host.add_slot(1, 0), "invariants: slot registered");
+
+  // Alice signs in and joins (holding a seat), then her endpoint accumulates
+  // a lockout. The lockout refuses further SIGNINs from that key but must
+  // never erase the Peer: the seat survives and RECONNECT still works.
+  sign_in_as(host, "inv:1", "alice-fb", 0);
+  const auto w = words(send(host, "inv:1", "JOIN req-a-1", 1));
+  eq(std::string(w[0]), "OK", "invariants: joined before the lockout");
+  const std::string session = w[2];
+  const std::string nonce = w[5];
+  for (int i = 0; i < 5; ++i) eq(send(host, "inv:1", "SIGNIN garbage", 0), "ERR sign-in", "invariants: trip the cap");
+  eq(send(host, "inv:1", "SIGNIN " + tt::make_token("alice-fb"), 0), "ERR sign-in",
+     "invariants: the capped peer's SIGNIN is refused");
+  check(host.peer_count() == 1, "invariants: the lockout did not erase the Peer record");
+  check(host.session_clients(static_cast<std::uint32_t>(std::stoul(session))) == 1,
+        "invariants: the seat stays attached through the lockout");
+  // Reconnect from a fresh key with the held nonce: the exact honest-retry
+  // path (socket death -> fresh key -> SIGNIN -> RECONNECT).
+  sign_in_as(host, "inv:2", "alice-fb", 2);
+  starts_with(send(host, "inv:2", "RECONNECT " + session + " " + nonce, 3), "OK RECONNECT ",
+              "invariants: RECONNECT still works from a fresh key after a neighbor lockout");
+  check(host.peer_count() == 1, "invariants: reconnect evicted exactly the stale endpoint");
+
+  // Pruning: many UDP-shaped peer_keys (never disconnected) hammer SIGNIN
+  // once each; once their windows expire the buckets are shed, so the maps
+  // do not grow with the number of keys ever seen.
+  clock += 1000;
+  for (int i = 0; i < 50; ++i) (void)send(host, "10.9.0." + std::to_string(i) + ":1", "SIGNIN garbage", 0);
+  check(host.sign_in_failure_buckets() > 0, "invariants: live failure buckets exist after failures");
+  clock += 300 + 900; // past window and cooldown: every row is dead
+  (void)send(host, "10.9.0.0:1", "SIGNIN " + tt::make_token("alice-fb"), 0); // a lookup triggers the sweep
+  check(host.sign_in_failure_buckets() <= 2,
+        "invariants: expired buckets are pruned on lookup (memory stays bounded)");
+}
+
 } // namespace
 
 int main() {
   test_sign_in_and_gates();
   test_sign_in_rejects_unverified_tokens();
+  test_sign_in_failure_cap();
+  test_sign_in_ip_cap();
+  test_sign_in_cap_invariants();
   test_join_two_clients_and_tick_broadcast();
   test_authority_policy_over_frames();
   test_slot_ownership();
