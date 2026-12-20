@@ -484,6 +484,92 @@ void test_mute_rule_execution() {
   check(snap3.find("4=4") != std::string::npos, "tick 3 score reflects player position via world hostcall");
 }
 
+// D5 (OD-3): HostRuleRunner passes the emitter's per-function allow: ceilings
+// through to the VM and caps the operator grant (replicate|spawn, no ui) by
+// the module's allow: ceiling. A rule whose ceiling lacks a bit the hostcall
+// needs traps capability_denied at the first privileged hostcall; granted-bit
+// rules and rules without any allow: run unchanged.
+void test_mute_rule_capability_ceiling() {
+  using poko::host::HostRuleRunner;
+  using poko::mute::WorldHostContext;
+
+  check(poko::host::HostRuleRunner::kHostGrant ==
+            (poko::mute::capability_replicate | poko::mute::capability_spawn),
+        "host grant is replicate|spawn (inert ui bit dropped)");
+
+  const auto pos_x = [](std::int32_t x) {
+    return poko::math::FixedVec3{poko::math::Fixed::from_raw(x),
+                                 poko::math::Fixed::zero(), poko::math::Fixed::zero()};
+  };
+  auto seeded_world = [&pos_x] {
+    WorldHostContext world;
+    (void)poko::mute::world_spawn(world, 2u, pos_x(32768), poko::math::Fixed::zero());
+    return world;
+  };
+  const std::string denied = "mute vm trap code " +
+      std::to_string(static_cast<int>(poko::mute::VmErrorCode::capability_denied));
+
+  // A rule declaring only granted bits runs unchanged.
+  {
+    HostRuleRunner runner;
+    check(runner.load(
+              "allow: Replicate\n"
+              "host 132 entity_at(tag_mask: i32, rank: i32) -> i32\n"
+              "fn tick(n: i32) -> i32 { return entity_at(2, 0); }\n"),
+          "granted-bit rule compiles");
+    WorldHostContext world = seeded_world();
+    std::string err;
+    const std::int32_t r = runner.step(world, 1, &err);
+    check(err.empty(), "granted-bit rule runs without trap");
+    check(r != 0, "granted-bit rule reads the spawned entity");
+  }
+
+  // A rule whose allow: ceiling exceeds the operator grant compiles (the
+  // ceiling is static) but traps capability_denied at the first hostcall.
+  {
+    HostRuleRunner runner;
+    check(runner.load(
+              "allow: Net\n"
+              "host 132 entity_at(tag_mask: i32, rank: i32) -> i32\n"
+              "fn tick(n: i32) -> i32 { return entity_at(2, 0); }\n"),
+          "over-grant ceiling rule compiles");
+    WorldHostContext world = seeded_world();
+    std::string err;
+    const std::int32_t r = runner.step(world, 1, &err);
+    check(r == 0 && err == denied,
+          "ceiling without Replicate traps capability_denied at first hostcall");
+  }
+
+  // allow: with only unknown names is a zero ceiling: every hostcall denied.
+  {
+    HostRuleRunner runner;
+    check(runner.load(
+              "allow: Teleport\n"
+              "host 132 entity_at(tag_mask: i32, rank: i32) -> i32\n"
+              "fn tick(n: i32) -> i32 { return entity_at(2, 0); }\n"),
+          "unknown-name ceiling rule compiles");
+    WorldHostContext world = seeded_world();
+    std::string err;
+    const std::int32_t r = runner.step(world, 1, &err);
+    check(r == 0 && err == denied,
+          "unknown-only ceiling denies every hostcall (fail closed)");
+  }
+
+  // No allow: declaration: the operator grant is the ceiling (existing rules
+  // keep running).
+  {
+    HostRuleRunner runner;
+    check(runner.load(
+              "host 132 entity_at(tag_mask: i32, rank: i32) -> i32\n"
+              "fn tick(n: i32) -> i32 { return entity_at(2, 0); }\n"),
+          "un-annotated rule compiles");
+    WorldHostContext world = seeded_world();
+    std::string err;
+    const std::int32_t r = runner.step(world, 1, &err);
+    check(err.empty() && r != 0, "un-annotated rule runs under the operator grant");
+  }
+}
+
 // P3 D1: chat is SIGNIN-gated exactly like JOIN.
 void test_chat_requires_signin() {
   auto host_up = make_host(1);
@@ -904,6 +990,7 @@ int main() {
   test_reconnect();
   test_ack_bits();
   test_mute_rule_execution();
+  test_mute_rule_capability_ceiling();
   test_chat_requires_signin();
   test_chat_relay_fanout();
   test_chat_rejects_oversize();

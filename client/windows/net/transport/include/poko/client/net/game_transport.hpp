@@ -51,9 +51,11 @@ class GameTransport {
                                           std::span<const std::uint8_t> secret,
                                           std::string* error = nullptr) noexcept;
 
-  // Connects to `endpoint` using WebSocket control/game transport and signs in.
+  // Connects to `endpoint` using WebSocket control/game transport and signs
+  // in. `id_token` is the Firebase ID token the host's SIGNIN verifies
+  // (OD-1) — the same token the control-plane sign-in presented.
   [[nodiscard]] bool connect_and_join(const TransportEndpoint& endpoint,
-                                      std::string_view firebase_uid,
+                                      std::string_view id_token,
                                       std::string_view request_id,
                                       int timeout_ms = 4000);
 

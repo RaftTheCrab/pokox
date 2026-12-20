@@ -26,7 +26,7 @@ bool GameTransport::verify_launch_ticket(const LaunchTicket& ticket,
 }
 
 bool GameTransport::connect_and_join(const TransportEndpoint& endpoint,
-                                     std::string_view firebase_uid,
+                                     std::string_view id_token,
                                      std::string_view request_id,
                                      int timeout_ms) {
   disconnect();
@@ -38,9 +38,12 @@ bool GameTransport::connect_and_join(const TransportEndpoint& endpoint,
     status_.connected = ws_.connected();
     status_.active_kind = TransportKind::websocket;
 
-    const std::string signin_reply = ws_.sign_in(std::string(firebase_uid), timeout_ms);
-    if (signin_reply.empty() || !ws_.last_error().empty()) {
-      status_.last_error = ws_.last_error().empty() ? "sign_in failed" : ws_.last_error();
+    // OD-1: SIGNIN carries the Firebase ID token; the host replies
+    // "OK SIGNIN <uid>" or a generic "ERR ..." — an error reply is a failed
+    // sign-in, never a pass-through to JOIN.
+    const std::string signin_reply = ws_.sign_in(std::string(id_token), timeout_ms);
+    if (signin_reply.rfind("OK SIGNIN ", 0) != 0) {
+      status_.last_error = signin_reply.empty() ? "sign_in failed" : signin_reply;
       disconnect();
       return false;
     }

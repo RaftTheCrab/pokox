@@ -60,10 +60,12 @@ test('every protect-list route answers 401 {error:"unauthorized"} without a cred
       fetch(`${baseUrl}/v1/slots/register`, { method: 'POST', body: '{}' }),
       fetch(`${baseUrl}/v1/presence`, { method: 'POST', body: '{}' }),
       fetch(`${baseUrl}/v1/internal/commit`, { method: 'POST', body: '{}' }),
+      fetch(`${baseUrl}/v1/tickets/store`, { method: 'POST', body: '{}' }),
       // firebase-protected
       fetch(`${baseUrl}/v1/auth/session`, { method: 'POST', body: '{}' }),
       fetch(`${baseUrl}/v1/presence`),
       fetch(`${baseUrl}/v1/matchmake`, { method: 'POST', body: '{}' }),
+      fetch(`${baseUrl}/v1/tickets/exchange`, { method: 'POST', body: '{}' }),
       fetch(`${baseUrl}/v1/wallet/some_user`),
     ];
     for (const res of await Promise.all(protectedRequests)) {
@@ -238,7 +240,15 @@ test('burst over each tier answers 429 with retry-after, deterministically (inje
   ];
 
   try {
-    // Matchmake needs a Ready slot to return 200; register one first.
+    // Matchmake needs a Ready slot to return 200; register one first. The
+    // slot must reference a registered game (P4 D2 referential integrity),
+    // so publish the game too — that consumes one publish-tier hit.
+    const publishSetup = await fetch(`${baseUrl}/v1/publish`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-pokox-service-token': deriveServiceToken('guard_test_secret') },
+      body: JSON.stringify({ game_id: 'g', developer_id: 'd', word: 'burstgame', manifest_cid: CID, pkb_hash: 'h' }),
+    });
+    assert.ok([200, 201].includes(publishSetup.status));
     const slotReg = await fetch(`${baseUrl}/v1/slots/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-pokox-service-token': deriveServiceToken('guard_test_secret') },
@@ -249,9 +259,10 @@ test('burst over each tier answers 429 with retry-after, deterministically (inje
     for (const { tier } of tierCases) {
       const policy = RATE_LIMIT_TIERS[tier];
       const { hit } = tierCases.find((c) => c.tier === tier)!;
-      // The slot registration above consumed one economy-tier hit (same
-      // tier:service identity — per-tier identity is the design).
-      const priorConsumed = tier === 'economy' ? 1 : 0;
+      // The slot registration above consumed one economy-tier hit and the
+      // game publish one publish-tier hit (same tier:service identity —
+      // per-tier identity is the design).
+      const priorConsumed = tier === 'economy' || tier === 'publish' ? 1 : 0;
       for (let i = 0; i < policy.limit - priorConsumed; i += 1) {
         const res = await hit();
         assert.ok(res.status >= 200 && res.status < 300, `${tier} hit ${i + 1} should be admitted, got ${res.status}`);

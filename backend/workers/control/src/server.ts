@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { PresenceTtlStore } from './presence-store.ts';
 import { RateLimitStore } from './rate-limit.ts';
+import { isValidHandle, isStoredLaunchTicket, TicketHandleStore, type StoredLaunchTicket } from './ticket-handle-store.ts';
 import { deriveServiceToken } from './auth.ts';
 import { enforceRoutePolicy } from './guard.ts';
 
@@ -72,6 +73,118 @@ function isValidCid(cid: string): boolean {
   return /^[0-9a-f]{64}$/.test(cid);
 }
 
+/**
+ * The mirror's slot-state contract (P4 D2): the control plane stores and
+ * selects on ready/draining/dead; cold/waking stay host-internal and are
+ * never sent on the wire.
+ */
+const SLOT_STATES = ['ready', 'draining', 'dead'] as const;
+
+function parseStringArrayField(value: unknown): string[] {
+  if (typeof value !== 'string' || value.length === 0) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((v): v is string => typeof v === 'string');
+  } catch {
+    return [];
+  }
+}
+
+interface PublishMetadata {
+  title: string | null;
+  description: string | null;
+  artwork_cid: string | null;
+  category: string | null;
+  /** JSON-encoded string arrays, or null when absent. */
+  tags: string | null;
+  platforms: string | null;
+}
+
+const METADATA_LIMITS = {
+  title: 120,
+  description: 1000,
+  category: 64,
+  maxTags: 32,
+  tagLength: 64,
+  maxPlatforms: 16,
+  platformLength: 32,
+} as const;
+
+/**
+ * Validates and normalizes the optional display metadata a publish may
+ * carry (P4 D1). Absent fields stay null and later publishes that omit
+ * them keep whatever an earlier publish set. Returns the failing field
+ * name so the route can answer 400 with a useful, honest error.
+ */
+function extractPublishMetadata(body: JsonBody): { ok: true; metadata: PublishMetadata } | { ok: false; field: string } {
+  const trimmedString = (value: unknown): string | null => {
+    if (value === undefined || value === null) return null;
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  };
+
+  const title = trimmedString(body.title);
+  if (body.title !== undefined && body.title !== null && title === null) return { ok: false, field: 'title' };
+  if (title !== null && title.length > METADATA_LIMITS.title) return { ok: false, field: 'title' };
+
+  const description = trimmedString(body.description);
+  if (body.description !== undefined && body.description !== null && description === null) {
+    return { ok: false, field: 'description' };
+  }
+  if (description !== null && description.length > METADATA_LIMITS.description) {
+    return { ok: false, field: 'description' };
+  }
+
+  const artworkCid = trimmedString(body.artwork_cid);
+  if (body.artwork_cid !== undefined && body.artwork_cid !== null && artworkCid === null) {
+    return { ok: false, field: 'artwork_cid' };
+  }
+  if (artworkCid !== null && !isValidCid(artworkCid)) return { ok: false, field: 'artwork_cid' };
+
+  const category = trimmedString(body.category);
+  if (body.category !== undefined && body.category !== null && category === null) {
+    return { ok: false, field: 'category' };
+  }
+  if (category !== null && category.length > METADATA_LIMITS.category) return { ok: false, field: 'category' };
+
+  const stringArray = (
+    value: unknown,
+    field: string,
+    maxItems: number,
+    itemLength: number,
+  ): { ok: true; encoded: string | null } | { ok: false; field: string } => {
+    if (value === undefined || value === null) return { ok: true, encoded: null };
+    if (!Array.isArray(value)) return { ok: false, field };
+    if (value.length > maxItems) return { ok: false, field };
+    for (const item of value) {
+      if (typeof item !== 'string' || item.trim().length === 0 || item.trim().length > itemLength) {
+        return { ok: false, field };
+      }
+    }
+    if (value.length === 0) return { ok: true, encoded: null };
+    return { ok: true, encoded: JSON.stringify(value.map((v) => String(v).trim())) };
+  };
+
+  const tags = stringArray(body.tags, 'tags', METADATA_LIMITS.maxTags, METADATA_LIMITS.tagLength);
+  if (!tags.ok) return tags;
+  const platforms = stringArray(body.platforms, 'platforms', METADATA_LIMITS.maxPlatforms, METADATA_LIMITS.platformLength);
+  if (!platforms.ok) return platforms;
+
+  return {
+    ok: true,
+    metadata: {
+      title,
+      description,
+      artwork_cid: artworkCid,
+      category,
+      tags: tags.encoded,
+      platforms: platforms.encoded,
+    },
+  };
+}
+
 function computeWordKey(salt: Buffer, word: string): Buffer {
   return createHmac('sha256', salt).update(word, 'utf8').digest().subarray(0, 16);
 }
@@ -104,7 +217,13 @@ export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
     '0001_word_reservations.sql',
     '0002_release_registry.sql',
     '0003_takedowns.sql',
+    '0004_game_display_metadata.sql',
   ];
+  // Migrations that predate the schema_migrations marker itself: a database
+  // created before the marker existed (tables present, marker empty) is
+  // stamped only for these, so anything added later still runs against it.
+  // Marking the whole current list here would silently skip new migrations.
+  const preMarkerMigrations = migrations.slice(0, 3);
   const hasAnyMigration = db.prepare('SELECT 1 FROM schema_migrations LIMIT 1').get();
   const hasWordReservations = db
     .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'word_reservations'")
@@ -112,7 +231,7 @@ export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
   const markMigration = db.prepare('INSERT OR IGNORE INTO schema_migrations (name, applied_at) VALUES (?, ?)');
   if (!hasAnyMigration && hasWordReservations) {
     const nowSec = Math.floor(Date.now() / 1000);
-    for (const file of migrations) {
+    for (const file of preMarkerMigrations) {
       markMigration.run(file, nowSec);
     }
   }
@@ -135,7 +254,7 @@ export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
       ws_port INTEGER NOT NULL,
       ccu INTEGER NOT NULL DEFAULT 0,
       max_ccu INTEGER NOT NULL DEFAULT 20,
-      state TEXT NOT NULL DEFAULT 'Ready',
+      state TEXT NOT NULL DEFAULT 'ready',
       heartbeat_at INTEGER NOT NULL
     );
 
@@ -159,14 +278,18 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
 
   const presence = new PresenceTtlStore();
   const rateLimits = new RateLimitStore();
-  const serviceToken = deriveServiceToken(cfg.ticketSecret);
   const nowMs = cfg.now ?? (() => Date.now());
+  const ticketHandles = new TicketHandleStore(60, () => Math.floor(nowMs() / 1000));
+  const serviceToken = deriveServiceToken(cfg.ticketSecret);
 
   const server = createServer(async (req, res) => {
     const method = req.method ?? 'GET';
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = url.pathname;
-    const nowSec = Math.floor(Date.now() / 1000);
+    // Every server-side clock read (heartbeat expiry, ticket TTL, session
+    // and ticket timestamps) derives from the one injected clock, so tests
+    // drive the whole surface deterministically.
+    const nowSec = Math.floor(nowMs() / 1000);
 
     // OD-2 D1: the one seam check (D1-a) — auth requirement and rate tier for
     // every route, resolved from the policy table before any route runs.
@@ -219,11 +342,12 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         });
       }
 
-      // 2. Catalog (active games excluding takedowns)
+      // 2. Catalog (active games excluding takedowns, with display metadata)
       if (method === 'GET' && path === '/v1/catalog') {
         const rows = db
           .prepare(
             `SELECT g.game_id, g.developer_id, g.live_word, g.live_position, g.live_generation,
+                    g.title, g.description, g.artwork_cid, g.category, g.tags, g.platforms,
                     r.manifest_cid, r.pkb_hash, r.min_client_pos, r.published_at,
                     lower(hex(r.word_key)) AS word_key
              FROM games g
@@ -233,7 +357,16 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
                AND g.game_id NOT IN (SELECT game_id FROM takedowns)
              ORDER BY g.created_at DESC`,
           )
-          .all();
+          .all()
+          .map((row) => {
+            // tags/platforms are JSON-encoded in the row; the wire carries real arrays.
+            const typed = row as Record<string, unknown>;
+            return {
+              ...typed,
+              tags: parseStringArrayField(typed.tags),
+              platforms: parseStringArrayField(typed.platforms),
+            };
+          });
         return json(res, 200, { games: rows });
       }
 
@@ -299,6 +432,13 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           return json(res, 400, { error: 'invalid_publish_payload' });
         }
 
+        // Display metadata is optional and validated separately, so a bad
+        // field names itself instead of masquerading as a payload problem.
+        const metadata = extractPublishMetadata(body);
+        if (!metadata.ok) {
+          return json(res, 400, { error: 'invalid_publish_metadata', field: metadata.field });
+        }
+
         const existingGame = db
           .prepare('SELECT game_id, salt, live_word, live_position, live_generation FROM games WHERE game_id = ?')
           .get(gameId) as
@@ -323,15 +463,22 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
 
         db.exec('BEGIN');
         try {
+          const m = metadata.metadata;
           if (!existingGame) {
             db.prepare(
-              `INSERT INTO games (game_id, developer_id, salt, live_word, live_position, live_generation, status, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`,
-            ).run(gameId, devId, salt, word, nextPos, nextGen, nowSec);
+              `INSERT INTO games (game_id, developer_id, salt, live_word, live_position, live_generation, status, created_at,
+                                  title, description, artwork_cid, category, tags, platforms)
+               VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
+            ).run(gameId, devId, salt, word, nextPos, nextGen, nowSec, m.title, m.description, m.artwork_cid, m.category, m.tags, m.platforms);
           } else {
+            // COALESCE keeps earlier metadata for publishes that omit it.
             db.prepare(
-              `UPDATE games SET live_word = ?, live_position = ?, live_generation = ? WHERE game_id = ?`,
-            ).run(word, nextPos, nextGen, gameId);
+              `UPDATE games SET live_word = ?, live_position = ?, live_generation = ?,
+                       title = COALESCE(?, title), description = COALESCE(?, description),
+                       artwork_cid = COALESCE(?, artwork_cid), category = COALESCE(?, category),
+                       tags = COALESCE(?, tags), platforms = COALESCE(?, platforms)
+               WHERE game_id = ?`,
+            ).run(word, nextPos, nextGen, m.title, m.description, m.artwork_cid, m.category, m.tags, m.platforms, gameId);
           }
 
           db.prepare(
@@ -365,7 +512,7 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         });
       }
 
-      // 6. Slot registration & heartbeat
+      // 6. Slot registration & heartbeat (P4 D2: real numbers on the wire)
       if (method === 'POST' && path === '/v1/slots/register') {
         const body = await readJson(req);
         const slotId = String(body.slot_id ?? '').trim();
@@ -375,20 +522,38 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         const udpPort = Number(body.udp_port ?? 7777);
         const wsPort = Number(body.ws_port ?? 7778);
         const maxCcu = Number(body.max_ccu ?? 20);
+        const ccu = Number(body.ccu ?? 0);
+        const state = String(body.state ?? 'ready').trim();
         if (!slotId || !gameId) {
           return json(res, 400, { error: 'invalid_slot' });
         }
+        // Referential integrity: a slot may only advertise a registered game.
+        const gameExists = db.prepare('SELECT 1 FROM games WHERE game_id = ?').get(gameId);
+        if (!gameExists) {
+          return json(res, 400, { error: 'unknown_game', game_id: gameId });
+        }
+        // The control-plane contract is the mirror's ready/draining/dead;
+        // cold/waking are host-internal and must not cross the wire.
+        if (!SLOT_STATES.includes(state as (typeof SLOT_STATES)[number])) {
+          return json(res, 400, { error: 'invalid_slot_state', state });
+        }
+        if (!Number.isInteger(ccu) || ccu < 0) {
+          return json(res, 400, { error: 'invalid_slot_ccu', ccu });
+        }
+        // The upsert stays keyed on slot_id alone; cross-host slot-id
+        // uniqueness is the host PR's job (it derives one per process).
         db.prepare(
           `INSERT INTO slot_registry (slot_id, game_id, region, host_addr, udp_port, ws_port, ccu, max_ccu, state, heartbeat_at)
-           VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'Ready', ?)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(slot_id) DO UPDATE SET
              host_addr = excluded.host_addr,
              udp_port = excluded.udp_port,
              ws_port = excluded.ws_port,
-             state = 'Ready',
+             ccu = excluded.ccu,
+             state = excluded.state,
              heartbeat_at = excluded.heartbeat_at`,
-        ).run(slotId, gameId, region, hostAddr, udpPort, wsPort, maxCcu, nowSec);
-        return json(res, 200, { slot_id: slotId, state: 'Ready' });
+        ).run(slotId, gameId, region, hostAddr, udpPort, wsPort, ccu, maxCcu, state, nowSec);
+        return json(res, 200, { slot_id: slotId, state, ccu });
       }
 
       // 7. Presence push + query (OD-4 P3 D2). Auth matches the existing
@@ -421,11 +586,17 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         if (!gameId || !wordKey) {
           return json(res, 400, { error: 'missing_game_or_word_key' });
         }
+        // Heartbeat expiry is enforced at matchmake time: anything that has
+        // not beaten its heart within 60 s is marked dead here, so the
+        // registry never keeps a lost host selectable.
+        db.prepare(
+          `UPDATE slot_registry SET state = 'dead' WHERE state != 'dead' AND (? - heartbeat_at) > 60`,
+        ).run(nowSec);
         const slot = db
           .prepare(
             `SELECT slot_id, host_addr, udp_port, ws_port
              FROM slot_registry
-             WHERE game_id = ? AND state = 'Ready' AND ccu < max_ccu AND (? - heartbeat_at) <= 60
+             WHERE game_id = ? AND state = 'ready' AND ccu < max_ccu AND (? - heartbeat_at) <= 60
              ORDER BY ccu ASC LIMIT 1`,
           )
           .get(gameId, nowSec) as
@@ -433,7 +604,9 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           | undefined;
 
         if (!slot) {
-          return json(res, 503, { error: 'no_ready_slot', queued: true });
+          // No queue exists behind this 503; the old queued:true placeholder
+          // promised one that does not, so it is gone.
+          return json(res, 503, { error: 'no_ready_slot' });
         }
 
         const sessionId = `sess_${randomBytes(6).toString('hex')}`;
@@ -464,7 +637,53 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         });
       }
 
-      // 8. Economy double-entry ledger commit + wallet read
+      // 8b. Launch-ticket handle store + exchange (P4 D3). The portal mints
+      // the handle, matchmakes the clicked game with its service token, and
+      // stores the ticket here; the client exchanges the handle — carried
+      // opaquely on the pokox:// deep link — for the ticket after sign-in.
+      if (method === 'POST' && path === '/v1/tickets/store') {
+        const body = await readJson(req);
+        const handle = String(body.handle ?? '').trim();
+        const word = String(body.word ?? '').trim();
+        const portalUid = String(body.portal_uid ?? '').trim();
+        if (!isValidHandle(handle) || !isValidWord(word) || !portalUid || portalUid.length > 128) {
+          return json(res, 400, { error: 'invalid_ticket_store' });
+        }
+        const ticket: unknown = body.ticket;
+        if (!isStoredLaunchTicket(ticket)) {
+          return json(res, 400, { error: 'invalid_ticket_store' });
+        }
+        ticketHandles.upsert(handle, word, portalUid, ticket);
+        return json(res, 201, { ok: true });
+      }
+
+      if (method === 'POST' && path === '/v1/tickets/exchange') {
+        const body = await readJson(req);
+        const handle = String(body.handle ?? '').trim();
+        const word = String(body.word ?? '').trim();
+        if (!isValidHandle(handle) || !isValidWord(word)) {
+          return json(res, 400, { error: 'invalid_exchange_request' });
+        }
+        const claims = firebaseClaims;
+        if (!claims) {
+          // Fail-closed backstop; the seam guard has already answered 401.
+          return json(res, 401, { error: 'unauthorized' });
+        }
+        const entry = ticketHandles.consume(handle);
+        if (!entry) {
+          // Used, expired, or never minted: the same honest 410, single-use by construction.
+          return json(res, 410, { error: 'handle_expired_or_used' });
+        }
+        if (claims.sub !== entry.portal_uid) {
+          return json(res, 403, { error: 'uid_mismatch' });
+        }
+        if (word !== entry.word) {
+          return json(res, 403, { error: 'word_mismatch' });
+        }
+        return json(res, 200, entry.ticket);
+      }
+
+      // 9. Economy double-entry ledger commit + wallet read
       if (method === 'POST' && path === '/v1/internal/commit') {
         const body = await readJson(req);
         const from = String(body.from_account ?? '').trim();
