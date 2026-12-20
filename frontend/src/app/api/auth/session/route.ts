@@ -114,7 +114,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Identity service unavailable.' }, { status: 502 });
   }
 
-  const token = createSessionToken(username);
+  const token = createSessionToken(username, claims.sub);
   const res = NextResponse.json({
     authenticated: true,
     user: { username },

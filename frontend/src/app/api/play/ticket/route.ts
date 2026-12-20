@@ -5,18 +5,19 @@ import { isSameOriginRequest } from '@/lib/security/csrf';
 import { clientIpFrom, enforceRateLimit } from '@/lib/security/rate-limit';
 import {
   buildMatchmakeBody,
+  buildTicketsStoreBody,
   controlPlaneBaseUrl,
   isLaunchTicket,
   serviceTokenHeaders,
 } from '@/lib/games/ticket';
-import { launchHandleStore } from '@/lib/games/launch-handle-store';
 import { isValidGameWord } from '@/lib/launcher/protocol';
 
 // OD-3 D3: this route is the Join front door. A signed-in click sends the
 // word; the portal resolves it against the registry catalog, matchmakes,
-// mints a single-use opaque handle, and holds the launch ticket for the
-// client's /v1/tickets/exchange to redeem. The browser only ever sees the
-// handle — no ticket, no secret crosses the wire here.
+// mints a single-use opaque handle, and registers the ticket with the
+// control plane's /v1/tickets/store (service tier) — the exchange-side
+// store lives there, next to /v1/tickets/exchange. The browser only ever
+// sees the handle — no ticket, no secret crosses the wire here.
 
 export async function POST(req: Request) {
   if (!isSameOriginRequest(req)) {
@@ -90,9 +91,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Launch ticket request failed.' }, { status: 502 });
   }
 
-  // portal_uid is the portal session identity at this seam; the control
-  // plane's exchange (PR1) binds the redeeming Firebase uid to it.
+  // portal_uid must be the Firebase uid (claims.sub): the control plane's
+  // exchange refuses anything else with 403. Sessions minted before OD-3
+  // carry no uid and fall back to the username — best effort, not silently wrong.
+  const portalUid = session.uid ?? session.username;
   const handle = randomBytes(32).toString('hex');
-  launchHandleStore.mint({ ticket: payload, game_id: game.game_id, word, portal_uid: session.username });
+  const storeRes = await fetch(`${baseUrl}/v1/tickets/store`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...serviceTokenHeaders() },
+    body: JSON.stringify(buildTicketsStoreBody(handle, word, portalUid, payload)),
+    cache: 'no-store',
+  });
+  if (!storeRes.ok) {
+    return NextResponse.json({ error: 'Launch ticket request failed.' }, { status: 502 });
+  }
   return NextResponse.json({ handle });
 }
