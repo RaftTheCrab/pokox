@@ -107,8 +107,8 @@ jobs:
           sudo apt-get update &&
           sudo apt-get install -y ninja-build glslang-tools mesa-vulkan-drivers
           xvfb libgl-dev libglx-dev libopengl-dev libx11-dev libxrandr-dev
-          libxinerama-dev libxcursor-dev libxi-dev autoconf autoconf-archive
-          automake libtool zip unzip tar pkg-config ccache
+          libxinerama-dev libxcursor-dev libxi-dev libltdl-dev autoconf
+          autoconf-archive automake libtool zip unzip tar pkg-config ccache
 
       - name: Bootstrap vcpkg at the vcpkg.json baseline
         run: |
