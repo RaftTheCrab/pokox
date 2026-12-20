@@ -27,12 +27,11 @@ vi.mock('@/lib/server/store', () => ({
     balance: 175,
     transactions: [{ id: 't1', label: 'Store: Red Hat', delta: -75, at: '2026-12-17T00:00:00.000Z' }],
   })),
-  writeWallet: vi.fn(async () => undefined),
   readAvatarColors: vi.fn(async () => ({ head: '#facc15', torso: '#3b82f6', arms: '#facc15', legs: '#1f2937' })),
   writeAvatarColors: vi.fn(async (_u: string, c: unknown) => sanitizeAvatarColors(c as never)),
   readInventory: vi.fn(async () => ({ ownedIds: ['studio-hoodie'], equippedIds: ['studio-hoodie'] })),
   writeInventory: vi.fn(async () => undefined),
-  purchaseItem: vi.fn(async (...args: unknown[]) => purchaseOutcome(...(args as [string, string, string, number, boolean]))),
+  purchaseItem: vi.fn(async (...args: unknown[]) => purchaseOutcome(...(args as [string, string, boolean, string?]))),
   listFriends: vi.fn(async () => listedFriends),
   addFriend: vi.fn(async () => addFriendResult),
   removeFriend: vi.fn(async () => true),
@@ -93,6 +92,7 @@ import { GET as invGET, POST as invPOST } from '@/app/api/player/inventory/route
 import { GET as socialGET, POST as socialPOST } from '@/app/api/player/social/route';
 import { GET as chatGET, POST as chatPOST } from '@/app/api/games/[word]/chat/route';
 import { writeChatMessage } from '@/lib/server/chat-store';
+import { purchaseItem } from '@/lib/server/store';
 import { recordModerationEvent } from '@/lib/server/moderation-store';
 import { RATE_LIMIT_TIERS, resetRateLimitsForTests } from '@/lib/security/rate-limit';
 import { FirebaseVerificationError } from '@/lib/server/firebase-verify';
@@ -290,6 +290,25 @@ describe('POST /api/player/inventory', () => {
     const res = await invPOST(jsonReq('http://x/api/player/inventory', { action: 'acquire', itemId: 'studio-hoodie' }));
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toEqual({ error: 'Insufficient Pokoins balance.' });
+  });
+
+  it('ledger refusals map to status codes: already-owned 409, non-cosmetic 400', async () => {
+    sessionValue = { username: 'amy' };
+    purchaseOutcome = async () => ({ ok: false, error: 'already_owned' });
+    const owned = await invPOST(jsonReq('http://x/api/player/inventory', { action: 'acquire', itemId: 'studio-hoodie' }));
+    expect(owned.status).toBe(409);
+    await expect(owned.json()).resolves.toEqual({ error: 'You already own this item.' });
+
+    purchaseOutcome = async () => ({ ok: false, error: 'not_cosmetic' });
+    const model = await invPOST(jsonReq('http://x/api/player/inventory', { action: 'acquire', itemId: 'studio-hoodie' }));
+    expect(model.status).toBe(400);
+    await expect(model.json()).resolves.toEqual({ error: 'Only cosmetics can be purchased.' });
+  });
+
+  it('acquire passes the client orderId through for idempotent retries', async () => {
+    sessionValue = { username: 'amy' };
+    await invPOST(jsonReq('http://x/api/player/inventory', { action: 'acquire', itemId: 'studio-hoodie', orderId: 'ord-42' }));
+    expect(vi.mocked(purchaseItem)).toHaveBeenCalledWith('amy', 'studio-hoodie', true, 'ord-42');
   });
 
   it('unknown item: 404; invalid action: 400; not signed in: 401 — era strings', async () => {

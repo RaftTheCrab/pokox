@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { sealSignedJson, unsealSignedJson } from '@/lib/auth/signed-cookie';
 
 export const WALLET_COOKIE_NAME = 'pokox_wallet';
-const STARTER_BALANCE = 250;
+export const STARTER_BALANCE = 250;
 
 export interface WalletTx {
   id: string;
