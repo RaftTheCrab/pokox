@@ -80,6 +80,18 @@ const POLICY_TABLE: readonly PolicyEntry[] = [
   { auth: 'firebase', tier: 'match', match: (m, p) => m === 'POST' && p === '/v1/tickets/exchange' },
   { auth: 'firebase', tier: 'economy', match: (m, p) => m === 'GET' && /^\/v1\/wallet\/[^/]+$/.test(p) },
 
+  // OD-4 P5 D2: the Exchange — mutating share-trade routes carry a verified
+  // Firebase claim on the economy tier (30/min per user); the book read is
+  // public under the default tier. The 18+ / step-up / velocity checks run in
+  // the route (ordered), never in the table — the table resolves the auth
+  // requirement and rate tier before any route code runs.
+  { auth: 'firebase', tier: 'economy', match: (m, p) => m === 'POST' && p === '/v1/exchange/list' },
+  { auth: 'firebase', tier: 'economy', match: (m, p) => m === 'POST' && p === '/v1/exchange/fill' },
+  { auth: 'firebase', tier: 'economy', match: (m, p) => m === 'POST' && p === '/v1/exchange/cancel' },
+  // The freeze overturn is an operator action (service token), not player-facing.
+  { auth: 'service', tier: 'economy', match: (m, p) => m === 'POST' && p === '/v1/exchange/unfreeze' },
+  { auth: 'public', tier: 'default', match: (m, p) => m === 'GET' && /^\/v1\/exchange\/book\/[^/]+$/.test(p) },
+
   // -- Public reads under the default tier ------------------------------------
   { auth: 'public', tier: 'default', match: (m, p) => m === 'GET' && p === '/v1/catalog' },
   { auth: 'public', tier: 'default', match: (m, p) => m === 'GET' && /^\/v1\/games\/[^/]+\/manifest$/.test(p) },
