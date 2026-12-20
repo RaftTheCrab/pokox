@@ -1,6 +1,8 @@
 #include "poko/client/client_app.hpp"
 #include "poko/client/control/http_control_client.hpp"
+#include "poko/client/control/launch_intent.hpp"
 #include "poko/client/net/game_transport.hpp"
+#include "poko/client/net/launch_ticket_wire.hpp"
 #include "poko/render/mesh_batcher.hpp"
 #include "poko/render/pkui_pass.hpp"
 #include "poko/resource/audio_mixer.hpp"
@@ -48,6 +50,12 @@ int main(int argc, char** argv) {
   std::string fb_email;
   std::string fb_password;
   std::string fb_token;
+  // OD-3 D3: the portal's deep link (pokox://play/{word}?handle=...) and the
+  // staging ticket secret that enables local MAC verification of the
+  // exchanged ticket. A production client holds no ticket secret — the host
+  // re-validates at JOIN — so the secret is a test hook, like --fb-token.
+  std::string play_link;
+  std::string ticket_secret;
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -63,6 +71,8 @@ int main(int argc, char** argv) {
     else if (arg == "--fb-email") fb_email = next();
     else if (arg == "--fb-password") fb_password = next();
     else if (arg == "--fb-token") fb_token = next();
+    else if (arg == "--play-link") play_link = next();
+    else if (arg == "--ticket-secret") ticket_secret = next();
   }
 #ifdef _MSC_VER
   auto dupenv = [](const char* name) {
@@ -147,24 +157,66 @@ int main(int argc, char** argv) {
                                  auth.expires_at);
   app.set_connection(poko::client::ConnectionStatus::connected);
 
-  std::vector<poko::client::control::CatalogGameInfo> games;
-  if (!ctrl.fetch_catalog(games, &err) || games.empty()) {
-    std::cerr << "fetch_catalog failed: " << err << "\n";
-    return 3;
+  // OD-3 D3: parse the portal's deep link when one was handed in — the OS
+  // opens pokox:// URIs with this binary; --play-link mirrors that handoff.
+  poko::client::control::LaunchIntent intent;
+  bool has_link = false;
+  if (!play_link.empty()) {
+    const auto parsed = poko::client::control::parse_poko_play_link(play_link);
+    if (!parsed) {
+      std::cerr << "invalid play link: " << play_link << "\n";
+      return 6;
+    }
+    intent = *parsed;
+    has_link = true;
   }
 
   poko::client::control::MatchmakeSlotInfo slot;
-  if (!ctrl.matchmake(games[0].game_id, games[0].word_key, fb_token, slot, &err)) {
-    std::cerr << "matchmake failed: " << err << "\n";
-    return 4;
+  std::string joined_game;
+  poko::client::net::GameTransport transport;
+  if (has_link && intent.has_handle()) {
+    // Handle launch: the handle already binds the session to the game the
+    // player clicked — the games[0] catalog pick is skipped entirely.
+    if (!ctrl.exchange_launch_ticket(intent.handle, intent.word, fb_token, slot, &err)) {
+      const char* friendly = poko::client::control::exchange_failure_message(err);
+      std::cerr << "launch failed: " << (friendly ? friendly : err) << "\n";
+      return 4;
+    }
+    joined_game = slot.game_id;
+
+    if (!ticket_secret.empty()) {
+      poko::client::LaunchTicket ticket;
+      if (!poko::client::net::launch_ticket_from_slot(slot, ticket)) {
+        std::cerr << "launch failed: malformed ticket from exchange\n";
+        return 4;
+      }
+      const std::vector<std::uint8_t> key(ticket_secret.begin(), ticket_secret.end());
+      std::string verr;
+      if (!transport.verify_launch_ticket(ticket, slot.game_id, now_epoch_s(), key, &verr)) {
+        std::cerr << "launch failed: ticket rejected: " << verr << "\n";
+        return 4;
+      }
+    }
+  } else {
+    // Legacy path preserved: catalog, then the first row.
+    std::vector<poko::client::control::CatalogGameInfo> games;
+    if (!ctrl.fetch_catalog(games, &err) || games.empty()) {
+      std::cerr << "fetch_catalog failed: " << err << "\n";
+      return 3;
+    }
+
+    if (!ctrl.matchmake(games[0].game_id, games[0].word_key, fb_token, slot, &err)) {
+      std::cerr << "matchmake failed: " << err << "\n";
+      return 4;
+    }
+    joined_game = games[0].game_id;
   }
 
-  poko::client::net::GameTransport transport;
   poko::client::net::TransportEndpoint ep;
   ep.host = slot.host_addr;
   ep.udp_port = slot.udp_port;
   ep.ws_port = slot.ws_port;
-  if (!transport.connect_and_join(ep, auth.user_id, "client_req_1", 4000)) {
+  if (!transport.connect_and_join(ep, fb_token, "client_req_1", 4000)) {
     std::cerr << "connect_and_join failed: " << transport.status().last_error << "\n";
     return 5;
   }
@@ -187,7 +239,7 @@ int main(int argc, char** argv) {
   const auto session_id = transport.status().session_id;
   transport.disconnect();
 
-  std::cout << "POKOX_CLIENT_OK mode=online game=" << games[0].game_id
+  std::cout << "POKOX_CLIENT_OK mode=online game=" << joined_game
             << " session=" << session_id
             << " ui_verts=" << ui_mesh.vertices.size()
             << " batches=" << scene_batches.batches.size()
