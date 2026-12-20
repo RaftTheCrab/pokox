@@ -6,14 +6,36 @@
 //   - every read lazily provisions the account + player_state row
 //   - the signed-out and brand-new experience is identical to today's:
 //     starter-grant wallet (250), DEFAULT_FRIENDS fixture, default avatar
+// OD-4 P5 D1 — wallet cutover: value lives only in the conserved ledger.
+// readWallet is a view over ledger_entries (balance = SUM(delta)); ownership
+// re-derives from asset_buy rows; the JSONB wallet column is never written or
+// trusted again (equipped/avatar stay presentation state). Purchases post
+// whole balanced asset_buy transactions through ./ledger with GAME-08/C1
+// refusal parity before any Pokoins move.
 import type { FriendEntry } from '@/lib/social/friend-entry';
-import { ensureSchema, getPool, withFreshRead } from './pg';
-import type { Pool } from 'pg';
+import { ensureSchema, getPool, withFreshRead, withSerializableWrite } from './pg';
+import type { Pool, PoolClient } from 'pg';
 import {
   sanitizeAvatarColors,
   type AvatarColors,
 } from '@/lib/player/avatar';
-import { getDefaultWallet, type WalletState } from '@/lib/player/wallet';
+import type { WalletState } from '@/lib/player/wallet';
+import {
+  buildAssetBuy,
+  buildLegacyMint,
+  buildStarterGrant,
+  catalogueItem,
+  developerAccountName,
+  ensureEconomySchema,
+  hasAnyLedgerRows,
+  ledgerBalance,
+  ledgerTransactions,
+  ownedItemIds,
+  ownsItem,
+  playerAccountName,
+  postLedgerTransaction,
+} from './ledger';
+import { validLegacyBalance } from './wallet-migration';
 
 export const FRIEND_CAP = 50;
 export const MAX_WALLET_TXNS = 20;
@@ -102,13 +124,27 @@ async function readPlayerState(
   client: Queryable,
   accountId: string,
 ): Promise<PlayerStateRow> {
+  return (await ensurePlayerState(client, accountId)).row;
+}
+
+/**
+ * Lazy-create with column defaults, tracking whether the row was just born:
+ * only a brand-new row may claim the starter grant. The column default's
+ * starter-shaped wallet JSON on a lazily-created row is never treated as a
+ * legacy balance — pre-cutover wallets are the rows that existed before the
+ * ledger did.
+ */
+async function ensurePlayerState(
+  client: Queryable,
+  accountId: string,
+): Promise<{ row: PlayerStateRow; created: boolean }> {
   const res = await client.query<PlayerStateRow>(
     `SELECT account_id, wallet, avatar, inventory
        FROM portal.pokox_player_state
       WHERE account_id = $1`,
     [accountId],
   );
-  if (res.rows.length > 0) return res.rows[0];
+  if (res.rows.length > 0) return { row: res.rows[0], created: false };
   // Lazy-create with column defaults; the wallet default carries the same
   // starter grant the cookie era rendered for brand-new players.
   const inserted = await client.query<PlayerStateRow>(
@@ -118,43 +154,65 @@ async function readPlayerState(
      RETURNING account_id, wallet, avatar, inventory`,
     [accountId],
   );
-  if (inserted.rows.length > 0) return inserted.rows[0];
+  if (inserted.rows.length > 0) return { row: inserted.rows[0], created: true };
   const raced = await client.query<PlayerStateRow>(
     `SELECT account_id, wallet, avatar, inventory
        FROM portal.pokox_player_state
       WHERE account_id = $1`,
     [accountId],
   );
-  if (raced.rows.length > 0) return raced.rows[0];
+  if (raced.rows.length > 0) return { row: raced.rows[0], created: false };
   throw new Error('player state resolution failed');
 }
 
+/**
+ * The wallet is a view: balance is SUM(delta) over the player's ledger rows,
+ * the transaction list is the newest ledger rows. First sight of an account
+ * provisions its ledger position — a legacy JSONB wallet posts its one-time
+ * balanced mint (never called for value again), a brand-new player gets the
+ * starter grant through the ledger instead of a JSONB default.
+ */
 export async function readWallet(username: string): Promise<WalletState> {
+  await ensureSchema();
+  await ensureEconomySchema();
   const account = await getOrCreateAccount(username);
-  // Fresh read: the row may have been provisioned moments ago (see withFreshRead).
-  const row = await withFreshRead((client) => readPlayerState(client, account.userId));
-  const wallet = row.wallet;
-  if (
-    wallet &&
-    typeof wallet.balance === 'number' &&
-    Number.isFinite(wallet.balance) &&
-    Array.isArray(wallet.transactions)
-  ) {
-    return wallet;
-  }
-  return getDefaultWallet();
+  return withFreshRead(async (client) => {
+    await provisionPlayerLedgerAccount(client, account.userId);
+    return deriveWalletView(client, account.userId);
+  });
 }
 
-export async function writeWallet(username: string, wallet: WalletState): Promise<void> {
-  await ensureSchema();
-  const account = await getOrCreateAccount(username);
-  await getPool().query(
-    `INSERT INTO portal.pokox_player_state (account_id, wallet, updated_at)
-     VALUES ($1, $2, now())
-     ON CONFLICT (account_id) DO UPDATE
-        SET wallet = $2, updated_at = now()`,
-    [account.userId, JSON.stringify(wallet)],
-  );
+/** First-ledger-sight provisioning (idempotent; see wallet-migration.ts for
+ * the batch sweep). Called inside the caller's transaction. */
+async function provisionPlayerLedgerAccount(client: Queryable, userId: string): Promise<void> {
+  const player = playerAccountName(userId);
+  if (await hasAnyLedgerRows(client, player)) return;
+  const { row, created } = await ensurePlayerState(client, userId);
+  if (created) {
+    // Brand-new player: the starter grant posts through the ledger (the
+    // column default's starter JSONB on the new row is never its source).
+    await postLedgerTransaction(client, buildStarterGrant(userId));
+    return;
+  }
+  const legacy = validLegacyBalance(row.wallet);
+  if (legacy !== null) {
+    // Pre-cutover wallet: one balanced mint of exactly what the JSONB held
+    // (including 0 — spent, nothing to preserve). Never trusted again after.
+    if (legacy > 0) {
+      await postLedgerTransaction(client, buildLegacyMint(userId, legacy));
+    }
+    return;
+  }
+  // Pre-existing row with a null or malformed wallet — the pre-cutover reader
+  // rendered the starter default for those; grant it through the ledger.
+  await postLedgerTransaction(client, buildStarterGrant(userId));
+}
+
+async function deriveWalletView(client: Queryable, userId: string): Promise<WalletState> {
+  const player = playerAccountName(userId);
+  const balance = await ledgerBalance(client, player);
+  const transactions = await ledgerTransactions(client, player, MAX_WALLET_TXNS);
+  return { balance, transactions };
 }
 
 export async function readAvatarColors(username: string): Promise<AvatarColors> {
@@ -182,121 +240,136 @@ export async function writeAvatarColors(
   return clean;
 }
 
-function normalizeInventory(raw: Partial<InventoryState> | null): InventoryState {
-  return {
-    ownedIds: Array.isArray(raw?.ownedIds) ? raw!.ownedIds! : [],
-    equippedIds: Array.isArray(raw?.equippedIds) ? raw!.equippedIds! : [],
-  };
+function normalizeEquippedIds(raw: Partial<InventoryState> | null): string[] {
+  return Array.isArray(raw?.equippedIds) ? raw!.equippedIds! : [];
 }
 
+/**
+ * ownedIds re-derive from ledger asset_buy rows (meta->>'item_id') — they are
+ * entitlements, i.e. value, and the ledger is the source of truth. equippedIds
+ * stay in pokox_player_state: presentation state, not value.
+ */
 export async function readInventory(username: string): Promise<InventoryState> {
+  await ensureSchema();
+  await ensureEconomySchema();
   const account = await getOrCreateAccount(username);
-  const row = await withFreshRead((client) => readPlayerState(client, account.userId));
-  return normalizeInventory(row.inventory);
+  return withFreshRead(async (client) => {
+    const row = await readPlayerState(client, account.userId);
+    const ownedIds = await ownedItemIds(client, playerAccountName(account.userId));
+    return { ownedIds, equippedIds: normalizeEquippedIds(row.inventory) };
+  });
 }
 
 export async function writeInventory(username: string, inv: InventoryState): Promise<void> {
   await ensureSchema();
   const account = await getOrCreateAccount(username);
+  // Only the equipped list is written; ownedIds in the JSONB column are never
+  // read or written anymore (they derive from the ledger).
   await getPool().query(
     `INSERT INTO portal.pokox_player_state (account_id, inventory, updated_at)
      VALUES ($1, $2, now())
      ON CONFLICT (account_id) DO UPDATE
         SET inventory = $2, updated_at = now()`,
-    [account.userId, JSON.stringify(inv)],
+    [account.userId, JSON.stringify({ ownedIds: [], equippedIds: inv.equippedIds })],
   );
 }
 
+export type PurchaseRefusal =
+  | 'unknown_item'
+  | 'not_cosmetic'
+  | 'grants_power'
+  | 'bad_price'
+  | 'already_owned'
+  | 'missing_developer'
+  | 'insufficient';
+
 export interface PurchaseOutcome {
   ok: boolean;
-  error?: 'insufficient';
+  error?: PurchaseRefusal;
 }
 
 /**
- * The whole purchase as one DB transaction: balance check, wallet debit,
- * transaction-ledger append, and the inventory merge commit together or not
- * at all. Replaces the old two-cookie write that could tear.
+ * The purchase posts a whole balanced asset_buy transaction — player −price,
+ * developer +85%, void +15% (ECO-04) — under the order id's idempotency key,
+ * inside one SERIALIZABLE transaction with the balance check and the equip
+ * merge. Item id, price and creator validate against the seeded catalogue
+ * table, never against the caller. Refusals mirror buy_cosmetic (GAME-08/C1)
+ * exactly, in order, before any Pokoins move.
  */
 export async function purchaseItem(
   username: string,
   itemId: string,
-  itemLabel: string,
-  pricePokoins: number,
   autoEquip: boolean,
+  orderId?: string,
 ): Promise<PurchaseOutcome> {
   await ensureSchema();
+  await ensureEconomySchema();
   const account = await getOrCreateAccount(username);
-  const pool = getPool();
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const state = await readPlayerState(client, account.userId);
-    const wallet =
-      state.wallet &&
-      typeof state.wallet.balance === 'number' &&
-      Array.isArray(state.wallet.transactions)
-        ? state.wallet
-        : getDefaultWallet();
-    const inv = normalizeInventory(state.inventory);
+  const order = orderId && orderId.length > 0 ? orderId : crypto.randomUUID();
+  const player = playerAccountName(account.userId);
+  return withSerializableWrite(async (client) => {
+    const item = await catalogueItem(client, itemId);
+    if (!item) return { ok: false, error: 'unknown_item' };
+    // ECO-02 retry semantics: an order id that already paid returns the
+    // original outcome (ok) — before the refusal ladder, which is about new
+    // orders. No rows are written either way.
+    if (await orderAlreadyPaid(client, order)) {
+      return { ok: true };
+    }
+    if (item.kind !== 'cosmetic') return { ok: false, error: 'not_cosmetic' };
+    if (item.powerBonus !== 0) return { ok: false, error: 'grants_power' };
+    if (item.price <= 0) return { ok: false, error: 'bad_price' };
+    if (await ownsItem(client, player, itemId)) return { ok: false, error: 'already_owned' };
+    if (item.creator.length === 0) return { ok: false, error: 'missing_developer' };
 
-    if (!inv.ownedIds.includes(itemId)) {
-      if (wallet.balance < pricePokoins) {
-        await client.query('ROLLBACK');
-        return { ok: false, error: 'insufficient' };
-      }
-      if (pricePokoins > 0) {
-        const nextWallet: WalletState = {
-          balance: wallet.balance - pricePokoins,
-          transactions: [
-            {
-              id: `buy-${itemId}-${Date.now()}`,
-              label: `Store: ${itemLabel}`,
-              delta: -pricePokoins,
-              at: new Date().toISOString(),
-            },
-            ...wallet.transactions,
-          ].slice(0, MAX_WALLET_TXNS),
-        };
-        await client.query(
-          `UPDATE portal.pokox_player_state
-              SET wallet = $2, updated_at = now()
-            WHERE account_id = $1`,
-          [account.userId, JSON.stringify(nextWallet)],
-        );
-      }
-      await client.query(
-        `UPDATE portal.pokox_player_state
-            SET inventory = $2, updated_at = now()
-          WHERE account_id = $1`,
-        [
-          account.userId,
-          JSON.stringify(
-            autoEquip && !inv.equippedIds.includes(itemId)
-              ? { ...inv, ownedIds: [...inv.ownedIds, itemId], equippedIds: [...inv.equippedIds, itemId] }
-              : { ...inv, ownedIds: [...inv.ownedIds, itemId] },
-          ),
-        ],
-      );
-    } else if (autoEquip && !inv.equippedIds.includes(itemId)) {
-      await client.query(
-        `UPDATE portal.pokox_player_state
-            SET inventory = $2, updated_at = now()
-          WHERE account_id = $1`,
-        [account.userId, JSON.stringify({ ...inv, equippedIds: [...inv.equippedIds, itemId] })],
-      );
+    // Cutover provision before the balance read: a legacy wallet posts its
+    // one-time balanced mint; a brand-new player gets the starter grant.
+    await provisionPlayerLedgerAccount(client, account.userId);
+
+    const balance = await ledgerBalance(client, player);
+    if (balance < item.price) return { ok: false, error: 'insufficient' };
+
+    const posted = await postLedgerTransaction(
+      client,
+      buildAssetBuy({
+        playerAccount: player,
+        developerAccount: developerAccountName(item.creator),
+        price: item.price,
+        orderId: order,
+        itemId,
+        itemName: item.name,
+      }),
+    );
+    if (posted === 'duplicate') {
+      // The order already paid (client retry after a lost response): the
+      // original outcome was success — return it instead of debiting twice.
+      return { ok: true };
     }
-    await client.query('COMMIT');
+    if (autoEquip) await addEquippedId(client, account.userId, itemId);
     return { ok: true };
-  } catch (err) {
-    try {
-      await client.query('ROLLBACK');
-    } catch {
-      // connection already gone; nothing to roll back
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
+}
+
+/** True when the order id already paid: any ledger row carrying its
+ * asset_buy idem key (the debit row's guard proves the post happened). */
+async function orderAlreadyPaid(client: Queryable, order: string): Promise<boolean> {
+  const res = await client.query(
+    `SELECT 1 FROM ledger_entries WHERE idem_key = $1 LIMIT 1`,
+    [`asset_buy:${order}`],
+  );
+  return res.rows.length > 0;
+}
+
+async function addEquippedId(client: Queryable, accountId: string, itemId: string): Promise<void> {
+  const row = await readPlayerState(client, accountId);
+  const equipped = normalizeEquippedIds(row.inventory);
+  if (equipped.includes(itemId)) return;
+  await client.query(
+    `UPDATE portal.pokox_player_state
+        SET inventory = $2, updated_at = now()
+      WHERE account_id = $1`,
+    [accountId, JSON.stringify({ ownedIds: [], equippedIds: [...equipped, itemId] })],
+  );
 }
 
 // ---------------------------------------------------------------------------

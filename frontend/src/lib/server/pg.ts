@@ -143,6 +143,32 @@ export async function withFreshRead<T>(fn: (client: PoolClient) => Promise<T>): 
 }
 
 /**
+ * Ledger writes (OD-4 P5 D1): same shape as withFreshRead but at
+ * SERIALIZABLE isolation — plan-21 requires it for the economy's
+ * whole-transaction posts, where a balance read and its debit must not
+ * interleave with a concurrent purchase. Serialization failures (40001)
+ * surface to the caller: nothing partial is ever written.
+ */
+export async function withSerializableWrite<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // connection already gone; nothing to roll back
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
  * Applies the portal migrations once per isolate, idempotently. Safe to race
  * with the host's migration runner: every statement is guarded, and a
  * migration whose ledger row already exists is skipped entirely.
