@@ -53,6 +53,21 @@ const POLICY_TABLE: readonly PolicyEntry[] = [
   // P4 D3: the portal stores the launch ticket under the handle it minted
   // (service trust covers the portal; the player never sees this route).
   { auth: 'service', tier: 'economy', match: (m, p) => m === 'POST' && p === '/v1/tickets/store' },
+  // OD-4 D4: the operator's removal write — high-impact, so the tight
+  // publish tier, service token only.
+  {
+    auth: 'service',
+    tier: 'publish',
+    match: (m, p) => m === 'POST' && /^\/v1\/games\/[^/]+\/takedown$/.test(p),
+  },
+  // OD-4 D4: the ops read path — the review "console" for P5 scale is raw
+  // JSON behind the service token. Generous read tier keyed on the service
+  // identity.
+  {
+    auth: 'service',
+    tier: 'default',
+    match: (m, p) => m === 'GET' && (p === '/v1/moderation/events' || p === '/v1/moderation/cases'),
+  },
 
   // -- Firebase-protected player routes --------------------------------------
   // D1-d override: auth/session verifies a Firebase ID token; the bare-handle
