@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -100,6 +100,12 @@ test('Live E2E: Control Plane + pokox_host + pokox_e2e_probe + pokox_client',
     });
 
     const cid = createHash('sha256').update('E2E_PKX').digest('hex');
+    // D3: publish verifies the stored chunk, so PUT the bundle bytes first.
+    await fetch(`${baseUrl}/v1/chunks/${cid}`, {
+      method: 'PUT',
+      headers: { 'x-pokox-service-token': deriveServiceToken(ticketSecret) },
+      body: 'E2E_PKX',
+    });
     const pubRes = await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...serviceHeaders },
@@ -179,6 +185,11 @@ test('Live E2E: Control Plane + pokox_host + pokox_e2e_probe + pokox_client',
     // game and the probe's not-games[0] assertion is non-vacuous.
     await new Promise((r) => setTimeout(r, 1100)); // created_at is second-resolution
     const secondCid = createHash('sha256').update('E2E_PKX_2').digest('hex');
+    await fetch(`${baseUrl}/v1/chunks/${secondCid}`, {
+      method: 'PUT',
+      headers: { 'x-pokox-service-token': deriveServiceToken(ticketSecret) },
+      body: 'E2E_PKX_2',
+    });
     const secondRes = await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...serviceHeaders },
@@ -247,6 +258,91 @@ test('Live E2E: Control Plane + pokox_host + pokox_e2e_probe + pokox_client',
     );
   } finally {
     hostProc?.kill();
+    server.close();
+    db.close();
+    rmSync(tempRoot, { recursive: true, force: true });
+    restoreCerts();
+  }
+});
+
+// D3 (OD-4 P5): the publish path e2e — publish the repo's fixture scene
+// through the real routes (chunk PUTs, asset manifest, registry row), then
+// run the compiled scene-delivery probe against it: fetch the release record
+// by word, hash-verify every chunk, start the session from the verified
+// bytes, and prove the delivered scene is byte- and state-identical to the
+// same scene loaded from a local file. Skips without a build tree, like the
+// live e2e above.
+test('Live E2E: publish the fixture scene, then the probe fetches, verifies and starts it',
+    { skip: existsSync(findBinary('pokox_scene_delivery_probe')) ? false : `requires a native build tree with pokox_scene_delivery_probe in ${binDir}` },
+    async () => {
+  const restoreCerts = stubGoogleCerts();
+  const probeExe = findBinary('pokox_scene_delivery_probe');
+  assert.ok(existsSync(probeExe), `missing ${probeExe}`);
+
+  const tempRoot = mkdtempSync(join(tmpdir(), 'poko-e2e-scene-'));
+  const ticketSecret = 'e2e_secret';
+  const serviceHeaders = { 'content-type': 'application/json', 'x-pokox-service-token': deriveServiceToken(ticketSecret) };
+  const d1Dir = join(process.cwd(), 'backend', 'storage', 'd1', 'schema');
+  const { server, db } = createControlPlaneServer({
+    r2Dir: join(tempRoot, 'r2'),
+    d1SchemaDir: d1Dir,
+    ticketSecret,
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert(addr && typeof addr !== 'string');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  const putChunk = async (bytes: Buffer): Promise<string> => {
+    const cid = createHash('sha256').update(bytes).digest('hex');
+    const res = await fetch(`${baseUrl}/v1/chunks/${cid}`, { method: 'PUT', headers: serviceHeaders, body: bytes });
+    assert.equal(res.status, 201);
+    return cid;
+  };
+
+  try {
+    const sceneDir = join(process.cwd(), 'engine', 'render', 'tests', 'fixtures', 'scene');
+    const pkxBytes = readFileSync(join(sceneDir, 'two_meshes.pkx'));
+    const rockBytes = readFileSync(join(sceneDir, 'rock.pmes'));
+    const treeBytes = readFileSync(join(sceneDir, 'tree.pmes'));
+    const pkxCid = await putChunk(pkxBytes);
+    const rockCid = await putChunk(rockBytes);
+    const treeCid = await putChunk(treeBytes);
+
+    const pub = await fetch(`${baseUrl}/v1/publish`, {
+      method: 'POST',
+      headers: serviceHeaders,
+      body: JSON.stringify({
+        game_id: 'd3-scene-e2e',
+        developer_id: 'operator',
+        word: 'SceneE2E',
+        manifest_cid: pkxCid,
+        pkb_hash: 'e2e_scene_pkb',
+        asset_manifest: { rock: rockCid, tree: treeCid },
+      }),
+    });
+    assert.equal(pub.status, 201);
+
+    const cacheDir = join(tempRoot, 'cache');
+    const probeOut = await new Promise<string>((resolve, reject) => {
+      let out = '';
+      const proc = spawn(probeExe, [
+        '--control-host', '127.0.0.1',
+        '--control-port', String(addr.port),
+        '--word', 'SceneE2E',
+        '--cache-dir', cacheDir,
+        '--reference-pkx', join(sceneDir, 'two_meshes.pkx'),
+      ]);
+      proc.stdout.on('data', (d) => { out += d; });
+      proc.stderr.on('data', (d) => { out += d; });
+      proc.on('exit', (code) => {
+        if (code === 0) resolve(out);
+        else reject(new Error(`probe exited ${code}: ${out}`));
+      });
+    });
+    assert.match(probeOut, /POKO_SCENE_DELIVERY_OK entities=3 /);
+    assert.match(probeOut, /POKO_SCENE_DELIVERY_STATE bytes_match=1 state_match=1/);
+  } finally {
     server.close();
     db.close();
     rmSync(tempRoot, { recursive: true, force: true });
