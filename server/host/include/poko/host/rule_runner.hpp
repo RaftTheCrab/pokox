@@ -2,6 +2,7 @@
 #define POKO_HOST_RULE_RUNNER_HPP
 
 #include "poko/mute/declaration.hpp"
+#include "poko/mute/determinism.hpp"
 #include "poko/mute/emit.hpp"
 #include "poko/mute/lower.hpp"
 #include "poko/mute/register_vm.hpp"
@@ -16,6 +17,22 @@
 
 namespace poko::host {
 
+namespace {
+// True when the module carries any `allow:` declaration. Distinguishes "no
+// ceiling declared" from "ceiling of zero capabilities" (allow: with no known
+// names), which program_capability_mask alone cannot.
+[[nodiscard]] bool module_has_allow(const mute::DeclarationAst& ast) {
+  if (ast.root() >= ast.nodes().size()) return false;
+  for (const auto child : ast.nodes()[ast.root()].children) {
+    if (child < ast.nodes().size() &&
+        ast.nodes()[child].kind == mute::DeclarationKind::allow) {
+      return true;
+    }
+  }
+  return false;
+}
+}  // namespace
+
 // F-06: Server-side Mute rule compiler and per-tick runner.
 // Compiles a Mute module once and executes `fn tick(n: i32) -> i32` against
 // a session's `WorldHostContext`, flushing deferred transforms each tick.
@@ -23,12 +40,19 @@ class HostRuleRunner {
  public:
   static constexpr std::size_t kCallArgBase = 224;
   static constexpr std::size_t kTickBudget = 100'000;
+  // Operator grant: the capability bits the host path is willing to run at
+  // all. `ui` is inert here (no host-side UI hostcall exists), so it is not
+  // granted; a rule's allow: ceiling narrows this further per module.
+  static constexpr std::uint32_t kHostGrant =
+      mute::capability_replicate | mute::capability_spawn;
 
   [[nodiscard]] bool load(std::string_view rule_source) {
     ready_ = false;
     error_.clear();
     emitted_ = {};
     capabilities_.clear();
+    module_ceiling_ = mute::capability_all;
+    env_grant_ = kHostGrant;
     entry_ = 0;
 
     const mute::DeclarationResult parsed = mute::parse_declarations(rule_source);
@@ -62,7 +86,24 @@ class HostRuleRunner {
       return false;
     }
 
-    capabilities_.assign(emitted_.functions.size(), 0x3FFu);
+    // D5: pass through the emitter's per-function allow: ceilings (MUT-36
+    // narrowing) instead of discarding them, and cap the operator grant by
+    // the module's allow: ceiling so a rule declaring capabilities the host
+    // path does not grant traps at the first privileged hostcall rather than
+    // running with 0x3FF everywhere. No allow: declaration means unrestricted
+    // (the operator grant is the ceiling), matching the publishing gate where
+    // a mask of 0 never exceeds policy; a present allow: is taken literally,
+    // so unknown names alone yield a zero ceiling and deny every hostcall.
+    if (module_has_allow(*ast)) {
+      module_ceiling_ = mute::program_capability_mask(*ast);
+    } else {
+      module_ceiling_ = mute::capability_all;
+    }
+    env_grant_ = kHostGrant & module_ceiling_;
+    capabilities_ = emitted_.capabilities;
+    if (capabilities_.size() < emitted_.functions.size()) {
+      capabilities_.assign(emitted_.functions.size(), mute::capability_all & env_grant_);
+    }
     ready_ = true;
     return true;
   }
@@ -88,8 +129,7 @@ class HostRuleRunner {
     mute::VmModule module{emitted_.functions, capabilities_};
     mute::VmEnvironment env;
     env.hostcalls = &table;
-    env.capabilities =
-        mute::capability_replicate | mute::capability_spawn | mute::capability_ui;
+    env.capabilities = env_grant_;
 
     std::array<std::int32_t, 256> regs{};
     regs[kCallArgBase] = tick_index;
@@ -107,6 +147,8 @@ class HostRuleRunner {
  private:
   mute::EmitResult emitted_{};
   std::vector<std::uint32_t> capabilities_;
+  std::uint32_t module_ceiling_ = mute::capability_all;
+  std::uint32_t env_grant_ = kHostGrant;
   std::uint32_t entry_ = 0;
   std::string error_;
   bool ready_ = false;
