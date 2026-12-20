@@ -106,9 +106,10 @@ jobs:
         run: >
           sudo apt-get update &&
           sudo apt-get install -y ninja-build glslang-tools mesa-vulkan-drivers
-          xvfb libgl-dev libglx-dev libopengl-dev libx11-dev libxrandr-dev
-          libxinerama-dev libxcursor-dev libxi-dev autoconf autoconf-archive
-          automake libtool zip unzip tar pkg-config ccache
+          vulkan-validationlayers xvfb libgl-dev libglx-dev libopengl-dev
+          libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+          libltdl-dev autoconf autoconf-archive automake libtool zip unzip
+          tar pkg-config ccache
 
       - name: Bootstrap vcpkg at the vcpkg.json baseline
         run: |
@@ -116,11 +117,26 @@ jobs:
           git -C "$VCPKG_ROOT" checkout "$(python3 -c 'import json; print(json.load(open("vcpkg.json"))["builtin-baseline"])')"
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
 
+      # mirrors.edge.kernel.org repeatedly times out or drops TLS from GitHub
+      # runners, stranding the util-linux/libmount download. Pre-seed vcpkg's
+      # download store from cdn.kernel.org (same artifact, hash-verified by
+      # the port) and cache the store so later runs skip the host entirely.
+      - name: Pre-seed util-linux download for vcpkg
+        run: |
+          mkdir -p "$VCPKG_ROOT/downloads"
+          f="$VCPKG_ROOT/downloads/util-linux-2.42.4.tar.xz"
+          if [ ! -s "$f" ]; then
+            curl -fsSL --retry 5 --retry-all-errors \
+              -o "$f" \
+              https://cdn.kernel.org/pub/linux/utils/util-linux/v2.42/util-linux-2.42.4.tar.xz
+          fi
+
       - name: Restore build caches
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             /home/runner/.cache/vcpkg/archives
+            /home/runner/vcpkg/downloads
             /home/runner/fetchcontent
             /home/runner/.cache/ccache
           key: linux-render-${{ hashFiles('vcpkg.json', 'CMakeLists.txt') }}
@@ -137,6 +153,7 @@ jobs:
           -DPOKO_D3D12=OFF
           -DPOKO_WITH_SDL_PLATFORM=ON
           -DPOKO_WITH_VULKAN_DEMO=ON
+          -DPOKO_WITH_SHADER_ARTIFACTS=ON
           -DPOKO_WITH_SCENE_DEMO=ON
           -DPOKO_WITH_SCENE_GOLDEN=ON
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
