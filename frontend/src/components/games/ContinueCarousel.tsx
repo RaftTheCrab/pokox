@@ -3,18 +3,18 @@
 import { useEffect, useState } from 'react';
 import { GameCarousel } from '@/components/games/GameCarousel';
 import { buildCarouselRows, readRecentWords } from '@/lib/carousels';
-import { CATALOG_GAMES } from '@/lib/data/catalog';
+import type { GameEntry } from '@/lib/data/catalog';
 
 /**
  * OD-1 D2: "Continue" row fed by local recent-visit state. Renders nothing
- * until there are recents (the catalog fixture carries no live play data).
+ * until there are recents (live play data is not connected in P4).
  */
-export function ContinueCarousel() {
+export function ContinueCarousel({ games }: { games: readonly GameEntry[] }) {
   const [rows, setRows] = useState<ReturnType<typeof buildCarouselRows>>([]);
 
   useEffect(() => {
-    setRows(buildCarouselRows(CATALOG_GAMES, readRecentWords()));
-  }, []);
+    setRows(buildCarouselRows(games, readRecentWords()));
+  }, [games]);
 
   return (
     <>

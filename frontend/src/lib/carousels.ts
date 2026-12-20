@@ -2,7 +2,7 @@ import type { GameEntry } from '@/lib/data/catalog';
 
 export interface CarouselRow {
   title: string;
-  games: GameEntry[];
+  games: readonly GameEntry[];
 }
 
 /**
@@ -11,7 +11,7 @@ export interface CarouselRow {
  * popularity data); "Continue" filters the recent-visit words down to
  * games that actually exist in the catalog, and is omitted when empty.
  */
-export function buildCarouselRows(games: GameEntry[], recentWords: string[] = []): CarouselRow[] {
+export function buildCarouselRows(games: readonly GameEntry[], recentWords: string[] = []): CarouselRow[] {
   const rows: CarouselRow[] = [{ title: 'Recommended For You', games }];
 
   const seen = new Set<string>();

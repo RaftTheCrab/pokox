@@ -3,21 +3,24 @@ import { Icon } from '@/components/ui/Icon';
 import { GameCarousel } from '@/components/games/GameCarousel';
 import { ContinueCarousel } from '@/components/games/ContinueCarousel';
 import { FriendsRow } from '@/components/social/FriendsRow';
-import { CATALOG_CATEGORIES, CATALOG_GAMES } from '@/lib/data/catalog';
+import { CATALOG_CATEGORIES } from '@/lib/data/catalog';
+import { fetchCatalogGames } from '@/lib/data/catalog-server';
+import type { GameEntry } from '@/lib/data/catalog';
 
-export default function HomePage() {
+export default async function HomePage() {
+  const games = await fetchCatalogGames();
   return (
     <main className="discovery-page roblox-home">
-      <FriendsRow />
-      <GameCarousel title="Recommended For You" games={CATALOG_GAMES} />
-      <ContinueCarousel />
+      <FriendsRow games={games} />
+      <GameCarousel title="Recommended For You" games={games} />
+      <ContinueCarousel games={games} />
 
       <section className="category-grid-section" aria-label="Browse by category">
         {CATALOG_CATEGORIES.filter((category) => category.value !== 'all').map((category) => (
           <div key={category.value} className="category-block">
             <h2>{category.label}</h2>
             <div className="game-grid">
-              {CATALOG_GAMES.filter((game) => game.category === category.value).map((game) => (
+              {games.filter((game) => game.category === category.value).map((game) => (
                 <GameCard key={game.word} game={game} />
               ))}
             </div>
@@ -25,7 +28,11 @@ export default function HomePage() {
         ))}
       </section>
 
-      <p className="catalog-note">An early look at our first two experiences. Live player counts and ratings aren&apos;t connected yet.</p>
+      <p className="catalog-note">
+        {games.length === 0
+          ? 'The PokoX catalog service isn\'t reachable right now — no games to browse, and nothing here is placeholder data.'
+          : 'An early look at the first PokoX experiences. Live player counts and ratings aren\'t connected yet.'}
+      </p>
 
       <div className="discovery-layout">
         <aside className="discovery-aside" aria-label="Getting started">
