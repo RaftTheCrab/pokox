@@ -85,15 +85,34 @@ vi.mock('@/lib/server/moderation-store', () => ({
   reasonCodeFor: (category: string) => `MOD_${category.toUpperCase()}`,
 }));
 
+// OD-4 D4: the report store boundary is mocked; the route's evidence
+// resolution (control-plane manifest fetch) runs for real against a stubbed
+// global fetch.
+let fileReportBehavior: (...args: unknown[]) => Promise<{ caseId: string; deduped: boolean }> = async () => ({
+  caseId: '77',
+  deduped: false,
+});
+vi.mock('@/lib/server/report-store', () => {
+  class ReportValidationError extends Error {}
+  class ReportStoreUnavailableError extends Error {}
+  return {
+    ReportValidationError,
+    ReportStoreUnavailableError,
+    fileReport: vi.fn(async (...args: unknown[]) => fileReportBehavior(...(args as [never]))),
+  };
+});
+
 import { GET as authGET, POST as authPOST } from '@/app/api/auth/session/route';
 import { GET as walletGET } from '@/app/api/player/wallet/route';
 import { GET as avatarGET, POST as avatarPOST } from '@/app/api/player/avatar/route';
 import { GET as invGET, POST as invPOST } from '@/app/api/player/inventory/route';
 import { GET as socialGET, POST as socialPOST } from '@/app/api/player/social/route';
 import { GET as chatGET, POST as chatPOST } from '@/app/api/games/[word]/chat/route';
+import { POST as reportPOST } from '@/app/api/games/[word]/report/route';
 import { writeChatMessage } from '@/lib/server/chat-store';
 import { purchaseItem } from '@/lib/server/store';
 import { recordModerationEvent } from '@/lib/server/moderation-store';
+import { fileReport } from '@/lib/server/report-store';
 import { RATE_LIMIT_TIERS, resetRateLimitsForTests } from '@/lib/security/rate-limit';
 import { FirebaseVerificationError } from '@/lib/server/firebase-verify';
 
@@ -115,6 +134,7 @@ beforeEach(() => {
   verifyResult = null;
   chatHistoryRows = [];
   writeChatBehavior = async () => undefined;
+  fileReportBehavior = async () => ({ caseId: '77', deduped: false });
   resetRateLimitsForTests();
   // Clear accumulated mock call history; the implementations set in the
   // factories are kept.
@@ -509,6 +529,149 @@ describe('POST /api/games/[word]/chat', () => {
     sessionValue = { username: 'amy' };
     await chatPOST(chatReq({ uid: 'u-1', text: 'hello' }), chatContext);
     expect(vi.mocked(recordModerationEvent)).not.toHaveBeenCalled();
+  });
+});
+
+// -- OD-4 D4: POST /api/games/[word]/report -----------------------------------
+
+const reportContext = { params: Promise.resolve({ word: 'bakery' }) };
+
+function reportReq(body: unknown): Request {
+  return jsonReq('http://x/api/games/bakery/report', body);
+}
+
+describe('POST /api/games/[word]/report', () => {
+  it('signed in, chat evidence: 201 golden shape, files one case attributed to the session', async () => {
+    sessionValue = { username: 'amy' };
+    const res = await reportPOST(reportReq({ kind: 'chat', message_id: '42', note: 'spamming the lobby' }), reportContext);
+    expect(res.status).toBe(201);
+    await expect(res.json()).resolves.toEqual({ reported: true, case_id: '77', deduped: false });
+    expect(vi.mocked(fileReport)).toHaveBeenCalledWith({
+      gameWord: 'bakery',
+      reportedBy: 'amy',
+      evidence: { kind: 'chat', evidenceRowId: '42' },
+      note: 'spamming the lobby',
+    });
+  });
+
+  it('duplicate report: the dedupe decision is the store\'s, surfaced as 200 with the original case id', async () => {
+    sessionValue = { username: 'amy' };
+    fileReportBehavior = async () => ({ caseId: '77', deduped: true });
+    const res = await reportPOST(reportReq({ kind: 'chat', message_id: '42' }), reportContext);
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ reported: true, case_id: '77', deduped: true });
+  });
+
+  it('scene evidence: the route resolves the manifest CID from the control plane, never the client', async () => {
+    sessionValue = { username: 'amy' };
+    vi.stubEnv('POKOX_CONTROL_URL', 'http://control.test');
+    vi.stubEnv('POKO_TICKET_SECRET', 'contract-test-secret');
+    const fetchMock = vi.fn(async (url: unknown, init?: unknown) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ manifest_cid: 'a'.repeat(64) }),
+      url: String(url),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const res = await reportPOST(reportReq({ kind: 'scene' }), reportContext);
+      expect(res.status).toBe(201);
+      expect(vi.mocked(fileReport)).toHaveBeenCalledWith(
+        expect.objectContaining({ evidence: { kind: 'scene', manifestCid: 'a'.repeat(64) } }),
+      );
+      // The resolution is a portal forward: service token on the manifest read.
+      const headers = (fetchMock.mock.calls[0][1] as { headers: Record<string, string> }).headers;
+      expect(headers['x-pokox-service-token']).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('scene evidence: an unknown game 404s before any store call', async () => {
+    sessionValue = { username: 'amy' };
+    vi.stubEnv('POKOX_CONTROL_URL', 'http://control.test');
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const res = await reportPOST(reportReq({ kind: 'scene' }), reportContext);
+      expect(res.status).toBe(404);
+      await expect(res.json()).resolves.toEqual({ error: 'Game not found in catalog.' });
+      expect(vi.mocked(fileReport)).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('every rejection is distinct and honest, and none reaches the store', async () => {
+    const res401 = await reportPOST(reportReq({ kind: 'chat', message_id: '42' }), reportContext);
+    expect(res401.status).toBe(401);
+    await expect(res401.json()).resolves.toEqual({ error: 'Please sign in first.' });
+
+    sessionValue = { username: 'amy' };
+
+    sameOrigin = false;
+    const csrf = await reportPOST(reportReq({ kind: 'chat', message_id: '42' }), reportContext);
+    sameOrigin = true;
+    expect(csrf.status).toBe(403);
+    await expect(csrf.json()).resolves.toEqual({ error: 'Cross-origin request blocked.' });
+
+    const badKind = await reportPOST(reportReq({ kind: 'poem' }), reportContext);
+    expect(badKind.status).toBe(400);
+    await expect(badKind.json()).resolves.toEqual({ error: 'kind must be "chat" or "scene".' });
+
+    const noMessage = await reportPOST(reportReq({ kind: 'chat' }), reportContext);
+    expect(noMessage.status).toBe(400);
+    await expect(noMessage.json()).resolves.toEqual({ error: 'message_id is required to report a chat message.' });
+
+    // The route maps the real error classes from the store module.
+    const { ReportValidationError } = await import('@/lib/server/report-store');
+    fileReportBehavior = async () => {
+      throw new ReportValidationError('Reported chat message not found');
+    };
+    const badEvidence = await reportPOST(reportReq({ kind: 'chat', message_id: '99999' }), reportContext);
+    expect(badEvidence.status).toBe(400);
+    await expect(badEvidence.json()).resolves.toEqual({ error: 'Reported chat message not found' });
+
+    const { ReportStoreUnavailableError } = await import('@/lib/server/report-store');
+    fileReportBehavior = async () => {
+      throw new ReportStoreUnavailableError('cases table is missing');
+    };
+    const unavailable = await reportPOST(reportReq({ kind: 'chat', message_id: '42' }), reportContext);
+    expect(unavailable.status).toBe(502);
+    await expect(unavailable.json()).resolves.toEqual({ error: 'Report store unavailable.' });
+
+    expect(vi.mocked(fileReport)).toHaveBeenCalled();
+  });
+
+  it('match tier: a flood returns 429 + Retry-After, costs zero report writes, and emits one emit-once event', async () => {
+    sessionValue = { username: 'amy' };
+    for (let i = 0; i < RATE_LIMIT_TIERS.match.limit; i++) {
+      const res = await reportPOST(reportReq({ kind: 'chat', message_id: '42' }), reportContext);
+      expect(res.status).toBe(201);
+    }
+    const reports = vi.mocked(fileReport);
+    const reportsBefore = reports.mock.calls.length;
+    const blocked = await reportPOST(reportReq({ kind: 'chat', message_id: '42' }), reportContext);
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBeTruthy();
+    await expect(blocked.json()).resolves.toEqual({ error: 'Too many requests. Slow down and retry shortly.' });
+    expect(reports.mock.calls.length).toBe(reportsBefore);
+
+    await reportPOST(reportReq({ kind: 'chat', message_id: '42' }), reportContext); // still blocked
+    const mock = vi.mocked(recordModerationEvent);
+    expect(mock).toHaveBeenCalledTimes(1);
+    // Emit-once flood event — same shape discipline as the chat hook: no
+    // moderator identity, evidence null (nothing was stored on the block).
+    expect(mock.mock.calls[0][0]).toEqual({
+      source: 'portal_report_flood',
+      gameWord: 'bakery',
+      suspectUids: [],
+      suspectUsernames: ['amy'],
+      evidenceRowId: null,
+      category: 'spam',
+    });
   });
 });
 
