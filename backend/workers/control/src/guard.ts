@@ -8,10 +8,10 @@
 // Route classes (D1-c, from the verified-caller table in art_slRvECTJ §5):
 //   service   — trusted callers holding the ticketSecret-derived token
 //               (portal forwards, C++ host): chunks PUT, publish, slots
-//               register, presence POST, internal/commit.
+//               register, presence POST, internal/commit, tickets/store.
 //   firebase  — player-facing routes carrying the same Firebase ID token the
-//               portal verifies: presence GET, matchmake, wallet, and (per the
-//               D1-d override) auth/session.
+//               portal verifies: presence GET, matchmake, tickets/exchange,
+//               wallet, and (per the D1-d override) auth/session.
 //   public    — the four verified unauthenticated callers stay open:
 //               /health (exempt) and catalog/manifest/chunks GET under the
 //               generous default tier.
@@ -50,6 +50,9 @@ const POLICY_TABLE: readonly PolicyEntry[] = [
   { auth: 'service', tier: 'economy', match: (m, p) => m === 'POST' && p === '/v1/slots/register' },
   { auth: 'service', tier: 'economy', match: (m, p) => m === 'POST' && p === '/v1/presence' },
   { auth: 'service', tier: 'economy', match: (m, p) => m === 'POST' && p === '/v1/internal/commit' },
+  // P4 D3: the portal stores the launch ticket under the handle it minted
+  // (service trust covers the portal; the player never sees this route).
+  { auth: 'service', tier: 'economy', match: (m, p) => m === 'POST' && p === '/v1/tickets/store' },
 
   // -- Firebase-protected player routes --------------------------------------
   // D1-d override: auth/session verifies a Firebase ID token; the bare-handle
@@ -57,6 +60,9 @@ const POLICY_TABLE: readonly PolicyEntry[] = [
   { auth: 'firebase', tier: 'auth', match: (m, p) => m === 'POST' && p === '/v1/auth/session' },
   { auth: 'firebase', tier: 'economy', match: (m, p) => m === 'GET' && p === '/v1/presence' },
   { auth: 'firebase', tier: 'match', match: (m, p) => m === 'POST' && p === '/v1/matchmake' },
+  // P4 D3: the signed-in client exchanges the deep-link handle for the
+  // launch ticket — same credential class as matchmake, same match tier.
+  { auth: 'firebase', tier: 'match', match: (m, p) => m === 'POST' && p === '/v1/tickets/exchange' },
   { auth: 'firebase', tier: 'economy', match: (m, p) => m === 'GET' && /^\/v1\/wallet\/[^/]+$/.test(p) },
 
   // -- Public reads under the default tier ------------------------------------
