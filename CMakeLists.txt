@@ -2483,7 +2483,9 @@ target_link_libraries(poko_studio_min PUBLIC poko_scene poko_mute_program poko_m
 
 add_executable(pokox_studio_min
   studio/windows/scene_editor/main.cpp)
-target_link_libraries(pokox_studio_min PRIVATE poko_studio_min)
+# D3: the CLI's --publish mode rides on the publisher (token, manifest,
+# receipt verification) and its HTTP client.
+target_link_libraries(pokox_studio_min PRIVATE poko_studio_min poko_studio_pipeline)
 set_target_properties(pokox_studio_min PROPERTIES CXX_EXTENSIONS OFF)
 
 if(BUILD_TESTING)
@@ -2761,6 +2763,39 @@ if(BUILD_TESTING)
   add_test(NAME pokox_client_scene_startup_test
     COMMAND pokox_client_scene_startup_test)
   set_tests_properties(pokox_client_scene_startup_test PROPERTIES TIMEOUT 30)
+endif()
+
+# D3 (OD-4 P5) — client scene delivery: fetch the release record, download
+# and hash-verify every chunk, pin them into the patcher cache, stage the
+# manifest-mapped PMES files for the renderer.
+add_library(poko_client_scene_delivery STATIC
+  client/windows/bridge/src/scene_delivery.cpp)
+target_include_directories(poko_client_scene_delivery
+  PUBLIC client/windows/bridge/include client/windows/core/cache/include)
+target_compile_features(poko_client_scene_delivery PUBLIC cxx_std_20)
+set_target_properties(poko_client_scene_delivery PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_client_scene_delivery PUBLIC
+  poko_client_control poko_json)
+
+add_executable(pokox_scene_delivery_probe
+  client/windows/bridge/tools/scene_delivery_probe.cpp)
+target_link_libraries(pokox_scene_delivery_probe PRIVATE
+  poko_client_scene_delivery poko_client_scene_startup)
+target_compile_features(pokox_scene_delivery_probe PRIVATE cxx_std_20)
+set_target_properties(pokox_scene_delivery_probe PROPERTIES CXX_EXTENSIONS OFF)
+
+if(BUILD_TESTING)
+  add_executable(pokox_client_scene_delivery_test
+    client/windows/bridge/tests/unit/scene_delivery_test.cpp)
+  target_link_libraries(pokox_client_scene_delivery_test PRIVATE
+    poko_client_scene_delivery poko_client_scene_startup)
+  target_compile_definitions(pokox_client_scene_delivery_test PRIVATE
+    "POKO_ARENA_DEMO_PKX_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/assets/scenes/arena_demo.pkx\"")
+  target_compile_features(pokox_client_scene_delivery_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_client_scene_delivery_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_client_scene_delivery_test
+    COMMAND pokox_client_scene_delivery_test)
+  set_tests_properties(pokox_client_scene_delivery_test PROPERTIES TIMEOUT 30)
 endif()
 
 # DEMO-PROJ: script handles projected onto the scene entities the renderer draws.

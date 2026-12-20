@@ -27,6 +27,14 @@ class SceneStartupSession {
   [[nodiscard]] bool start_from_file(const char* pkx_path,
                                      PokoSceneStatus* out_status = nullptr);
 
+  // D3 (OD-4 P5): the bytes twin — parses an already fetched and hash-verified
+  // `.pkx` document from memory (the published-scene delivery path) and builds
+  // the same initial world. On failure returns false and populates
+  // `out_status`; on success the session owns its copy of the bytes.
+  [[nodiscard]] bool start_from_bytes(const std::uint8_t* bytes,
+                                      std::size_t length,
+                                      PokoSceneStatus* out_status = nullptr);
+
   // Queues a deferred spawn for the next `tick_flush()` boundary.
   [[nodiscard]] bool queue_spawn(std::uint32_t id,
                                  const char* name,
@@ -52,6 +60,10 @@ class SceneStartupSession {
   void reset() noexcept;
 
  private:
+  // Shared tail of both start_from_* paths: assets, commands and the initial
+  // world build. The doc must already be loaded (or null on failure).
+  bool finish_start(PokoSceneStatus* out_status);
+
   PokoSceneDoc* doc_ = nullptr;
   PokoSceneAssets* assets_ = nullptr;
   PokoSceneWorld* world_ = nullptr;
