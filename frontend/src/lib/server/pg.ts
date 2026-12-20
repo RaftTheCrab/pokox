@@ -73,8 +73,10 @@ export function getPool(): Pool {
     nodePool = new Pool({
       connectionString: uri,
       max: 2,
-      // Direct connections (local dev) must speak TLS to Aiven.
-      ssl: { rejectUnauthorized: false },
+      // Direct connections (local dev) must speak TLS to Aiven. A URI with
+      // sslmode=disable (CI service containers, hermetic test databases) opts
+      // out — libpq semantics; the server errors if we offer TLS it lacks.
+      ssl: /sslmode=disable/.test(uri) ? undefined : { rejectUnauthorized: false },
       connectionTimeoutMillis: 10_000,
     });
     nodePool.on('error', () => {});

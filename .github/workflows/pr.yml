@@ -102,4 +102,5 @@ jobs:
         working-directory: frontend
         run: npx vitest run
         env:
-          POKOX_PG_URI: postgres://ubuntu:ubuntu@localhost:5432/app
+          # sslmode=disable: the service container speaks plain Postgres.
+          POKOX_PG_URI: postgres://ubuntu:ubuntu@localhost:5432/app?sslmode=disable
