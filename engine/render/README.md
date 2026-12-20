@@ -200,3 +200,33 @@ The Vulkan-only prototype assumes identity model transforms and does not provide
 ## ENG-22: Lit-cube golden (opt-in)
 
 `POKO_WITH_CUBE_GOLDEN=ON` registers a real Vulkan screenshot comparison on Linux/X11. It is byte-exact and specific to the pinned llvmpipe software stack, not a universal GPU golden. `pokox_cube --golden-view` fixes the camera and disables interactive orbit/light changes for capture. See `../../docs/plan/old/eng-progress.md#eng22-progress` for setup, verification, deliberate updates and open CI/platform gates.
+
+## P4 D4: scene render wiring (`pokox_scene`)
+
+`poko_scene_render` (`scene_render_builder.hpp/.cpp`) is the fixed-point-to-float
+boundary: it walks `scene::World` mesh entities, converts Q16.16
+`WorldTransform`s to column-major model mat4s, maps `AssetTable` mesh keys to
+upload ids, derives culling bounds, and emits `RenderMeshItem`s for
+`build_instanced_mesh_batches`. Nothing in `poko_scene` converts to float —
+the conversion lives only here, outside every determinism hash path
+(presentation isolation). The frame graph hosts the pass callback exactly as
+`pokox_cube` does; there is no resource-graph executor and no material system.
+
+`pokox_scene` (`POKO_WITH_SCENE_DEMO=ON`) loads a `.pkx` scene plus PMES
+meshes, uploads them through `VulkanMeshPass::set_mesh`, and draws instanced
+batches in one cleared frame. Verification is tiered (see
+`../rhi/README.md` for the hardware-gate discipline):
+
+- **Logic tier** (dependency-free CI): `pokox_scene_render_builder_test` —
+  conversion, asset-key mapping, hierarchy and batcher hand-off.
+- **Smoke tier** (`POKO_WITH_SCENE_GOLDEN=ON`, Linux/X11): `pokox_scene_smoke`
+  runs the render headless for N frames on a Vulkan-capable adapter and
+  asserts exit 0, N presented frames, and zero captured diagnostics errors —
+  no pixel comparison. In CI this runs under `xvfb-run` on the pinned
+  `ubuntu-24.04` image with `mesa-vulkan-drivers` (lavapipe).
+- **Pixel tier**: `pokox_scene_golden` compares a SHA-256 of the raw captured
+  pixels against `tests/fixtures/golden/scene_two_meshes_llvmpipe.sha256`,
+  generated on the pinned software stack (regenerate with `--capture` after a
+  deliberate renderer change; pixel-hash, not byte-exact PNG).
+- **Hardware acceptance stays the documented manual gate**: every CI run
+  records `visual_output_verified: false`.
