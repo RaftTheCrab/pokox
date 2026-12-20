@@ -133,6 +133,11 @@ carry a per-game rule reference — is a user decision deferred until the
 Studio publish path exists. For P4 the operator points each host at its
 game's rule file by hand.
 
+> **Resolved 2026-12-20 (ADR 0002, P5):** the operator-mapped model stands —
+> one rule file per host process, the registry records a rule hash as
+> metadata only, nothing fetched is ever executed. See
+> `0002-mute-per-game-rules-p5.md`.
+
 ## Enforcement and tests
 
 - `HostRuleRunner::load` passes the emitter's per-function `allow:` ceilings
