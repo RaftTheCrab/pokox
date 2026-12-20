@@ -8,6 +8,8 @@ import { RateLimitStore } from './rate-limit.ts';
 import { isValidHandle, isStoredLaunchTicket, TicketHandleStore, type StoredLaunchTicket } from './ticket-handle-store.ts';
 import { deriveServiceToken } from './auth.ts';
 import { enforceRoutePolicy } from './guard.ts';
+import { createPgModerationSource, type ModerationSource } from './moderation-source.ts';
+import { releaseStatusFor, routeSubmission, parseDeclaredReviewSignals, type ReviewDecision } from './review-routing.ts';
 import { signReleaseRecord } from './release-sig.ts';
 
 export interface ControlPlaneConfig {
@@ -21,6 +23,12 @@ export interface ControlPlaneConfig {
    * PresenceTtlStore's injected-clock pattern; defaults to the real time.
    */
   now?: () => number;
+  /**
+   * D4: read-only view over the moderation stores (portal.moderation_events
+   * + the backend `cases` table). Unset — the default — means the ops read
+   * routes answer 503 fail-closed; a fake empty list is never served.
+   */
+  moderationSource?: ModerationSource;
 }
 
 interface JsonBody {
@@ -80,6 +88,17 @@ function isValidCid(cid: string): boolean {
  * never sent on the wire.
  */
 const SLOT_STATES = ['ready', 'draining', 'dead'] as const;
+
+/**
+ * D4: the takedowns.reason CHECK vocabulary (d1 migration 0003) —
+ * takedown_gate.py's reason map ('dmca', 'legal_order', 'tos_violation')
+ * plus the operator reasons ('malware', 'owner_request'). The route refuses
+ * anything else with these machine codes.
+ */
+const TAKEDOWN_REASONS = ['dmca', 'legal_order', 'tos_violation', 'malware', 'owner_request'] as const;
+
+/** takedown_gate.py's EXCHANGE_REFUND_BASIS_POINTS: last price minus 15%. */
+const TAKEDOWN_REFUND_BASIS_POINTS = 8500;
 
 function parseStringArrayField(value: unknown): string[] {
   if (typeof value !== 'string' || value.length === 0) return [];
@@ -507,6 +526,16 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           return json(res, 400, { error: 'invalid_publish_metadata', field: metadata.field });
         }
 
+        // D4: review routing. The declared signals (absent for the operator
+        // CLI, which publishes tier 0) are routed exactly per the C++
+        // reference — tier 0 auto-publishes, every other tier lands
+        // quarantined. first_publish is derived from the registry below,
+        // never declared, so a republish cannot claim first-release status.
+        const declared = parseDeclaredReviewSignals(body.review_signals);
+        if (!declared.ok) {
+          return json(res, 400, { error: 'invalid_review_signals', field: declared.field });
+        }
+
         // D3: the registry never lies. The bundle chunk must be stored and
         // hash-verify against manifest_cid before any registry write — a
         // publish for a CID that was never PUT (or whose stored bytes no
@@ -539,9 +568,26 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         }
 
         const salt = existingGame ? Buffer.from(existingGame.salt) : randomBytes(16);
-        const nextPos = existingGame ? existingGame.live_position + 1 : 1;
         const nextGen = existingGame ? existingGame.live_generation + 1 : 1;
         const wordKey = computeWordKey(salt, word);
+
+        // D4: route the submission. first_publish comes from the registry
+        // state, not the wire; every non-tier-0 decision lands 'quarantined'
+        // (the reference's "queue" — the one non-live state the registry
+        // has), so a flagged submission never goes live.
+        const review = routeSubmission({
+          clean_scan: declared.declared?.clean_scan ?? true,
+          uses_marketplace: declared.declared?.uses_marketplace ?? false,
+          uses_exchange: declared.declared?.uses_exchange ?? false,
+          stores_user_text: declared.declared?.stores_user_text ?? false,
+          report_spike: declared.declared?.report_spike ?? false,
+          capabilities: declared.declared?.capabilities ?? 0,
+          prior_violations: declared.declared?.prior_violations ?? 0,
+          first_publish: !existingGame,
+        });
+        const releaseStatus = releaseStatusFor(review);
+        const goesLive = releaseStatus === 'published';
+
         // D3: a real signature over word_key + manifest_cid keyed by the
         // registry-held secret — the plaintext developer id was a tag, not
         // a signature. Consumers recompute the HMAC and compare.
@@ -549,28 +595,63 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         const regSig = createHmac('sha256', cfg.ticketSecret).update(wordKey).digest();
 
         db.exec('BEGIN');
+        let nextPos = 0;
         try {
+          // Position is assigned as max(position) + 1 across ALL releases of
+          // the game — not live_position + 1 — because a quarantined release
+          // now occupies a position without ever becoming live.
+          const posRow = db
+            .prepare('SELECT COALESCE(MAX(position), 0) + 1 AS next_pos FROM releases WHERE game_id = ?')
+            .get(gameId) as { next_pos: number };
+          nextPos = posRow.next_pos;
+
           const m = metadata.metadata;
           if (!existingGame) {
             db.prepare(
               `INSERT INTO games (game_id, developer_id, salt, live_word, live_position, live_generation, status, created_at,
                                   title, description, artwork_cid, category, tags, platforms)
-               VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
-            ).run(gameId, devId, salt, word, nextPos, nextGen, nowSec, m.title, m.description, m.artwork_cid, m.category, m.tags, m.platforms);
-          } else {
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ).run(
+              gameId,
+              devId,
+              salt,
+              word,
+              goesLive ? nextPos : 0, // nothing is live until the release is
+              nextGen,
+              goesLive ? 'active' : releaseStatus,
+              nowSec,
+              m.title,
+              m.description,
+              m.artwork_cid,
+              m.category,
+              m.tags,
+              m.platforms,
+            );
+          } else if (goesLive) {
             // COALESCE keeps earlier metadata for publishes that omit it.
             db.prepare(
-              `UPDATE games SET live_word = ?, live_position = ?, live_generation = ?,
+              `UPDATE games SET live_word = ?, live_position = ?, live_generation = ?, status = 'active',
                        title = COALESCE(?, title), description = COALESCE(?, description),
                        artwork_cid = COALESCE(?, artwork_cid), category = COALESCE(?, category),
                        tags = COALESCE(?, tags), platforms = COALESCE(?, platforms)
                WHERE game_id = ?`,
             ).run(word, nextPos, nextGen, m.title, m.description, m.artwork_cid, m.category, m.tags, m.platforms, gameId);
+          } else {
+            // Quarantined update: the live pointers stay on the currently
+            // published release; the game itself hides from the catalog and
+            // the manifest route until a tier-0 publish follows.
+            db.prepare(
+              `UPDATE games SET status = ?,
+                       title = COALESCE(?, title), description = COALESCE(?, description),
+                       artwork_cid = COALESCE(?, artwork_cid), category = COALESCE(?, category),
+                       tags = COALESCE(?, tags), platforms = COALESCE(?, platforms)
+               WHERE game_id = ?`,
+            ).run(releaseStatus, m.title, m.description, m.artwork_cid, m.category, m.tags, m.platforms, gameId);
           }
 
           db.prepare(
             `INSERT INTO releases (game_id, word, word_key, position, manifest_cid, asset_url, pkb_hash, previous_word, developer_sig, registry_sig, asset_manifest, status, published_at, min_client_pos)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, 0)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
           ).run(
             gameId,
             word,
@@ -583,6 +664,7 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
             devSig,
             regSig,
             assets.manifest === null ? null : JSON.stringify(assets.manifest),
+            releaseStatus,
             nowSec,
           );
           db.exec('COMMIT');
@@ -597,6 +679,10 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           word_key: wordKey.toString('hex'),
           position: nextPos,
           generation: nextGen,
+          // D4: the release lands 'published' (tier 0) or 'quarantined'
+          // (tier 1-3), with the routing decision attached.
+          status: releaseStatus,
+          review: { tier: review.tier, reason: review.reason },
           // The release-record signature (hex): the publishing consumer —
           // the operator CLI — verifies it over word_key + manifest_cid
           // before trusting the receipt.
@@ -821,9 +907,86 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         return json(res, 200, { user_id: userId, balance_pokoins: row.balance });
       }
 
+      // 10. Takedown (D4): the operator's removal write. The terminal
+      // takedowns row, the game's status flip and its release_audit append
+      // commit in one transaction — a removal never lands without its audit
+      // row, and the audit row never lands without the removal. Catalog and
+      // manifest exclusion already read from this state.
+      const takedownMatch = path.match(/^\/v1\/games\/([^/]+)\/takedown$/);
+      if (method === 'POST' && takedownMatch) {
+        const body = await readJson(req);
+        const reason = String(body.reason ?? '').trim();
+        // Machine reason codes only — the takedowns CHECK vocabulary (d1
+        // migration 0003, takedown_gate.py's reason map plus the operator
+        // reasons). A free-text-only reason is refused here, never stored.
+        if (!(TAKEDOWN_REASONS as readonly string[]).includes(reason)) {
+          return json(res, 400, { error: 'unsupported_reason', reason, allowed: TAKEDOWN_REASONS });
+        }
+        const gameIdOrWord = decodeURIComponent(takedownMatch[1]);
+        const game = db
+          .prepare('SELECT game_id, live_word, status FROM games WHERE game_id = ? OR live_word = ?')
+          .get(gameIdOrWord, gameIdOrWord) as { game_id: string; live_word: string | null; status: string } | undefined;
+        if (!game) {
+          return json(res, 404, { error: 'game_not_found' });
+        }
+        if (game.status === 'taken_down' || db.prepare('SELECT 1 FROM takedowns WHERE game_id = ?').get(game.game_id)) {
+          // Terminal in v1 (MOD-08 reinstatement is the appeal flow's job).
+          return json(res, 409, { error: 'already_taken_down' });
+        }
+        const detail = typeof body.detail === 'string' && body.detail.trim().length > 0 ? body.detail.trim().slice(0, 1000) : `operator takedown (${reason})`;
+        const liveWord = game.live_word ?? '';
+
+        db.exec('BEGIN');
+        try {
+          db.prepare(
+            `INSERT INTO takedowns (game_id, reason, detail, actor_id, taken_down_at, live_word, refund_basis_points)
+             VALUES (?, ?, ?, 'operator', ?, ?, ?)`,
+          ).run(game.game_id, reason, detail, nowSec, liveWord, TAKEDOWN_REFUND_BASIS_POINTS);
+          db.prepare(`UPDATE games SET status = 'taken_down' WHERE game_id = ?`).run(game.game_id);
+          db.prepare(
+            `INSERT INTO release_audit (game_id, action, from_word, to_word, actor_id, reason, at)
+             VALUES (?, 'takedown', ?, '', 'operator', ?, ?)`,
+          ).run(game.game_id, liveWord, reason, nowSec);
+          db.exec('COMMIT');
+        } catch (err) {
+          db.exec('ROLLBACK');
+          return json(res, 409, { error: 'takedown_conflict', detail: String(err) });
+        }
+        return json(res, 200, {
+          game_id: game.game_id,
+          word: liveWord,
+          reason,
+          refund_basis_points: TAKEDOWN_REFUND_BASIS_POINTS,
+          taken_down_at: nowSec,
+        });
+      }
+
+      // 11. Ops read path (D4): the review "console" for P5 scale — raw
+      // JSON, service token, newest-first. Reads the moderation stores via
+      // the configured source; without one this answers 503 fail-closed
+      // rather than serving a fake empty queue.
+      if (method === 'GET' && (path === '/v1/moderation/events' || path === '/v1/moderation/cases')) {
+        if (!cfg.moderationSource) {
+          return json(res, 503, { error: 'moderation_store_unavailable' });
+        }
+        const limitRaw = Number(url.searchParams.get('limit') ?? '50');
+        const limit = Number.isInteger(limitRaw) ? Math.min(200, Math.max(1, limitRaw)) : 50;
+        try {
+          const rows =
+            path === '/v1/moderation/events'
+              ? { events: await cfg.moderationSource.listEvents(limit) }
+              : { cases: await cfg.moderationSource.listCases(limit) };
+          return json(res, 200, rows);
+        } catch {
+          return json(res, 502, { error: 'moderation_store_read_failed' });
+        }
+      }
+
       return json(res, 404, { error: 'not_found' });
     } catch (err) {
       // D1-f: redacted — the old `detail: String(err)` leaked internals.
+      // The error still lands in the server log where ops can see it.
+      console.error('control-plane route error:', err);
       return json(res, 500, { error: 'internal_error' });
     }
   });
@@ -832,6 +995,13 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
 }
 
 const isEntrypoint = process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename);
+
+/** D4: resolve the ops read source from the environment; null keeps the routes fail-closed. */
+function createModerationSourceFromEnv(): ModerationSource | undefined {
+  const uri = (process.env.POKOX_MODERATION_PG_URI ?? process.env.POKOX_PG_URI ?? '').trim();
+  return uri.length > 0 ? createPgModerationSource(uri) : undefined;
+}
+
 if (isEntrypoint) {
   const port = Number(process.env.PORT ?? 8787);
   const dataDir = process.env.POKO_DATA_DIR ?? join(process.cwd(), '.poko-local-backend');
@@ -845,6 +1015,11 @@ if (isEntrypoint) {
     r2Dir: join(dataDir, 'r2'),
     d1SchemaDir: d1Dir,
     ticketSecret: secret,
+    // D4: the ops read path is wired only when a moderation DSN exists;
+    // otherwise the routes answer 503 fail-closed. The moderation stores
+    // (backend `cases`, portal.moderation_events) share the portal's
+    // Postgres — the dedicated variable wins when both are set.
+    moderationSource: createModerationSourceFromEnv(),
   });
 
   server.listen(port, '127.0.0.1', () => {
