@@ -117,11 +117,26 @@ jobs:
           git -C "$VCPKG_ROOT" checkout "$(python3 -c 'import json; print(json.load(open("vcpkg.json"))["builtin-baseline"])')"
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
 
+      # mirrors.edge.kernel.org repeatedly times out or drops TLS from GitHub
+      # runners, stranding the util-linux/libmount download. Pre-seed vcpkg's
+      # download store from cdn.kernel.org (same artifact, hash-verified by
+      # the port) and cache the store so later runs skip the host entirely.
+      - name: Pre-seed util-linux download for vcpkg
+        run: |
+          mkdir -p "$VCPKG_ROOT/downloads"
+          f="$VCPKG_ROOT/downloads/util-linux-2.42.4.tar.xz"
+          if [ ! -s "$f" ]; then
+            curl -fsSL --retry 5 --retry-all-errors \
+              -o "$f" \
+              https://cdn.kernel.org/pub/linux/utils/util-linux/v2.42/util-linux-2.42.4.tar.xz
+          fi
+
       - name: Restore build caches
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             /home/runner/.cache/vcpkg/archives
+            /home/runner/vcpkg/downloads
             /home/runner/fetchcontent
             /home/runner/.cache/ccache
           key: linux-render-${{ hashFiles('vcpkg.json', 'CMakeLists.txt') }}
