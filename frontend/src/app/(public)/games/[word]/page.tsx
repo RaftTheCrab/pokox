@@ -7,7 +7,8 @@ import { PlayLauncherButton } from '@/components/games/PlayLauncherButton';
 import { FavoriteButton } from '@/components/games/FavoriteButton';
 import { DetailTabs } from '@/components/games/DetailTabs';
 import { GameChatPanel } from '@/components/games/GameChatPanel';
-import { CATALOG_GAMES, findGameByWord } from '@/lib/data/catalog';
+import { fetchCatalogGames } from '@/lib/data/catalog-server';
+import { findGameByWord } from '@/lib/data/catalog';
 import { isValidGameWord } from '@/lib/launcher/protocol';
 
 export async function generateMetadata({
@@ -16,7 +17,7 @@ export async function generateMetadata({
   params: Promise<{ word: string }>;
 }): Promise<Metadata> {
   const { word } = await params;
-  const game = findGameByWord(word);
+  const game = findGameByWord(await fetchCatalogGames(), word);
   return {
     title: game ? `${game.title} — PokoX` : `${word} — custom world — PokoX`,
     description: game
@@ -27,10 +28,11 @@ export async function generateMetadata({
 
 export default async function GameDetailPage({ params }: { params: Promise<{ word: string }> }) {
   const { word } = await params;
-  const game = findGameByWord(word);
+  const games = await fetchCatalogGames();
+  const game = findGameByWord(games, word);
   const valid = isValidGameWord(word);
   const title = game ? game.title : word;
-  const moreGames = CATALOG_GAMES.filter((entry) => entry.word !== game?.word);
+  const moreGames = games.filter((entry) => entry.word !== game?.word);
   const activePlayers =
     game && game.playing !== null ? `${game.playing} / ${game.cap} per slot` : 'Not live yet';
 

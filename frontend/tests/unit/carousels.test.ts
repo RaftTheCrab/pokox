@@ -1,6 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import { buildCarouselRows } from '@/lib/carousels';
-import { CATALOG_GAMES } from '@/lib/data/catalog';
+import type { GameEntry } from '@/lib/data/catalog';
+
+const CATALOG_GAMES: GameEntry[] = [
+  {
+    word: 'bakery',
+    title: 'Poko Bakery',
+    creator: 'PokoX',
+    description: 'A little bakery.',
+    genre: 'Co-op',
+    category: 'co-op',
+    tags: ['Co-op'],
+    playing: null,
+    cap: 20,
+    platforms: ['Windows', 'Android'],
+    offlineSupported: true,
+  },
+  {
+    word: 'playground',
+    title: 'Poko Playground',
+    creator: 'PokoX',
+    description: 'A physics sandbox.',
+    genre: 'Sandbox',
+    category: 'sandbox',
+    tags: ['Sandbox'],
+    playing: null,
+    cap: 20,
+    platforms: ['Windows', 'Android'],
+    offlineSupported: true,
+  },
+];
 
 describe('buildCarouselRows', () => {
   it('derives the recommended row from the passed games only', () => {

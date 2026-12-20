@@ -99,6 +99,19 @@ class HttpControlClient {
                                MatchmakeSlotInfo& out,
                                std::string* error = nullptr) const;
 
+  // OD-3 D3: exchanges a portal-minted launch handle for the launch ticket
+  // (Firebase/match tier — the same ID token sign-in presented). The handle
+  // is single-use with a 60-second TTL server-side: a used, expired, or
+  // unknown handle is 410; a different Firebase uid or word is 403. On
+  // failure *error carries the control plane's error string
+  // (handle_expired_or_used / uid_mismatch / word_mismatch) so the client
+  // can surface the exact launch failure.
+  [[nodiscard]] bool exchange_launch_ticket(std::string_view handle,
+                                            std::string_view word,
+                                            std::string_view id_token,
+                                            MatchmakeSlotInfo& out,
+                                            std::string* error = nullptr) const;
+
  private:
   std::string host_;
   std::uint16_t port_ = 8787;

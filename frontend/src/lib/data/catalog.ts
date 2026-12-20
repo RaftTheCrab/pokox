@@ -18,35 +18,73 @@ export interface GameEntry {
   socialLinks?: { label: string; href: string }[];
 }
 
-/** Development catalog, not a live popularity or availability feed. */
-export const CATALOG_GAMES: GameEntry[] = [
-  {
-    word: 'bakery',
-    title: 'Poko Bakery',
-    creator: 'PokoX',
-    description: 'A little bakery. A lot to do. Team up with friends and make something good together.',
-    genre: 'Co-op',
-    category: 'co-op',
-    tags: ['Co-op', 'Simulation', 'Baking'],
+/**
+ * Wire shape of a GET /v1/catalog row (OD-3 D1): the registry identity
+ * (game_id + live_word) plus the display metadata columns. Unknown extras
+ * are allowed so the portal stays forward-compatible with registry growth.
+ */
+export interface CatalogRow {
+  game_id: string;
+  live_word: string;
+  title?: unknown;
+  description?: unknown;
+  artwork_cid?: unknown;
+  category?: unknown;
+  tags?: unknown;
+  platforms?: unknown;
+  creator?: unknown;
+  developer_id?: unknown;
+}
+
+export function isCatalogRow(value: unknown): value is CatalogRow {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.game_id === 'string' && row.game_id.length > 0 && typeof row.live_word === 'string';
+}
+
+const DEFAULT_SLOT_CAP = 20;
+
+const CATEGORY_GENRE: Record<GameCategory, string> = {
+  'co-op': 'Co-op',
+  sandbox: 'Sandbox',
+};
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
+function platformList(value: unknown): GameEntry['platforms'] {
+  const platforms = stringList(value).filter(
+    (item): item is GameEntry['platforms'][number] => item === 'Windows' || item === 'Android',
+  );
+  return platforms.length > 0 ? [...new Set(platforms)] : ['Windows', 'Android'];
+}
+
+/**
+ * Maps a registry catalog row to the portal's GameEntry. The catalog filter
+ * vocabulary is the fixed category list below; a registry row tagged with
+ * anything else reads as Sandbox until the UI grows a category.
+ */
+export function catalogRowToGameEntry(row: CatalogRow): GameEntry {
+  const category: GameCategory = row.category === 'co-op' ? 'co-op' : 'sandbox';
+  return {
+    word: row.live_word,
+    title: optionalString(row.title) ?? row.live_word,
+    creator: optionalString(row.creator) ?? optionalString(row.developer_id) ?? 'PokoX',
+    description: optionalString(row.description) ?? '',
+    genre: CATEGORY_GENRE[category],
+    category,
+    tags: stringList(row.tags),
     playing: null,
-    cap: 20,
-    platforms: ['Windows', 'Android'],
+    cap: DEFAULT_SLOT_CAP,
+    platforms: platformList(row.platforms),
     offlineSupported: true,
-  },
-  {
-    word: 'playground',
-    title: 'Poko Playground',
-    creator: 'PokoX',
-    description: 'Stack it. Knock it down. See what happens. A physics sandbox for your next big little idea.',
-    genre: 'Sandbox',
-    category: 'sandbox',
-    tags: ['Sandbox', 'Physics', 'Multiplayer'],
-    playing: null,
-    cap: 20,
-    platforms: ['Windows', 'Android'],
-    offlineSupported: true,
-  },
-];
+  };
+}
 
 export const CATALOG_CATEGORIES = [
   { value: 'all', label: 'All games' },
@@ -64,20 +102,23 @@ export function normalizeSort(value: string): CatalogSort {
   return value === 'title' ? 'title' : 'featured';
 }
 
-export function findGameByWord(word: string): GameEntry | undefined {
-  return CATALOG_GAMES.find((game) => game.word.toLowerCase() === word.toLowerCase());
+export function findGameByWord(games: readonly GameEntry[], word: string): GameEntry | undefined {
+  return games.find((game) => game.word.toLowerCase() === word.toLowerCase());
 }
 
 export function searchGames(
+  games: readonly GameEntry[],
   query: string,
   options: { category?: CatalogCategory; sort?: CatalogSort } = {},
 ): GameEntry[] {
   const q = query.trim().toLowerCase();
-  const games = CATALOG_GAMES.filter((game) => {
+  const matches = games.filter((game) => {
     const matchesQuery = !q || [game.title, game.word, game.genre, game.creator, game.description, ...game.tags]
       .some((value) => value.toLowerCase().includes(q));
     const matchesCategory = !options.category || options.category === 'all' || game.category === options.category;
     return matchesQuery && matchesCategory;
   });
-  return options.sort === 'title' ? games.sort((a, b) => a.title.localeCompare(b.title)) : games;
+  return options.sort === 'title'
+    ? [...matches].sort((a, b) => a.title.localeCompare(b.title))
+    : matches;
 }

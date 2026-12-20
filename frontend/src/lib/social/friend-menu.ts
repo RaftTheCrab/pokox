@@ -1,4 +1,4 @@
-import { CATALOG_GAMES } from '@/lib/data/catalog';
+import type { GameEntry } from '@/lib/data/catalog';
 
 export interface FriendMenuEntry {
   username: string;
@@ -20,10 +20,10 @@ export interface FriendMenuAction {
  * catalog entry; otherwise it is disabled rather than faked. Chat links
  * to the social surface; View Profile to the avatar/profile page.
  */
-export function buildFriendMenu(friend: FriendMenuEntry): FriendMenuAction[] {
+export function buildFriendMenu(friend: FriendMenuEntry, catalogGames: readonly GameEntry[]): FriendMenuAction[] {
   const catalogGame =
     friend.gameTitle !== undefined
-      ? CATALOG_GAMES.find((game) => game.title === friend.gameTitle)
+      ? catalogGames.find((game) => game.title === friend.gameTitle)
       : undefined;
 
   return [
