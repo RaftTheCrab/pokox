@@ -8,6 +8,7 @@ import { RateLimitStore } from './rate-limit.ts';
 import { isValidHandle, isStoredLaunchTicket, TicketHandleStore, type StoredLaunchTicket } from './ticket-handle-store.ts';
 import { deriveServiceToken } from './auth.ts';
 import { enforceRoutePolicy } from './guard.ts';
+import { signReleaseRecord } from './release-sig.ts';
 
 export interface ControlPlaneConfig {
   port?: number;
@@ -189,6 +190,55 @@ function computeWordKey(salt: Buffer, word: string): Buffer {
   return createHmac('sha256', salt).update(word, 'utf8').digest().subarray(0, 16);
 }
 
+/**
+ * Reads a stored chunk and re-verifies it against its CID. Returns null when
+ * the chunk was never PUT or when the stored bytes no longer hash to the CID
+ * (disk corruption or substitution — PUT guarantees the bytes were right on
+ * arrival, so a divergence here is caught at every later read).
+ */
+function readVerifiedChunk(r2Dir: string, cid: string): Buffer | null {
+  const chunkPath = join(r2Dir, `${cid}.chunk`);
+  if (!existsSync(chunkPath)) return null;
+  const data = readFileSync(chunkPath);
+  return sha256Hex(data) === cid ? data : null;
+}
+
+function isValidMeshKey(key: string): boolean {
+  return key.length >= 1 && key.length <= 64 && /^[\p{L}\p{N}_-]+$/u.test(key);
+}
+
+/**
+ * D3: validates the optional asset manifest — mesh asset key -> chunk CID.
+ * Every referenced chunk must already be stored and hash-verify against its
+ * CID, so a published manifest can never point at missing or substituted
+ * bytes. Returns the JSON-serializable mapping or the failing field so the
+ * route answers 400 with an honest error and writes nothing.
+ */
+function extractAssetManifest(
+  body: JsonBody,
+  r2Dir: string,
+): { ok: true; manifest: Record<string, string> | null } | { ok: false; error: string; key?: string } {
+  if (body.asset_manifest === undefined || body.asset_manifest === null) return { ok: true, manifest: null };
+  const raw = body.asset_manifest;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { ok: false, error: 'invalid_asset_manifest' };
+  }
+  const entries = Object.entries(raw as Record<string, unknown>);
+  if (entries.length > 256) return { ok: false, error: 'invalid_asset_manifest' };
+  const manifest: Record<string, string> = {};
+  for (const [key, value] of entries) {
+    if (!isValidMeshKey(key)) return { ok: false, error: 'invalid_asset_manifest', key };
+    if (typeof value !== 'string' || !isValidCid(value)) {
+      return { ok: false, error: 'invalid_asset_manifest', key };
+    }
+    if (!readVerifiedChunk(r2Dir, value)) {
+      return { ok: false, error: 'chunk_not_found', key };
+    }
+    manifest[key] = value;
+  }
+  return { ok: true, manifest };
+}
+
 function signLaunchTicket(
   ticket: {
     session_id: string;
@@ -218,6 +268,7 @@ export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
     '0002_release_registry.sql',
     '0003_takedowns.sql',
     '0004_game_display_metadata.sql',
+    '0005_asset_manifest.sql',
   ];
   // Migrations that predate the schema_migrations marker itself: a database
   // created before the marker existed (tables present, marker empty) is
@@ -370,24 +421,41 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         return json(res, 200, { games: rows });
       }
 
-      // 3. Manifest for a specific game
+      // 3. Manifest for a specific game — by game_id or by live word (D3:
+      // the client Joins with the word it browsed, so the word resolves the
+      // same record). Serves the release-record signature (hex) and the
+      // asset manifest (mesh key -> CID) alongside the existing metadata.
       const manifestMatch = path.match(/^\/v1\/games\/([^/]+)\/manifest$/);
       if (method === 'GET' && manifestMatch) {
-        const gameId = decodeURIComponent(manifestMatch[1]);
+        const gameIdOrWord = decodeURIComponent(manifestMatch[1]);
         const game = db
           .prepare(
             `SELECT g.game_id, g.live_word, g.live_generation, r.manifest_cid, r.pkb_hash,
-                    r.min_client_pos, lower(hex(r.word_key)) AS word_key
+                    r.min_client_pos, lower(hex(r.word_key)) AS word_key,
+                    lower(hex(r.developer_sig)) AS developer_sig, r.asset_manifest
              FROM games g
              JOIN releases r ON r.game_id = g.game_id AND r.word = g.live_word
-             WHERE g.game_id = ? AND g.status = 'active'
+             WHERE (g.game_id = ? OR g.live_word = ?) AND g.status = 'active'
                AND g.game_id NOT IN (SELECT game_id FROM takedowns)`,
           )
-          .get(gameId);
+          .get(gameIdOrWord, gameIdOrWord);
         if (!game) {
           return json(res, 404, { error: 'game_not_found' });
         }
-        return json(res, 200, game);
+        const typed = game as Record<string, unknown>;
+        let assetManifest: Record<string, string> | null = null;
+        if (typeof typed.asset_manifest === 'string' && typed.asset_manifest.length > 0) {
+          try {
+            const parsed: unknown = JSON.parse(typed.asset_manifest);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              assetManifest = parsed as Record<string, string>;
+            }
+          } catch {
+            // Stored by the publish route as canonical JSON; a parse failure
+            // keeps the field null rather than serving a broken mapping.
+          }
+        }
+        return json(res, 200, { ...typed, asset_manifest: assetManifest });
       }
 
       // 4. R2 Chunk PUT / GET (immutable CID store)
@@ -439,6 +507,22 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           return json(res, 400, { error: 'invalid_publish_metadata', field: metadata.field });
         }
 
+        // D3: the registry never lies. The bundle chunk must be stored and
+        // hash-verify against manifest_cid before any registry write — a
+        // publish for a CID that was never PUT (or whose stored bytes no
+        // longer match) is refused with a mapped error and zero rows.
+        if (!readVerifiedChunk(cfg.r2Dir, manifestCid)) {
+          return json(res, 409, { error: 'chunk_not_found', manifest_cid: manifestCid });
+        }
+
+        // The asset manifest (mesh key -> CID) is optional too, and every
+        // chunk it names must already be stored and hash-verified.
+        const assets = extractAssetManifest(body, cfg.r2Dir);
+        if (!assets.ok) {
+          const status = assets.error === 'chunk_not_found' ? 409 : 400;
+          return json(res, status, { error: assets.error, key: assets.key });
+        }
+
         const existingGame = db
           .prepare('SELECT game_id, salt, live_word, live_position, live_generation FROM games WHERE game_id = ?')
           .get(gameId) as
@@ -458,7 +542,10 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         const nextPos = existingGame ? existingGame.live_position + 1 : 1;
         const nextGen = existingGame ? existingGame.live_generation + 1 : 1;
         const wordKey = computeWordKey(salt, word);
-        const devSig = createHmac('sha256', devId).update(manifestCid).digest();
+        // D3: a real signature over word_key + manifest_cid keyed by the
+        // registry-held secret — the plaintext developer id was a tag, not
+        // a signature. Consumers recompute the HMAC and compare.
+        const devSig = signReleaseRecord(cfg.ticketSecret, wordKey, manifestCid);
         const regSig = createHmac('sha256', cfg.ticketSecret).update(wordKey).digest();
 
         db.exec('BEGIN');
@@ -482,8 +569,8 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           }
 
           db.prepare(
-            `INSERT INTO releases (game_id, word, word_key, position, manifest_cid, asset_url, pkb_hash, previous_word, developer_sig, registry_sig, status, published_at, min_client_pos)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, 0)`,
+            `INSERT INTO releases (game_id, word, word_key, position, manifest_cid, asset_url, pkb_hash, previous_word, developer_sig, registry_sig, asset_manifest, status, published_at, min_client_pos)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, 0)`,
           ).run(
             gameId,
             word,
@@ -495,6 +582,7 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
             existingGame?.live_word ?? null,
             devSig,
             regSig,
+            assets.manifest === null ? null : JSON.stringify(assets.manifest),
             nowSec,
           );
           db.exec('COMMIT');
@@ -509,6 +597,10 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           word_key: wordKey.toString('hex'),
           position: nextPos,
           generation: nextGen,
+          // The release-record signature (hex): the publishing consumer —
+          // the operator CLI — verifies it over word_key + manifest_cid
+          // before trusting the receipt.
+          developer_sig: devSig.toString('hex'),
         });
       }
 

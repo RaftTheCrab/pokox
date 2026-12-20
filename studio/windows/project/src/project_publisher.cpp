@@ -123,4 +123,164 @@ PublishReceipt ProjectPublisher::publish_to_control_plane(
   return out;
 }
 
+namespace {
+
+std::vector<std::uint8_t> from_hex(std::string_view hex) {
+  std::vector<std::uint8_t> out;
+  out.reserve(hex.size() / 2);
+  auto nibble = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+  };
+  for (std::size_t i = 0; i + 1 < hex.size(); i += 2) {
+    const int hi = nibble(hex[i]);
+    const int lo = nibble(hex[i + 1]);
+    if (hi < 0 || lo < 0) return {};
+    out.push_back(static_cast<std::uint8_t>((hi << 4) | lo));
+  }
+  return out;
+}
+
+std::string hmac_hex(const std::string& key, const std::vector<std::uint8_t>& data) {
+  const auto mac = poko::net::hmac_sha256(
+      std::vector<std::uint8_t>(key.begin(), key.end()), data.data(), data.size());
+  return to_hex(mac);
+}
+
+}  // namespace
+
+PublishReceipt ProjectPublisher::publish_bundle(
+    std::string_view control_host,
+    std::uint16_t control_port,
+    std::string_view game_id,
+    std::string_view developer_id,
+    std::string_view word,
+    const StudioBundle& bundle,
+    const PublishOptions& options) {
+  PublishReceipt out;
+  if (!bundle.ok || bundle.pkx_cid.size() != 64) {
+    out.error = bundle.error.empty() ? "invalid bundle" : bundle.error;
+    return out;
+  }
+  if (options.ticket_secret.empty()) {
+    out.error = "missing operator ticket secret (publish is operator-token only)";
+    return out;
+  }
+
+  poko::client::control::HttpControlClient client(std::string(control_host), control_port);
+  // Same derivation as the control plane's deriveServiceToken — the operator
+  // config carries the shared secret, never a flag default.
+  const std::string service_token =
+      hmac_hex(options.ticket_secret,
+               {'p','o','k','o','x','-','c','o','n','t','r','o','l','-','p','l','a','n','e',' ','v','1'});
+  const std::vector<std::pair<std::string, std::string>> auth = {
+      {"x-pokox-service-token", service_token}};
+
+  // 1. Upload each mesh asset's PMES bytes, building the asset manifest as
+  // the CIDs come back hash-verified.
+  std::string manifest_json;
+  for (const PublishAsset& asset : options.assets) {
+    const auto cid = to_hex(poko::net::Sha256::digest(asset.pmes_bytes.data(), asset.pmes_bytes.size()));
+    const auto put_res = client.request(
+        "PUT", std::string("/v1/chunks/") + cid,
+        std::string(reinterpret_cast<const char*>(asset.pmes_bytes.data()), asset.pmes_bytes.size()),
+        /*timeout_ms=*/10000, auth);
+    if (!put_res.ok()) {
+      out.error = put_res.error.empty() ? put_res.body : put_res.error;
+      return out;
+    }
+    if (!manifest_json.empty()) manifest_json += ",";
+    manifest_json += "\"" + json_escape(asset.key) + "\":\"" + cid + "\"";
+  }
+
+  // 2. Upload the scene bytes as their own chunk — manifest_cid names the
+  // raw `.pkx`, so the served asset_url is exactly the document the client
+  // parses. The PKUI ships beside it as its own content-addressed chunk.
+  const std::string bundle_cid =
+      to_hex(poko::net::Sha256::digest(bundle.pkx_bytes.data(), bundle.pkx_bytes.size()));
+  const auto put_res = client.request(
+      "PUT", std::string("/v1/chunks/") + bundle_cid,
+      std::string(reinterpret_cast<const char*>(bundle.pkx_bytes.data()), bundle.pkx_bytes.size()),
+      /*timeout_ms=*/10000, auth);
+  if (!put_res.ok()) {
+    out.error = put_res.error.empty() ? put_res.body : put_res.error;
+    return out;
+  }
+  if (!bundle.pkui_bytes.empty()) {
+    const std::string ui_cid =
+        to_hex(poko::net::Sha256::digest(bundle.pkui_bytes.data(), bundle.pkui_bytes.size()));
+    const auto ui_put = client.request(
+        "PUT", std::string("/v1/chunks/") + ui_cid,
+        std::string(reinterpret_cast<const char*>(bundle.pkui_bytes.data()), bundle.pkui_bytes.size()),
+        /*timeout_ms=*/10000, auth);
+    if (!ui_put.ok()) {
+      out.error = ui_put.error.empty() ? ui_put.body : ui_put.error;
+      return out;
+    }
+  }
+
+  // 3. Publish the word-versioned release with its asset manifest.
+  std::string pub_body =
+      std::string("{\"game_id\":\"") + json_escape(game_id) +
+      "\",\"developer_id\":\"" + json_escape(developer_id) +
+      "\",\"word\":\"" + json_escape(word) +
+      "\",\"manifest_cid\":\"" + bundle_cid +
+      "\",\"pkb_hash\":\"" + bundle.pkb_hash + "\"";
+  if (!options.assets.empty()) {
+    pub_body += ",\"asset_manifest\":{" + manifest_json + "}";
+  }
+  pub_body += "}";
+  const auto pub_res = client.request("POST", "/v1/publish", pub_body,
+                                      /*timeout_ms=*/10000, auth);
+  if (!pub_res.ok()) {
+    out.error = pub_res.error.empty() ? pub_res.body : pub_res.error;
+    return out;
+  }
+
+  poko::json::Value root;
+  std::string parse_err;
+  poko::json::Parser parser(pub_res.body.data(), pub_res.body.size());
+  if (!parser.parse(&root, &parse_err) || !root.is(poko::json::Value::Type::Object)) {
+    out.error = parse_err.empty() ? "invalid publish response JSON" : parse_err;
+    return out;
+  }
+  const auto* w = root.get("word");
+  const auto* wk = root.get("word_key");
+  const auto* sig = root.get("developer_sig");
+  if (!wk || !wk->is(poko::json::Value::Type::String) ||
+      !sig || !sig->is(poko::json::Value::Type::String)) {
+    out.error = "publish receipt is missing the release record fields";
+    return out;
+  }
+
+  // 4. Verify the receipt's release-record signature over
+  // word_key + manifest_cid — derived exactly as the server's
+  // releaseSigningKey — before trusting the receipt.
+  const std::vector<std::uint8_t> word_key = from_hex(wk->text);
+  std::vector<std::uint8_t> signed_text = word_key;
+  const std::string domain = "man:";
+  signed_text.insert(signed_text.end(), domain.begin(), domain.end());
+  signed_text.insert(signed_text.end(), bundle_cid.begin(), bundle_cid.end());
+  const std::string release_key = hmac_hex(options.ticket_secret,
+      {'p','o','k','o','x','-','r','e','l','e','a','s','e','-','r','e','c','o','r','d',' ','v','1'});
+  const auto expected = poko::net::hmac_sha256(
+      std::vector<std::uint8_t>(release_key.begin(), release_key.end()),
+      signed_text.data(), signed_text.size());
+  const auto presented = from_hex(sig->text);
+  if (presented.size() != expected.size() ||
+      !poko::net::constant_time_equal(presented.data(), expected.data(), expected.size())) {
+    out.error = "release record signature failed verification";
+    return out;
+  }
+
+  if (w && w->is(poko::json::Value::Type::String)) out.word = w->text;
+  out.word_key = wk->text;
+  if (const auto* pos = root.get("position"); pos && pos->is(poko::json::Value::Type::Number)) {
+    out.position = static_cast<std::uint64_t>(pos->number);
+  }
+  out.ok = !out.word_key.empty();
+  return out;
+}
+
 }  // namespace poko::studio

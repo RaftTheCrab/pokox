@@ -20,6 +20,21 @@ struct StudioBundle {
   std::string error;
 };
 
+// D3 (OD-4 P5): one asset the publish ships with the scene — the PMES bytes
+// for a mesh key the `.pkx` references.
+struct PublishAsset {
+  std::string key;  // mesh asset key, as the scene references it
+  std::vector<std::uint8_t> pmes_bytes;
+};
+
+struct PublishOptions {
+  // The operator's ticket secret, from operator config (never a flag
+  // default). The service token and the release-record verification key are
+  // both derived from it, matching the control plane's derivation.
+  std::string ticket_secret;
+  std::vector<PublishAsset> assets;
+};
+
 struct PublishReceipt {
   bool ok = false;
   std::string word;
@@ -29,7 +44,11 @@ struct PublishReceipt {
 };
 
 // Packages a Studio scene + compiled PKUI into a deterministic `.pkx` bundle
-// and publishes it to the PokoX Control Plane (`PUT /v1/chunks/:cid` + `POST /v1/publish`).
+// and publishes it to the PokoX Control Plane (`PUT /v1/chunks/:cid` +
+// `POST /v1/publish`). D3: the publish carries the asset manifest (mesh key
+// -> CID) and the `x-pokox-service-token` header (missing before D3 — every
+// publish 401'd), and the receipt's release-record signature is verified
+// over word_key + manifest_cid before the receipt is trusted.
 class ProjectPublisher {
  public:
   [[nodiscard]] static StudioBundle build_bundle(const SceneEditor& scene,
@@ -43,6 +62,18 @@ class ProjectPublisher {
       std::string_view developer_id,
       std::string_view word,
       const StudioBundle& bundle);
+
+  // D3: the full publish — assets first, then the bundle, then the registry
+  // row with its asset manifest; fails closed when the receipt signature
+  // does not verify. `options.ticket_secret` must be non-empty.
+  [[nodiscard]] static PublishReceipt publish_bundle(
+      std::string_view control_host,
+      std::uint16_t control_port,
+      std::string_view game_id,
+      std::string_view developer_id,
+      std::string_view word,
+      const StudioBundle& bundle,
+      const PublishOptions& options);
 };
 
 }  // namespace poko::studio
