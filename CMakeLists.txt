@@ -2002,6 +2002,17 @@ set_target_properties(pokox_client_control_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME pokox_client_control_test COMMAND pokox_client_control_test)
 set_tests_properties(pokox_client_control_test PROPERTIES TIMEOUT 30)
 
+# OD-3 D3: the deep-link contract and the pick decision — pure parsing, no
+# I/O, so the target needs no libraries at all.
+add_executable(pokox_launch_intent_test
+  client/windows/net/control/tests/unit/launch_intent_test.cpp)
+target_include_directories(pokox_launch_intent_test
+  PRIVATE client/windows/net/control/include)
+target_compile_features(pokox_launch_intent_test PRIVATE cxx_std_20)
+set_target_properties(pokox_launch_intent_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_launch_intent_test COMMAND pokox_launch_intent_test)
+set_tests_properties(pokox_launch_intent_test PROPERTIES TIMEOUT 15)
+
 add_executable(pokox_client_reconnect_test
   client/windows/net/control/tests/unit/session_reconnect_test.cpp)
 target_include_directories(pokox_client_reconnect_test

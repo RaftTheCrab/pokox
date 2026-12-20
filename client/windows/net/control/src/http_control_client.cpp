@@ -278,4 +278,41 @@ bool HttpControlClient::matchmake(std::string_view game_id,
   return !out.session_id.empty() && out.ws_port != 0;
 }
 
+bool HttpControlClient::exchange_launch_ticket(std::string_view handle,
+                                               std::string_view word,
+                                               std::string_view id_token,
+                                               MatchmakeSlotInfo& out,
+                                               std::string* error) const {
+  const std::string body =
+      std::string("{\"handle\":\"") + json_escape(handle) +
+      "\",\"word\":\"" + json_escape(word) + "\"}";
+  const auto res = request("POST", "/v1/tickets/exchange", body, 3000,
+                           {{"Authorization", "Bearer " + std::string(id_token)}});
+  if (!res.ok()) {
+    // The failure states are part of the launch contract (OD-3 D3): surface
+    // the control plane's own error string when the body carries one.
+    poko::json::Value err_root;
+    std::string parse_err;
+    if (parse_json_object(res.body, err_root, &parse_err)) {
+      const std::string err_str = get_str(err_root, "error");
+      if (!err_str.empty()) return set_err(error, err_str);
+    }
+    return set_err(error, res.error.empty() ? res.body : res.error);
+  }
+  poko::json::Value root;
+  if (!parse_json_object(res.body, root, error)) return false;
+
+  out.session_id = get_str(root, "session_id");
+  out.slot_id = get_str(root, "slot_id");
+  out.game_id = get_str(root, "game_id");
+  out.word_key = get_str(root, "word_key");
+  out.host_addr = get_str(root, "host_addr");
+  out.udp_port = static_cast<std::uint16_t>(get_u64(root, "udp_port"));
+  out.ws_port = static_cast<std::uint16_t>(get_u64(root, "ws_port"));
+  out.issued_at = get_u64(root, "issued_at");
+  out.expires_at = get_u64(root, "expires_at");
+  out.mac_hex = get_str(root, "mac");
+  return !out.session_id.empty() && out.ws_port != 0;
+}
+
 }  // namespace poko::client::control
