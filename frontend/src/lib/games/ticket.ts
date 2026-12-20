@@ -58,6 +58,20 @@ export function buildMatchmakeBody(gameId: string, wordKey: string): { game_id: 
   return { game_id: gameId, word_key: wordKey };
 }
 
+/**
+ * OD-3 D3: the body for the control plane's service-tier POST /v1/tickets/store —
+ * the portal mints the opaque handle and registers the launch ticket against it,
+ * bound to the Firebase uid that will have to present it at exchange.
+ */
+export function buildTicketsStoreBody(
+  handle: string,
+  word: string,
+  portalUid: string,
+  ticket: LaunchTicket,
+): { handle: string; word: string; portal_uid: string; ticket: LaunchTicket } {
+  return { handle, word, portal_uid: portalUid, ticket };
+}
+
 // OD-2 D1: the control plane now authenticates its callers. The portal is a
 // trusted service — it presents the ticketSecret-derived token (spec D1-b,
 // A2: one secret, two jobs while the plane is loopback-only). The header

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { buildFriendMenu, type FriendMenuEntry } from '@/lib/social/friend-menu';
+import type { GameEntry } from '@/lib/data/catalog';
 import { getSharedSessionWs, sessionWsUrl } from '@/lib/session-ws';
 
 interface FriendEntry extends FriendMenuEntry {
@@ -28,7 +29,7 @@ function FriendAvatar({ friend }: { friend: FriendEntry }) {
  * session WebSocket republishes `pokox-state-changed` on every PRESENCE
  * push, so this row reloads in real time with no new refresh machinery.
  */
-export function FriendsRow() {
+export function FriendsRow({ games }: { games: readonly GameEntry[] }) {
   const [friends, setFriends] = useState<FriendEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -110,7 +111,7 @@ export function FriendsRow() {
         <span>Add Friends</span>
       </button>
       {friends.map((friend) => {
-        const actions = buildFriendMenu(friend);
+        const actions = buildFriendMenu(friend, games);
         const open = openMenu === friend.username;
         return (
           <div key={friend.username} className="friend-tile-wrap">

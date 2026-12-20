@@ -8,7 +8,7 @@ import type { GameEntry } from '@/lib/data/catalog';
  * OD-1 D2: horizontally scrollable game row with hover arrows.
  * Renders nothing when the row has no games.
  */
-export function GameCarousel({ title, games }: { title: string; games: GameEntry[] }) {
+export function GameCarousel({ title, games }: { title: string; games: readonly GameEntry[] }) {
   const scroller = useRef<HTMLDivElement>(null);
 
   if (games.length === 0) {

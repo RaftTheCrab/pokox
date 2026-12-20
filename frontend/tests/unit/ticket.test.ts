@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
 import {
   buildMatchmakeBody,
+  buildTicketsStoreBody,
   controlPlaneBaseUrl,
   isLaunchTicket,
   LAUNCH_TICKET_FIELDS,
@@ -70,6 +71,18 @@ describe('buildMatchmakeBody', () => {
     expect(buildMatchmakeBody('poko-arena', 'aa11')).toEqual({
       game_id: 'poko-arena',
       word_key: 'aa11',
+    });
+  });
+});
+
+describe('buildTicketsStoreBody (OD-3 D3, PR #36 contract)', () => {
+  it('binds the handle, word and portal uid to the full matchmake ticket', () => {
+    const handle = 'a'.repeat(64);
+    expect(buildTicketsStoreBody(handle, 'bakery', 'firebase-uid-1', validTicket)).toEqual({
+      handle,
+      word: 'bakery',
+      portal_uid: 'firebase-uid-1',
+      ticket: validTicket,
     });
   });
 });

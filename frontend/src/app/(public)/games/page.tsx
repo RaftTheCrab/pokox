@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { GameCard } from '@/components/games/GameCard';
 import { Icon } from '@/components/ui/Icon';
+import { fetchCatalogGames } from '@/lib/data/catalog-server';
 import {
   CATALOG_CATEGORIES,
-  CATALOG_GAMES,
   normalizeCategory,
   normalizeSort,
   searchGames,
@@ -34,8 +34,10 @@ export default async function GamesCatalogPage({
   const { q = '', category: rawCategory = 'all', sort: rawSort = 'featured' } = await searchParams;
   const category = normalizeCategory(rawCategory);
   const sort = normalizeSort(rawSort);
-  const games = searchGames(q, { category, sort });
-  const resultLabel = `${games.length} ${games.length === 1 ? 'experience' : 'experiences'}`;
+  const games = await fetchCatalogGames();
+  const result = searchGames(games, q, { category, sort });
+  const resultLabel = `${result.length} ${result.length === 1 ? 'experience' : 'experiences'}`;
+  const emptyCatalog = games.length === 0;
   const activeCategory = CATALOG_CATEGORIES.find((option) => option.value === category);
   const filtered = category !== 'all';
 
@@ -43,7 +45,7 @@ export default async function GamesCatalogPage({
     <main className="discovery-page catalog-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">The catalog · {CATALOG_GAMES.length} early experiences</p>
+          <p className="eyebrow">The catalog · {games.length} early experiences</p>
           <h1>Find something small to love.</h1>
         </div>
         <Link href="/download" className="poko-btn poko-btn-ghost">
@@ -107,7 +109,15 @@ export default async function GamesCatalogPage({
         </nav>
       </div>
 
-      {games.length === 0 ? (
+      {emptyCatalog ? (
+        <section className="catalog-empty" aria-labelledby="catalog-empty-title">
+          <h2 id="catalog-empty-title">The catalog isn&apos;t reachable right now.</h2>
+          <p>
+            The PokoX game catalog service didn&apos;t respond, so there is nothing to browse yet.
+            Nothing here is placeholder data — try again soon.
+          </p>
+        </section>
+      ) : result.length === 0 ? (
         <section className="catalog-empty" aria-labelledby="catalog-empty-title">
           <h2 id="catalog-empty-title">
             {filtered ? 'Nothing in this corner yet.' : 'No worlds by that name — yet.'}
@@ -127,7 +137,7 @@ export default async function GamesCatalogPage({
         </section>
       ) : (
         <div className="game-grid">
-          {games.map((game) => (
+          {result.map((game) => (
             <GameCard key={game.word} game={game} />
           ))}
         </div>

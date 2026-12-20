@@ -10,6 +10,14 @@ describe('session gate helpers', () => {
     expect(typeof session?.exp).toBe('number');
   });
 
+  it('carries the Firebase uid when minted with one (OD-3 D3)', () => {
+    const session = verifySessionToken(createSessionToken('Mysti', 'firebase-uid-1'));
+    expect(session?.uid).toBe('firebase-uid-1');
+    // Sessions minted before OD-3 have no uid — the ticket route's portal_uid
+    // falls back to the username.
+    expect(verifySessionToken(createSessionToken('Mysti'))?.uid).toBeUndefined();
+  });
+
   it('rejects a tampered token', () => {
     const token = createSessionToken('Mysti');
     const forged = `${token.slice(0, -2)}xx`;
