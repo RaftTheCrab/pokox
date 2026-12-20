@@ -21,6 +21,8 @@ option(POKO_WITH_DEPTH_DEMO "Build experimental Vulkan depth-test demo" OFF)
 option(POKO_WITH_UNIFORM_DEMO "Build experimental Vulkan per-frame uniform demo" OFF)
 option(POKO_WITH_IMGUI_DEMO "Build experimental Vulkan ImGui frame-graph demo" OFF)
 option(POKO_WITH_CUBE_DEMO "Build experimental Vulkan mesh cube demo" OFF)
+option(POKO_WITH_SCENE_DEMO "Build experimental Vulkan scene demo (P4 D4)" OFF)
+option(POKO_WITH_SCENE_GOLDEN "Register the scene smoke and pixel-hash tests" OFF)
 option(POKO_WITH_CUBE_GOLDEN "Enable pinned Linux software-Vulkan screenshot test" OFF)
 option(POKO_IMGUI "Compile the ImGui feature path (UI integration comes later)" OFF)
 option(POKO_D3D12 "Enable D3D12 where the Windows SDK is available" OFF)
@@ -37,8 +39,11 @@ if(POKO_WITH_CUBE_GOLDEN AND (NOT POKO_WITH_CUBE_DEMO OR NOT BUILD_TESTING OR NO
   message(FATAL_ERROR "POKO_WITH_CUBE_GOLDEN requires Linux, BUILD_TESTING and POKO_WITH_CUBE_DEMO")
 endif()
 
-if((POKO_WITH_TRIANGLE_DEMO OR POKO_WITH_DEPTH_DEMO OR POKO_WITH_UNIFORM_DEMO OR POKO_WITH_IMGUI_DEMO OR POKO_WITH_CUBE_DEMO) AND (NOT POKO_WITH_VULKAN_DEMO OR NOT POKO_WITH_SHADER_ARTIFACTS))
-  message(FATAL_ERROR "Triangle/depth/uniform/imgui/cube demos require POKO_WITH_VULKAN_DEMO=ON and POKO_WITH_SHADER_ARTIFACTS=ON")
+if((POKO_WITH_TRIANGLE_DEMO OR POKO_WITH_DEPTH_DEMO OR POKO_WITH_UNIFORM_DEMO OR POKO_WITH_IMGUI_DEMO OR POKO_WITH_CUBE_DEMO OR POKO_WITH_SCENE_DEMO) AND (NOT POKO_WITH_VULKAN_DEMO OR NOT POKO_WITH_SHADER_ARTIFACTS))
+  message(FATAL_ERROR "Triangle/depth/uniform/imgui/cube/scene demos require POKO_WITH_VULKAN_DEMO=ON and POKO_WITH_SHADER_ARTIFACTS=ON")
+endif()
+if(POKO_WITH_SCENE_GOLDEN AND (NOT POKO_WITH_SCENE_DEMO OR NOT BUILD_TESTING OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+  message(FATAL_ERROR "POKO_WITH_SCENE_GOLDEN requires Linux, BUILD_TESTING and POKO_WITH_SCENE_DEMO")
 endif()
 if(POKO_WITH_FALLBACK_DEMO AND NOT POKO_WITH_VULKAN_DEMO)
   message(FATAL_ERROR "POKO_WITH_FALLBACK_DEMO requires POKO_WITH_VULKAN_DEMO=ON and POKO_WITH_SDL_PLATFORM=ON")
@@ -510,6 +515,15 @@ target_include_directories(poko_framegraph PUBLIC engine/render/include)
 target_compile_features(poko_framegraph PUBLIC cxx_std_20)
 set_target_properties(poko_framegraph PROPERTIES CXX_EXTENSIONS OFF)
 
+# P4 D4: scene-to-batcher render builder — the fixed-point-to-float boundary
+# (presentation isolation: nothing in poko_scene converts to float).
+add_library(poko_scene_render STATIC
+  engine/render/src/scene_render_builder.cpp)
+target_include_directories(poko_scene_render PUBLIC engine/render/include)
+target_compile_features(poko_scene_render PUBLIC cxx_std_20)
+set_target_properties(poko_scene_render PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(poko_scene_render PUBLIC poko_framegraph poko_scene)
+
 # ENG-07 is opt-in so dependency-free and cross builds do not accidentally
 # execute a target-architecture compiler. Select a host tool explicitly if needed.
 if(POKO_WITH_SHADER_ARTIFACTS)
@@ -563,6 +577,11 @@ if(POKO_WITH_SHADER_ARTIFACTS)
     poko_compile_shader("${POKO_IMGUI_FRAGMENT_SPV}" "${CMAKE_CURRENT_SOURCE_DIR}/engine/render/shaders/imgui.frag" frag)
     list(APPEND POKO_SHADER_OUTPUTS "${POKO_IMGUI_VERTEX_SPV}" "${POKO_IMGUI_FRAGMENT_SPV}")
   endif()
+  if(POKO_WITH_SCENE_DEMO)
+    set(POKO_SCENE_VERTEX_SPV "${CMAKE_CURRENT_BINARY_DIR}/shaders/$<CONFIG>/scene_mesh.vert.spv")
+    poko_compile_shader("${POKO_SCENE_VERTEX_SPV}" "${CMAKE_CURRENT_SOURCE_DIR}/engine/render/shaders/scene_mesh.vert" vert)
+    list(APPEND POKO_SHADER_OUTPUTS "${POKO_SCENE_VERTEX_SPV}")
+  endif()
   set(POKO_TEXTURED_VERTEX_SPV "${CMAKE_CURRENT_BINARY_DIR}/shaders/$<CONFIG>/textured.vert.spv")
   set(POKO_TEXTURED_FRAGMENT_SPV "${CMAKE_CURRENT_BINARY_DIR}/shaders/$<CONFIG>/textured.frag.spv")
   poko_compile_shader("${POKO_TEXTURED_VERTEX_SPV}" "${CMAKE_CURRENT_SOURCE_DIR}/engine/render/shaders/textured.vert" vert)
@@ -605,6 +624,12 @@ if(BUILD_TESTING)
   add_executable(pokox_transient_pool_test engine/render/tests/unit/transient_pool_test.cpp)
   target_link_libraries(pokox_transient_pool_test PRIVATE poko_framegraph)
   set_target_properties(pokox_transient_pool_test PROPERTIES CXX_EXTENSIONS OFF)
+  # P4 D4 logic tier: fixed-point-to-float conversion and scene-to-batch items.
+  add_executable(pokox_scene_render_builder_test engine/render/tests/unit/scene_render_builder_test.cpp)
+  target_link_libraries(pokox_scene_render_builder_test PRIVATE poko_scene_render)
+  set_target_properties(pokox_scene_render_builder_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_scene_render_builder_test COMMAND pokox_scene_render_builder_test)
+  set_tests_properties(pokox_scene_render_builder_test PROPERTIES TIMEOUT 15)
   add_test(NAME pokox_transient_pool_test COMMAND pokox_transient_pool_test)
   set_tests_properties(pokox_transient_pool_test PROPERTIES TIMEOUT 15)
   add_executable(pokox_clear_backend_selection engine/rhi/tests/unit/clear_backend_selection.cpp)
@@ -1447,6 +1472,56 @@ if(POKO_WITH_CUBE_DEMO)
     set_tests_properties(pokox_cube_light_inputs PROPERTIES TIMEOUT 15)
     add_test(NAME pokox_cube_bad_args COMMAND pokox_cube --frames 0)
     set_tests_properties(pokox_cube_bad_args PROPERTIES WILL_FAIL TRUE TIMEOUT 15)
+  endif()
+endif()
+
+if(POKO_WITH_SCENE_DEMO)
+  add_executable(pokox_scene engine/render/src/passes/scene_demo.cpp
+    engine/render/src/camera.cpp
+    engine/rhi/src/device/vulkan_scene_pass.cpp)
+  target_include_directories(pokox_scene PRIVATE "${diligentcore_SOURCE_DIR}/Common/interface"
+    engine/render/include)
+  target_link_libraries(pokox_scene PRIVATE poko_scene_render poko_rhi_vulkan SDL3::SDL3
+    Diligent-GraphicsEngineVk-static Diligent-TargetPlatform poko_config poko_resource)
+  target_compile_definitions(pokox_scene PRIVATE
+    POKO_SCENE_VERTEX_SPV="${POKO_SCENE_VERTEX_SPV}"
+    POKO_MESH_FRAGMENT_SPV="${POKO_MESH_FRAGMENT_SPV}"
+    POKO_ENGINE_LOGGING=$<BOOL:${POKO_WITH_DEPENDENCIES}>)
+  if(POKO_WITH_DEPENDENCIES)
+    target_link_libraries(pokox_scene PRIVATE poko_logging)
+  endif()
+  add_dependencies(pokox_scene pokox_shaders)
+  set_target_properties(pokox_scene PROPERTIES CXX_EXTENSIONS OFF)
+  if(BUILD_TESTING)
+    add_test(NAME pokox_scene_missing_shader COMMAND pokox_scene --scene x --mesh-dir y
+      --vertex missing.vert.spv --fragment missing.frag.spv)
+    set_tests_properties(pokox_scene_missing_shader PROPERTIES WILL_FAIL TRUE TIMEOUT 15)
+    add_test(NAME pokox_scene_bad_args COMMAND pokox_scene --frames 0)
+    set_tests_properties(pokox_scene_bad_args PROPERTIES WILL_FAIL TRUE TIMEOUT 15)
+    if(POKO_WITH_SCENE_GOLDEN)
+      # Smoke tier: exit 0, N presented frames, zero captured diagnostics errors
+      # — no pixel comparison. Pixel tier: SHA-256 of the raw pixels against a
+      # fixture generated on the pinned runner stack (never byte-exact PNG).
+      set(POKO_SCENE_FIXTURE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/engine/render/tests/fixtures/scene")
+      add_test(NAME pokox_scene_smoke COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/render/tests/integration/test_scene_smoke.py"
+        --exe $<TARGET_FILE:pokox_scene>
+        --scene "${POKO_SCENE_FIXTURE_DIR}/two_meshes.pkx"
+        --mesh-dir "${POKO_SCENE_FIXTURE_DIR}"
+        --vertex "${POKO_SCENE_VERTEX_SPV}"
+        --fragment "${POKO_MESH_FRAGMENT_SPV}")
+      set_tests_properties(pokox_scene_smoke PROPERTIES TIMEOUT 75)
+      add_test(NAME pokox_scene_golden COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/render/tests/integration/scene_golden.py"
+        --exe $<TARGET_FILE:pokox_scene>
+        --scene "${POKO_SCENE_FIXTURE_DIR}/two_meshes.pkx"
+        --mesh-dir "${POKO_SCENE_FIXTURE_DIR}"
+        --vertex "${POKO_SCENE_VERTEX_SPV}"
+        --fragment "${POKO_MESH_FRAGMENT_SPV}"
+        --golden "${CMAKE_CURRENT_SOURCE_DIR}/engine/render/tests/fixtures/golden/scene_two_meshes_llvmpipe.sha256"
+        --actual "${CMAKE_CURRENT_BINARY_DIR}/scene_two_meshes_actual.png")
+      set_tests_properties(pokox_scene_golden PROPERTIES TIMEOUT 120)
+    endif()
   endif()
 endif()
 
