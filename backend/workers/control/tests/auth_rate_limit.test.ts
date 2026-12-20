@@ -240,6 +240,14 @@ test('burst over each tier answers 429 with retry-after, deterministically (inje
   ];
 
   try {
+    // D3: publish verifies the stored chunk, so the GUARD_CHUNK bytes must
+    // be in the store before any publish is admitted in this window.
+    await fetch(`${baseUrl}/v1/chunks/${CID}`, {
+      method: 'PUT',
+      headers: { 'x-pokox-service-token': deriveServiceToken('guard_test_secret') },
+      body: 'GUARD_CHUNK',
+    });
+
     // Matchmake needs a Ready slot to return 200; register one first. The
     // slot must reference a registered game (P4 D2 referential integrity),
     // so publish the game too — that consumes one publish-tier hit.
@@ -259,10 +267,10 @@ test('burst over each tier answers 429 with retry-after, deterministically (inje
     for (const { tier } of tierCases) {
       const policy = RATE_LIMIT_TIERS[tier];
       const { hit } = tierCases.find((c) => c.tier === tier)!;
-      // The slot registration above consumed one economy-tier hit and the
-      // game publish one publish-tier hit (same tier:service identity —
-      // per-tier identity is the design).
-      const priorConsumed = tier === 'economy' || tier === 'publish' ? 1 : 0;
+      // The slot registration above consumed one economy-tier hit; the
+      // game publish and the D3 chunk PUT (both publish tier, same
+      // tier:service identity) consumed two publish-tier hits.
+      const priorConsumed = tier === 'economy' ? 1 : tier === 'publish' ? 2 : 0;
       for (let i = 0; i < policy.limit - priorConsumed; i += 1) {
         const res = await hit();
         assert.ok(res.status >= 200 && res.status < 300, `${tier} hit ${i + 1} should be admitted, got ${res.status}`);
@@ -315,6 +323,9 @@ test('store-not-called: rejected requests cost no route work', async () => {
   let now = 1_000_000_000_000;
   const { baseUrl, db, serviceHeaders, teardown } = await boot({ nowMs: () => now });
   try {
+    // D3: admitted publishes verify the stored chunk first.
+    await fetch(`${baseUrl}/v1/chunks/${CID}`, { method: 'PUT', headers: serviceHeaders, body: 'GUARD_CHUNK' });
+
     // A 401'd commit writes no ledger row.
     const denied = await fetch(`${baseUrl}/v1/internal/commit`, {
       method: 'POST',
@@ -327,7 +338,9 @@ test('store-not-called: rejected requests cost no route work', async () => {
 
     // A 429'd publish creates no game row (the route handler never ran).
     // Distinct words: re-publishing a reserved word is a route-level 409.
-    for (let i = 0; i < RATE_LIMIT_TIERS.publish.limit; i += 1) {
+    // The chunk PUT above consumed one publish-tier slot, so one fewer
+    // publish is admitted in this window.
+    for (let i = 0; i < RATE_LIMIT_TIERS.publish.limit - 1; i += 1) {
       const res = await fetch(`${baseUrl}/v1/publish`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...serviceHeaders },
