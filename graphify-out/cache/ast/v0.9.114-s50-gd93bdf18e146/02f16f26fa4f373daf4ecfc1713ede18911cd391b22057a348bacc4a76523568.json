@@ -1,1 +1,0 @@
-{"nodes": [{"id": "$graphify-root$_mlai_agents_8_md", "label": "8.md", "file_type": "document", "node_kind": "page", "source_file": ".mlai/agents/8.md", "source_location": "L1", "frontmatter": {"name": 8, "description": "When the main agent should hand work to this helper.", "tools": "Read, Grep, Glob"}}], "edges": [], "raw_calls": [], "input_tokens": 0, "output_tokens": 0}
