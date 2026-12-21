@@ -2591,6 +2591,16 @@ if(BUILD_TESTING)
   set_tests_properties(pokox_pkui_pass_test PROPERTIES TIMEOUT 15)
 endif()
 
+# D4 (OD-5) — vendored verify-only Ed25519 (public-domain TweetNaCl subset)
+# under third_party/ed25519. The client is dependency-free by design; the
+# verification-only trim keeps the audit surface small. Linked by the client
+# scene-delivery path and the Studio publish CLI (receipt check).
+add_library(poko_ed25519_verify STATIC
+  third_party/ed25519/tweetnacl_verify.c)
+target_include_directories(poko_ed25519_verify
+  PUBLIC third_party/ed25519)
+set_target_properties(poko_ed25519_verify PROPERTIES LINKER_LANGUAGE C)
+
 # Studio authoring pipeline: UIMaker hot-reload + ProjectPublisher (.pkx + PKUI -> Control Plane).
 add_library(poko_studio_pipeline STATIC
   studio/windows/uimaker/src/uimaker_session.cpp
@@ -2601,7 +2611,8 @@ target_include_directories(poko_studio_pipeline PUBLIC
 target_compile_features(poko_studio_pipeline PUBLIC cxx_std_20)
 set_target_properties(poko_studio_pipeline PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(poko_studio_pipeline PUBLIC
-  poko_studio_min poko_studio_ui_document poko_client_control poko_json)
+  poko_studio_min poko_studio_ui_document poko_client_control poko_json
+  poko_ed25519_verify)
 
 if(BUILD_TESTING)
   add_executable(pokox_studio_pipeline_test
@@ -2803,7 +2814,7 @@ target_include_directories(poko_client_scene_delivery
 target_compile_features(poko_client_scene_delivery PUBLIC cxx_std_20)
 set_target_properties(poko_client_scene_delivery PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(poko_client_scene_delivery PUBLIC
-  poko_client_control poko_json)
+  poko_client_control poko_json poko_ed25519_verify)
 
 add_executable(pokox_scene_delivery_probe
   client/windows/bridge/tools/scene_delivery_probe.cpp)
@@ -2824,6 +2835,18 @@ if(BUILD_TESTING)
   add_test(NAME pokox_client_scene_delivery_test
     COMMAND pokox_client_scene_delivery_test)
   set_tests_properties(pokox_client_scene_delivery_test PROPERTIES TIMEOUT 30)
+
+  # D4 (OD-5) — Ed25519 known-answer tests for the vendored verify-only
+  # implementation: RFC 8032 vectors, an OpenSSL-signed cross-check, and
+  # tamper refusals.
+  add_executable(pokox_ed25519_verify_test
+    third_party/ed25519/tests/ed25519_verify_test.cpp)
+  target_link_libraries(pokox_ed25519_verify_test PRIVATE poko_ed25519_verify)
+  target_compile_features(pokox_ed25519_verify_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_ed25519_verify_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ed25519_verify_test
+    COMMAND pokox_ed25519_verify_test)
+  set_tests_properties(pokox_ed25519_verify_test PROPERTIES TIMEOUT 15)
 endif()
 
 # DEMO-PROJ: script handles projected onto the scene entities the renderer draws.

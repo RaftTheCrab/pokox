@@ -15,6 +15,34 @@
    - `pokox.exe --version` exits `0`.
    - `pokox.exe` launches the unified client UI and connects to `wss://` staging.
 4. Generate SHA-256 checksums and signed release manifest (`poko_publish_tool`) for `PUB-07` version routing.
+5. D4 (OD-5): cut the package with the **Release cut** workflow (`.github/workflows/release.yml` — tag `v*` push or manual dispatch; builds in Release mode, enforces the package content gate, attaches `PokoX-Win64.zip` + `SHA256SUMS`), then sign and publish per `tools/release/README.md` — the operator script verifies the checksums, signs with the minisign-format key (private key stays on this machine, never in CI), and **self-checks the signature against the committed public key** before uploading the `.minisig`.
+
+## 2a. Release signing keys & rotation (D4, OD-5)
+
+Two independent Ed25519 keys; the private halves never live in git or CI:
+
+- **Release records** (`developer_sig` on the manifest route): seeded from
+  `POKO_RELEASE_SECRET` in the control-plane environment — a secret separate
+  from the ticket secret, so one compromise cannot forge the other's
+  credentials. Public half committed at
+  `third_party/ed25519/poko_release_anchor.h`, baked into the client
+  (SceneDelivery verifies at Join, before any chunk fetch or cache write) and
+  the Studio publish CLI (receipt check).
+  **Rotation:** set a new `POKO_RELEASE_SECRET`, run
+  `node tools/release/derive-anchor.mjs`, commit the new anchor,
+  **re-publish every live release** (records re-sign on publish), and ship a
+  client update with the new anchor — builds verify with the key baked into
+  their own binary, so old builds keep trusting old signatures until they
+  update.
+- **Release artifacts** (`.minisig` over `PokoX-Win64.zip`): minisign-format
+  keypair generated once on the operator machine
+  (`tools/release/keygen.ps1`); public half committed at
+  `tools/release/pokox-release.pub`. Back the secret key up offline — **loss
+  past the first signed release is unrecoverable** (update compatibility
+  breaks; document the replacement key alongside). **Rotation:** new
+  keypair → commit the new `.pub` → re-sign the current release → keep the
+  old public key documented so previously distributed archives stay
+  verifiable.
 
 ## 3. Android Release Artifact (`app-release.apk` / `.aab`)
 

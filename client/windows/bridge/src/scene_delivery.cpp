@@ -1,7 +1,9 @@
 #include "poko/shell/scene_delivery.hpp"
 
+#include "ed25519_verify.h"
 #include "poko/foundation/json.hpp"
 #include "poko/net/frame.hpp"
+#include "poko_release_anchor.h"
 
 #include <fstream>
 
@@ -41,6 +43,24 @@ bool is_safe_mesh_key(std::string_view key) {
   return true;
 }
 
+std::vector<std::uint8_t> from_hex(std::string_view text) {
+  auto nibble = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+  };
+  if (text.size() % 2 != 0) return {};
+  std::vector<std::uint8_t> out;
+  out.reserve(text.size() / 2);
+  for (std::size_t i = 0; i < text.size(); i += 2) {
+    const int hi = nibble(text[i]);
+    const int lo = nibble(text[i + 1]);
+    if (hi < 0 || lo < 0) return {};
+    out.push_back(static_cast<std::uint8_t>((hi << 4) | lo));
+  }
+  return out;
+}
+
 bool write_file(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   if (!out) return false;
@@ -73,10 +93,20 @@ const char* scene_delivery_error_name(SceneDeliveryError error) {
 
 SceneDelivery::SceneDelivery(const poko::client::control::HttpControlClient& control,
                              poko::client::ChunkCache& cache,
-                             std::filesystem::path cache_dir)
+                             std::filesystem::path cache_dir,
+                             const std::uint8_t* release_pubkey)
     : control_(&control), cache_(&cache) {
   chunks_dir_ = cache_dir / "chunks";
   mesh_dir_ = cache_dir / "mesh";
+  if (release_pubkey != nullptr) {
+    std::copy(release_pubkey, release_pubkey + release_pubkey_.size(),
+              release_pubkey_.begin());
+  } else if (!poko::release::release_pubkey_raw(release_pubkey_)) {
+    // A malformed committed anchor is a build-data error; verification must
+    // never silently pass, so mark the anchor unusable (all-zeros fails every
+    // Ed25519 check).
+    release_pubkey_.fill(0);
+  }
 }
 
 SceneDeliveryError SceneDelivery::verified_chunk(const std::string& cid,
@@ -148,7 +178,34 @@ SceneDeliveryError SceneDelivery::fetch_and_verify(std::string_view word,
   }
   out.manifest_cid = cid_val->text;
 
-  // 2. The bundle chunk: fetched or cache-read, sha256-verified against its
+  // 2. D4: verify the record's Ed25519 `developer_sig` over
+  // word_key + "man:" + manifest_cid against the committed trust anchor —
+  // BEFORE any chunk is fetched, cached, or staged. A bad signature refuses
+  // with no cache writes: a compromised registry cannot serve re-signed
+  // lies, and its bytes never reach the patcher cache.
+  const auto* word_key_val = root.get("word_key");
+  const auto* sig_val = root.get("developer_sig");
+  if (!word_key_val || !word_key_val->is(poko::json::Value::Type::String) ||
+      !sig_val || !sig_val->is(poko::json::Value::Type::String)) {
+    return SceneDeliveryError::invalid_manifest;
+  }
+  const auto word_key = from_hex(word_key_val->text);
+  const auto signature = from_hex(sig_val->text);
+  if (word_key.empty() || signature.size() != 64) {
+    return SceneDeliveryError::invalid_manifest;
+  }
+  std::vector<std::uint8_t> signed_text = word_key;
+  const std::string sig_domain = "man:";
+  signed_text.insert(signed_text.end(), sig_domain.begin(), sig_domain.end());
+  signed_text.insert(signed_text.end(), out.manifest_cid.begin(),
+                     out.manifest_cid.end());
+  if (pokox_ed25519_verify(signature.data(), signed_text.data(),
+                           static_cast<unsigned long long>(signed_text.size()),
+                           release_pubkey_.data()) != 1) {
+    return SceneDeliveryError::bad_signature;
+  }
+
+  // 3. The bundle chunk: fetched or cache-read, sha256-verified against its
   // CID before anything downstream can see it.
   out.pkx_bytes.clear();
   if (const auto err = verified_chunk(out.manifest_cid, out.pkx_bytes);
@@ -156,7 +213,7 @@ SceneDeliveryError SceneDelivery::fetch_and_verify(std::string_view word,
     return err;
   }
 
-  // 3. Mesh resolution from the manifest mapping: every mesh key the record
+  // 4. Mesh resolution from the manifest mapping: every mesh key the record
   // names gets its verified PMES staged as mesh_dir/<key>.pmes — the
   // renderer's mesh dir, so a mesh key binds to published bytes, not to
   // local fixture files.
