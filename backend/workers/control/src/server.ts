@@ -11,6 +11,7 @@ import { enforceRoutePolicy } from './guard.ts';
 import { createPgModerationSource, type ModerationSource } from './moderation-source.ts';
 import { releaseStatusFor, routeSubmission, parseDeclaredReviewSignals, type ReviewDecision } from './review-routing.ts';
 import { signReleaseRecord } from './release-sig.ts';
+import { ExchangeStore, pgExchangeSql, type ExchangeError, type ExchangeSql } from './exchange/exchange-store.ts';
 
 export interface ControlPlaneConfig {
   port?: number;
@@ -24,11 +25,20 @@ export interface ControlPlaneConfig {
    */
   now?: () => number;
   /**
+  /**
    * D4: read-only view over the moderation stores (portal.moderation_events
    * + the backend `cases` table). Unset — the default — means the ops read
    * routes answer 503 fail-closed; a fake empty list is never served.
    */
   moderationSource?: ModerationSource;
+  /**
+   * OD-4 P5 D2: Postgres access for the Exchange routes (the ledger tables
+   * live in the backend migration tree). The control plane itself stays
+   * dependency-free — the pg pool is built by the caller and handed in here;
+   * without it the exchange routes answer 503 (fail closed, never a fake
+   * book).
+   */
+  exchange?: { sql: ExchangeSql };
 }
 
 interface JsonBody {
@@ -275,6 +285,41 @@ function signLaunchTicket(
   return createHmac('sha256', secret).update(text, 'utf8').digest().subarray(0, 8).toString('hex');
 }
 
+/**
+ * Exchange refusals map to honest statuses: 400 for malformed orders, 403 for
+ * caller-gate refusals (zero writes happened — the gate is read-only), 404 for
+ * unknown resources, 409 for domain rejections (zero writes — every check
+ * precedes the insert, and any late rejection rolls the transaction back).
+ */
+const EXCHANGE_ERROR_STATUS: Record<ExchangeError, number> = {
+  unknown_account: 403,
+  exchange_disabled: 403,
+  age_restricted: 403,
+  device_trust_required: 403,
+  p2p_transfer_blocked: 403,
+  daily_tx_limit: 403,
+  not_listing_seller: 403,
+  unknown_game: 404,
+  unknown_case: 404,
+  invalid_order: 400,
+  bad_price: 400,
+  insufficient_balance: 409,
+  duplicate: 409,
+  breaker_tripped: 409,
+  position_cap: 409,
+  listing_not_open: 409,
+  ledger_rejected: 409,
+};
+
+/** G5 step-up: the bound device fingerprint rides this header. */
+const DEVICE_FINGERPRINT_HEADER = 'x-pokox-device';
+
+function deviceFingerprintOf(req: { headers: Record<string, unknown> }): string {
+  const presented = req.headers[DEVICE_FINGERPRINT_HEADER];
+  const value = Array.isArray(presented) ? presented[0] : presented;
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -351,6 +396,15 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
   const nowMs = cfg.now ?? (() => Date.now());
   const ticketHandles = new TicketHandleStore(60, () => Math.floor(nowMs() / 1000));
   const serviceToken = deriveServiceToken(cfg.ticketSecret);
+  const exchangeStore = cfg.exchange ? new ExchangeStore(cfg.exchange.sql) : null;
+  const requireExchange = (): ExchangeStore | null => {
+    if (!exchangeStore) {
+      // Fail closed: without Postgres wiring the exchange serves nothing —
+      // never a fake book, never a half-order.
+      return null;
+    }
+    return exchangeStore;
+  };
 
   const server = createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -982,6 +1036,113 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         }
       }
 
+      // 12. Exchange (OD-4 P5 D2) — shares trading live behind 18+ step-up.
+      // The public book read; mutating routes below. Without Postgres wiring
+      // every exchange route answers 503 (fail closed).
+      const exchangeBookMatch = path.match(/^\/v1\/exchange\/book\/([^/]+)$/);
+      if (method === 'GET' && exchangeBookMatch) {
+        const store = requireExchange();
+        if (!store) return json(res, 503, { error: 'exchange_unavailable' });
+        const word = decodeURIComponent(exchangeBookMatch[1]);
+        const book = await store.book(word);
+        if (!book.ok) return json(res, EXCHANGE_ERROR_STATUS[book.error], { error: book.error });
+        return json(res, 200, {
+          game: word,
+          listings: book.value.map((l) => ({
+            listing_id: l.listingId,
+            game: l.game,
+            seller: l.seller,
+            shares: l.shares,
+            price_per_share: l.pricePerShare,
+            status: l.status,
+          })),
+        });
+      }
+
+      if (
+        method === 'POST' &&
+        (path === '/v1/exchange/list' || path === '/v1/exchange/fill' || path === '/v1/exchange/cancel')
+      ) {
+        const store = requireExchange();
+        if (!store) return json(res, 503, { error: 'exchange_unavailable' });
+        const claims = firebaseClaims;
+        if (!claims) {
+          // Fail-closed backstop; the seam guard has already answered 401.
+          return json(res, 401, { error: 'unauthorized' });
+        }
+        const body = await readJson(req);
+        // The ordered gate (spec D2): verified claim (the guard) -> 18+ via
+        // user_legal_state -> G5 device step-up -> velocity. Every refusal
+        // here precedes any write: the gate is read-only by construction, so
+        // a refused caller costs zero ledger rows (the PR #28 pattern).
+        const gate = await store.preflightTrade({
+          firebaseSub: claims.sub,
+          deviceFingerprint: deviceFingerprintOf(req),
+        });
+        if (!gate.ok) {
+          return json(res, EXCHANGE_ERROR_STATUS[gate.error], { error: gate.error });
+        }
+
+        if (path === '/v1/exchange/list') {
+          const game = String(body.game ?? '').trim();
+          const count = Number(body.count ?? 0);
+          const pricePerShare = Number(body.price_per_share ?? 0);
+          const result = await store.list({ account: gate.value, gameSlug: game, count, pricePerShare });
+          if (!result.ok) return json(res, EXCHANGE_ERROR_STATUS[result.error], { error: result.error });
+          const l = result.value.listing;
+          return json(res, 201, {
+            listing_id: l.listingId,
+            game: l.game,
+            seller: l.seller,
+            shares: l.shares,
+            price_per_share: l.pricePerShare,
+            status: l.status,
+          });
+        }
+
+        if (path === '/v1/exchange/fill') {
+          const listingId = Number(body.listing_id ?? NaN);
+          const orderId = String(body.order_id ?? '').trim();
+          const result = await store.fill({ account: gate.value, listingId, orderId });
+          if (!result.ok) return json(res, EXCHANGE_ERROR_STATUS[result.error], { error: result.error });
+          const f = result.value;
+          return json(res, 200, {
+            listing_id: f.listingId,
+            order_id: f.orderId,
+            tx_id: f.txId,
+            shares: f.shares,
+            gross: f.gross,
+            net: f.net,
+            tax: f.tax,
+            ...(f.fraudCaseId !== undefined ? { fraud_case_id: f.fraudCaseId } : {}),
+            ...(f.idempotentReplay ? { idempotent_replay: true } : {}),
+          });
+        }
+
+        // cancel
+        const listingId = Number(body.listing_id ?? NaN);
+        const result = await store.cancel({ account: gate.value, listingId });
+        if (!result.ok) return json(res, EXCHANGE_ERROR_STATUS[result.error], { error: result.error });
+        return json(res, 200, { listing_id: result.value.listingId, status: result.value.status });
+      }
+
+      // The freeze overturn: an operator action holding the service token
+      // (the moderation console is deliberately not built in P5; this route
+      // is the single honest lever a human has on a fraud case).
+      if (method === 'POST' && path === '/v1/exchange/unfreeze') {
+        const store = requireExchange();
+        if (!store) return json(res, 503, { error: 'exchange_unavailable' });
+        const body = await readJson(req);
+        const caseId = Number(body.case_id ?? NaN);
+        const result = await store.unfreeze({ caseId, actor: 'operator:service-token' });
+        if (!result.ok) return json(res, EXCHANGE_ERROR_STATUS[result.error], { error: result.error });
+        return json(res, 200, {
+          case_id: result.value.caseId,
+          reversed_tx_ids: result.value.reversedTxIds,
+          reopened_listings: result.value.reopenedListingIds,
+        });
+      }
+
       return json(res, 404, { error: 'not_found' });
     } catch (err) {
       // D1-f: redacted — the old `detail: String(err)` leaked internals.
@@ -1009,6 +1170,27 @@ if (isEntrypoint) {
   const d1Dir = process.env.POKO_D1_DIR ?? join(process.cwd(), 'backend', 'storage', 'd1', 'schema');
   const secret = process.env.POKO_TICKET_SECRET ?? 'dev_local_secret_change_me';
 
+  // Exchange wiring (OD-4 P5 D2): pg is imported lazily so a dependency-free
+  // local run without POKOX_PG_URI still boots — the exchange routes then
+  // answer 503 (fail closed). A broken pg install is logged loudly, never
+  // silently ignored.
+  let exchange: { sql: ExchangeSql } | undefined;
+  if (process.env.POKOX_PG_URI) {
+    try {
+      const pg = (await import('pg')).default;
+      const pool = new pg.Pool({
+        connectionString: process.env.POKOX_PG_URI,
+        max: 2,
+        // sslmode=disable (hermetic test databases) opts out — libpq semantics.
+        ssl: /sslmode=disable/.test(process.env.POKOX_PG_URI) ? undefined : { rejectUnauthorized: false },
+      });
+      pool.on('error', () => {});
+      exchange = { sql: pgExchangeSql(pool) };
+    } catch (err) {
+      console.error('Exchange disabled: pg unavailable or unusable', err);
+    }
+  }
+
   const { server } = createControlPlaneServer({
     port,
     dbPath: join(dataDir, 'control.sqlite'),
@@ -1020,6 +1202,7 @@ if (isEntrypoint) {
     // (backend `cases`, portal.moderation_events) share the portal's
     // Postgres — the dedicated variable wins when both are set.
     moderationSource: createModerationSourceFromEnv(),
+    exchange,
   });
 
   server.listen(port, '127.0.0.1', () => {

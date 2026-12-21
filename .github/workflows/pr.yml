@@ -104,3 +104,17 @@ jobs:
         env:
           # sslmode=disable: the service container speaks plain Postgres.
           POKOX_PG_URI: postgres://ubuntu:ubuntu@localhost:5432/app?sslmode=disable
+
+      # OD-4 P5 D2: the Exchange contract trades through the real control-plane
+      # routes against the same service DB and reconciles ledger_entries after
+      # each operation. The control-plane source stays dependency-free; only
+      # this DB-backed suite installs pg. The hermetic node-control-plane job
+      # also picks the file up, where it self-skips without POKOX_PG_URI.
+      - name: Install control-plane exchange test dependencies
+        working-directory: backend/workers/control
+        run: npm ci --no-audit --no-fund
+
+      - name: Run exchange contract tests (real routes, seeded DB)
+        run: node --test backend/workers/control/tests/od4_exchange_db.test.ts
+        env:
+          POKOX_PG_URI: postgres://ubuntu:ubuntu@localhost:5432/app?sslmode=disable

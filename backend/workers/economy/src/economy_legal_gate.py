@@ -6,6 +6,17 @@ from dataclasses import dataclass
 
 DAILY_TX_VELOCITY_LIMIT = 1000
 
+# Exchange enablement (spec D2 of the OD-4 blueprint; owner decision
+# 2026-12-20): the legal gate flips from "disabled in v1" to "enabled,
+# strictly 18+ with G5 step-up". Flipping back is one line — set this to
+# "disabled" and can_access_exchange() refuses every caller (fail closed).
+EXCHANGE_ENABLEMENT = "enabled_18_plus"
+
+
+def exchange_enabled() -> bool:
+    """Whether the Exchange is live, per the documented enablement flag."""
+    return EXCHANGE_ENABLEMENT == "enabled_18_plus"
+
 
 @dataclass(frozen=True)
 class ExternalSaleListing:
@@ -17,9 +28,15 @@ class ExternalSaleListing:
     enables_player_rmt_or_gambling: bool
 
 
-def can_access_exchange(*, age_tier: str, exchange_enabled: bool) -> bool:
-    """Exchange is disabled in v1 and strictly 18+ when enabled."""
-    return bool(exchange_enabled) and age_tier == "adult_18_plus"
+def can_access_exchange(*, age_tier: str, exchange_enabled_flag: bool | None = None) -> bool:
+    """Exchange is strictly 18+ and only live while the enablement flag holds.
+
+    The flag parameter defaults to the module's documented enablement
+    (EXCHANGE_ENABLEMENT); passing it explicitly forces the fail-closed path,
+    which the tests pin.
+    """
+    enabled = exchange_enabled() if exchange_enabled_flag is None else exchange_enabled_flag
+    return bool(enabled) and age_tier == "adult_18_plus"
 
 
 def can_execute_pokoins_tx(*, is_p2p_transfer: bool, user_tx_count_today: int) -> bool:
