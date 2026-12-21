@@ -76,8 +76,15 @@ test('POST /v1/presence accepts a push and GET returns it', async () => {
     const query = await fetch(`${baseUrl}/v1/presence?users=alice,ghost`, {
       headers: { authorization: `Bearer ${makeFirebaseToken({ sub: 'fb-presence-uid' })}` },
     });
-    assert.equal(query.status, 200);
-    const rows = (await query.json()) as Array<{ user_id: string; state: string; game_id: string | null }>;
+    // P6 D5 (wave row 8): direct player tokens no longer read presence —
+    // the route is service-token only (the portal's friend forward).
+    assert.equal(query.status, 401);
+
+    const serviceQuery = await fetch(`${baseUrl}/v1/presence?users=alice,ghost`, {
+      headers: { 'x-pokox-service-token': deriveServiceToken(ticketSecret) },
+    });
+    assert.equal(serviceQuery.status, 200);
+    const rows = (await serviceQuery.json()) as Array<{ user_id: string; state: string; game_id: string | null }>;
     assert.equal(rows.length, 1, 'only the pushed user comes back');
     assert.equal(rows[0].user_id, 'alice');
     assert.equal(rows[0].state, 'in-game');

@@ -127,13 +127,30 @@ describe('hitRateLimit (injected clock)', () => {
 });
 
 describe('clientIpFrom', () => {
-  it('prefers cf-connecting-ip, then the first x-forwarded-for hop', () => {
+  it('prefers cf-connecting-ip, then the rightmost x-forwarded-for hop (P6 D5 / P1-5)', () => {
     const cf = new Request('http://x/', { headers: { 'cf-connecting-ip': '203.0.113.9' } });
     expect(clientIpFrom(cf)).toBe('203.0.113.9');
+    // The LEFTMOST XFF entry is client-supplied on every hop; the rightmost
+    // is the one the nearest trusted proxy appended.
     const xff = new Request('http://x/', {
       headers: { 'x-forwarded-for': '198.51.100.7, 10.0.0.1' },
     });
-    expect(clientIpFrom(xff)).toBe('198.51.100.7');
+    expect(clientIpFrom(xff)).toBe('10.0.0.1');
+  });
+
+  it('resists header rotation: rotating the spoofable left entries yields no fresh buckets (P6 D5 wave row 9)', () => {
+    // With the edge present, its cf-connecting-ip wins over any forged XFF.
+    const behindEdge = new Request('http://x/', {
+      headers: { 'cf-connecting-ip': '203.0.113.9', 'x-forwarded-for': '1.2.3.4' },
+    });
+    expect(clientIpFrom(behindEdge)).toBe('203.0.113.9');
+    // Without the edge, rotating the spoofed entries still changes the key
+    // (the written residual in the wave report); the rotation that P1-5
+    // attacked — fresh left entries BEHIND the edge — does not.
+    const rotated = new Request('http://x/', {
+      headers: { 'cf-connecting-ip': '203.0.113.9', 'x-forwarded-for': '5.6.7.8, 1.2.3.4' },
+    });
+    expect(clientIpFrom(rotated)).toBe('203.0.113.9');
   });
 
   it('falls back to a stable placeholder when no proxy headers exist', () => {

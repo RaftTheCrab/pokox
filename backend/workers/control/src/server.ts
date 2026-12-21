@@ -509,7 +509,10 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         const userId = `u_${sha256Hex(claims.sub).slice(0, 12)}`;
         const exp = nowSec + 1800;
         const payload = `${userId}.${trust}.${exp}`;
-        const sig = createHmac('sha256', cfg.ticketSecret).update(payload).digest('hex').slice(0, 16);
+        // P6 D5 (P1-3): the signature is the FULL HMAC hex. A 16-hex-char
+        // (64-bit) MAC is brute-forceable offline against a known payload,
+        // and no consumer needs the short form.
+        const sig = createHmac('sha256', cfg.ticketSecret).update(payload).digest('hex');
         return json(res, 200, {
           user_id: userId,
           handle,
@@ -844,9 +847,11 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
       }
 
       // 7. Presence push + query (OD-4 P3 D2). POST is a service-token write
-      // (the host's pusher) and GET is a player read — both resolve through
-      // the policy table (guard.ts): service / economy for POST, firebase /
-      // economy for GET.
+      // (the host's pusher); GET is service-token too — the portal's friend
+      // forward is the only consumer (P6 D5, wave row 8: a direct player
+      // token could enumerate arbitrary usernames' presence, and the caller's
+      // Firebase uid lives in a different id space than presence's usernames,
+      // so scoping could not be computed — the route is service-only).
       if (method === 'POST' && path === '/v1/presence') {
         const body = await readJson(req);
         const userId = String(body.user_id ?? '').trim();
@@ -1170,6 +1175,14 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         method === 'POST' &&
         (path === '/v1/exchange/list' || path === '/v1/exchange/fill' || path === '/v1/exchange/cancel')
       ) {
+        const body = await readJson(req);
+        // P6 D5 (P2-5): the fill's order id becomes the ledger's idem key —
+        // an unbounded string is junk-key bloat on a money path. Checked
+        // before the store wiring (or its fail-closed 503) so the cap binds
+        // on every deployment.
+        if (path === '/v1/exchange/fill' && String(body.order_id ?? '').trim().length > 64) {
+          return json(res, 400, { error: 'invalid_order' });
+        }
         const store = requireExchange();
         if (!store) return json(res, 503, { error: 'exchange_unavailable' });
         const claims = firebaseClaims;
@@ -1177,7 +1190,6 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           // Fail-closed backstop; the seam guard has already answered 401.
           return json(res, 401, { error: 'unauthorized' });
         }
-        const body = await readJson(req);
         // The ordered gate (spec D2): verified claim (the guard) -> 18+ via
         // user_legal_state -> G5 device step-up -> velocity. Every refusal
         // here precedes any write: the gate is read-only by construction, so
@@ -1255,6 +1267,15 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
       // D1-f: redacted — the old `detail: String(err)` leaked internals.
       // The error still lands in the server log where ops can see it.
       console.error('control-plane route error:', err);
+      // P6 D5 (P2-2): body-hygiene errors map to their honest statuses — a
+      // caller that sent too many bytes gets 413 and one that sent junk
+      // gets 400; neither is an internal error. Everything else stays 500.
+      if (err instanceof Error && err.message === 'payload_too_large') {
+        return json(res, 413, { error: 'payload_too_large' });
+      }
+      if (err instanceof Error && (err.message === 'expected_json_object' || err.name === 'SyntaxError')) {
+        return json(res, 400, { error: 'invalid_json' });
+      }
       return json(res, 500, { error: 'internal_error' });
     }
   });
