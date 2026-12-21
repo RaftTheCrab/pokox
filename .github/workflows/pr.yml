@@ -102,7 +102,7 @@ jobs:
   node-portal:
     name: Node portal tests (Postgres)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17
@@ -162,6 +162,20 @@ jobs:
         env:
           POKOX_PG_URI: postgres://ubuntu:ubuntu@localhost:5432/app?sslmode=disable
 
+      # P6 D2: the control-plane HTTP profile (p50/p95/p99, 429 tier behavior
+      # under flood) and the 100-trader exchange burst with ledger
+      # conservation asserted DURING load. Same service DB; both self-skip
+      # their PG-dependent legs without POKOX_PG_URI, so a bare local
+      # `node --test` stays honest about what ran.
+      - name: Run load profile and exchange burst (real routes, seeded DB)
+        # --test-force-exit: a failed assertion can strand an in-flight
+        # SERIALIZABLE transaction, which wedges pool.end() forever; force
+        # the exit after the results are in instead of hanging the job.
+        run: |
+          node --test --test-force-exit backend/tests/load/control_plane_profile.test.ts
+          node --test --test-force-exit backend/tests/load/exchange_burst.test.ts
+        env:
+          POKOX_PG_URI: postgres://ubuntu:ubuntu@localhost:5432/app?sslmode=disable
 
   # P6 D6: the Android shell compiles through Gradle + the NDK. Path-filtered
   # by a git diff so portal-only or engine-only PRs do not pay the Gradle/NDK

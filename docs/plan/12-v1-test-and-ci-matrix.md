@@ -23,7 +23,7 @@
 | **AddressSanitizer / UBSan** | `analysis.yml` ASan+UBSan job | Opt-in (ci-once.yml edit) | Report-only; findings summarized | **Report-only** (per-PR promotion priced and deferred, doc 33 §3) |
 | **clang-tidy / cppcheck / libFuzzer** | `analysis.yml` | Opt-in (ci-once.yml edit) | Report-only | **Report-only** |
 | **Rust Linter** | `cargo clippy --all-targets -- -D warnings` | Every `poko_shell` edit | `0` warnings, `0` errors | **Manual** (no CI job; shell bridge work is local) |
-| **Net Soak Probe** | `tools/verify/run-soak-0f34ae74.ps1` (`50 ms` gap) | Every host/matchmaker edit | `100/100` join, `100/100` reconnect, `0` errors | **Manual** — the script path is archived (tools/archive/2026-12-od8-diagnostics/); replaced by the P6 D2 load harness when it lands |
+| **Load Harness** (successor of the net soak probe; `tools/verify/run-soak-0f34ae74.ps1` was archived with the 2026-12-od8-diagnostics tools) | `ctest -R pokox_load_soak` + `backend/tests/load/` (60 s bot soak per PR; multi-process loopback run re-runnable per `backend/tests/load/README.md`) | Every host/matchmaker edit (soak in CI); loopback run per RC | `0` errors, tick p99 < 20 ms at 20 CCU/slot/30 Hz; ≥100 loopback sessions per RC (see `backend/tests/load/RESULTS.md`) | **Gating soak in `linux-openssl`** (pr.yml + ci.yml, P6 D2); loopback run per RC |
 | **Clean-Folder Package** | `cpack` + extract + `Play.bat` / `--frames 5` | Every demo/release cut | Exit `0`, `0` missing DLL/asset errors | **Manual** (release-cut workflow is D4) |
 | **Android Device Smoke & G16** | `tools/android/smoke.py` + `perf_g16.py` | Every Android edit | All smoke checks pass; Release >= 30 fps | **Manual** (physical device; the Gradle compile+unit-test CI job is D6) |
 
