@@ -377,20 +377,22 @@ test('store-not-called: rejected requests cost no route work', async () => {
   }
 });
 
-test('catch-all error response is redacted (no detail leak)', async () => {
+test('oversized body is 413 and redacted (no detail leak)', async () => {
   const { baseUrl, teardown } = await boot({ nowMs: () => Date.now() });
   try {
     // An oversized body (over the 1 MiB readJson cap) throws inside the
-    // route chain; the 500 must not echo the error text.
+    // route chain; P6 D5 (P2-2) maps it to 413 — a too-big body is the
+    // client's doing, not an internal error — and the response must not
+    // echo the error text.
     const big = 'x'.repeat(1024 * 1024 + 16);
     const res = await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-pokox-service-token': deriveServiceToken('guard_test_secret') },
       body: JSON.stringify({ pad: big }),
     });
-    assert.equal(res.status, 500);
+    assert.equal(res.status, 413);
     const body = (await res.json()) as { error: string; detail?: unknown };
-    assert.equal(body.error, 'internal_error');
+    assert.equal(body.error, 'payload_too_large');
     assert.equal(body.detail, undefined, 'no detail field may leak');
   } finally {
     teardown();

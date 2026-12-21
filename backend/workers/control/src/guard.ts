@@ -73,7 +73,12 @@ const POLICY_TABLE: readonly PolicyEntry[] = [
   // D1-d override: auth/session verifies a Firebase ID token; the bare-handle
   // mint is gone. Auth tier 10/min.
   { auth: 'firebase', tier: 'auth', match: (m, p) => m === 'POST' && p === '/v1/auth/session' },
-  { auth: 'firebase', tier: 'economy', match: (m, p) => m === 'GET' && p === '/v1/presence' },
+  // P6 D5 (wave row 8 / P1-6): presence reads are service-token only. The
+  // portal's friend forward (service token, session-authenticated, scoped to
+  // the reader's own list) is the only consumer; a direct player token could
+  // enumerate arbitrary usernames' presence, and a Firebase uid cannot be
+  // matched against presence's username keys to scope the query.
+  { auth: 'service', tier: 'economy', match: (m, p) => m === 'GET' && p === '/v1/presence' },
   { auth: 'firebase', tier: 'match', match: (m, p) => m === 'POST' && p === '/v1/matchmake' },
   // P4 D3: the signed-in client exchanges the deep-link handle for the
   // launch ticket — same credential class as matchmake, same match tier.

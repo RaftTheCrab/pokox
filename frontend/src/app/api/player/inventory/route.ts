@@ -68,8 +68,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Item not found.' }, { status: 404 });
   }
   // Stable order id across client retries (ECO-02): a retried acquire with the
-  // same orderId posts once and returns the original outcome.
-  const orderId = typeof body.orderId === 'string' && body.orderId.length > 0 ? body.orderId : undefined;
+  // same orderId posts once and returns the original outcome. P6 D5 (P2-5):
+  // the id becomes the ledger's idem key — bounded, and an over-long value is
+  // refused rather than silently treated as absent (a silent drop would break
+  // the retry-idempotency the field exists for).
+  const orderIdRaw = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+  const orderId = orderIdRaw.length > 0 ? orderIdRaw : undefined;
+  if (orderIdRaw.length > 64) {
+    return NextResponse.json({ error: 'orderId is too long.' }, { status: 400 });
+  }
 
   const username = session.username;
   const autoEquip = item.category === 'Accessories' || item.category === 'Clothing';

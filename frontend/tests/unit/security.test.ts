@@ -42,4 +42,29 @@ describe('CSRF same-origin guard', () => {
     });
     expect(isSameOriginRequest(req)).toBe(false);
   });
+
+  // P6 D5 (wave row 9 / P1-4): a sibling subdomain is not this origin. A
+  // hostile page on a same-site subdomain must not ride the portal's cookies.
+  it('blocks same-site (sibling-subdomain) fetches with no Origin', () => {
+    const req = new Request('http://localhost:3000/api/player/inventory', {
+      method: 'POST',
+      headers: { 'sec-fetch-site': 'same-site', host: 'localhost:3000' },
+    });
+    expect(isSameOriginRequest(req)).toBe(false);
+  });
+
+  it('still admits same-origin fetch-site and non-browser clients with neither header', () => {
+    const sameOrigin = new Request('http://localhost:3000/api/player/inventory', {
+      method: 'POST',
+      headers: { 'sec-fetch-site': 'same-origin', host: 'localhost:3000' },
+    });
+    expect(isSameOriginRequest(sameOrigin)).toBe(true);
+    // Non-browser clients (curl, scripts) send neither header; they are not
+    // a CSRF vector. The pre-2020-browser residual is in the wave report.
+    const bare = new Request('http://localhost:3000/api/player/inventory', {
+      method: 'POST',
+      headers: { host: 'localhost:3000' },
+    });
+    expect(isSameOriginRequest(bare)).toBe(true);
+  });
 });

@@ -331,6 +331,22 @@ describe('POST /api/player/inventory', () => {
     expect(vi.mocked(purchaseItem)).toHaveBeenCalledWith('amy', 'studio-hoodie', true, 'ord-42');
   });
 
+  // P6 D5 (wave row 10 / P2-5): the orderId becomes the ledger's idem key —
+  // a 10 KB string is junk-key bloat, and it must be REFUSED (400), not
+  // silently dropped: a silent drop would break the retry-idempotency the
+  // field exists for.
+  it('refuses an over-long orderId with 400 before any purchase', async () => {
+    sessionValue = { username: 'amy' };
+    const res = await invPOST(jsonReq('http://x/api/player/inventory', {
+      action: 'acquire',
+      itemId: 'studio-hoodie',
+      orderId: 'o'.repeat(10_000),
+    }));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: 'orderId is too long.' });
+    expect(vi.mocked(purchaseItem)).not.toHaveBeenCalled();
+  });
+
   it('unknown item: 404; invalid action: 400; not signed in: 401 — era strings', async () => {
     sessionValue = { username: 'amy' };
     const missing = await invPOST(jsonReq('http://x/api/player/inventory', { action: 'acquire', itemId: 'nope' }));

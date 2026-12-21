@@ -118,14 +118,25 @@ export function resetRateLimitsForTests(): void {
 
 // -- Thin route guards (isSameOriginRequest house style) ---------------------
 
-/** Best-effort client IP: Cloudflare's connecting-IP, then the first XFF hop. */
+/** Best-effort client IP: Cloudflare's connecting-IP, then the rightmost XFF hop. */
 export function clientIpFrom(req: Request): string {
+  // P6 D5 (wave row 9 / P1-5): cf-connecting-ip is set — and overwritten —
+  // by the Cloudflare edge the portal always runs behind, so a client cannot
+  // spoof it through the edge; it is the one header trusted outright.
+  // x-forwarded-for's FIRST entry is client-supplied on every hop, and
+  // rotating it was a free rate-bucket reset (P1-5's attack). The LAST entry
+  // is the one the nearest trusted proxy appended, so it is the only XFF
+  // entry trusted. Residual, accepted: a caller that reaches the origin
+  // directly — off the edge (local dev, a misdirected origin hit) — controls
+  // the whole XFF chain and can still rotate buckets; the edge topology is
+  // the lock, documented in the P6 D5 wave report.
   const cf = req.headers.get('cf-connecting-ip');
   if (cf) return cf.trim();
   const forwarded = req.headers.get('x-forwarded-for');
   if (forwarded) {
-    const first = forwarded.split(',')[0].trim();
-    if (first) return first;
+    const entries = forwarded.split(',').map((e) => e.trim()).filter(Boolean);
+    const last = entries[entries.length - 1];
+    if (last) return last;
   }
   return 'unknown-ip';
 }
