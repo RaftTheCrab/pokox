@@ -150,6 +150,9 @@ def join_phase(dev: Device, endpoint: str, token: str) -> None:
     """
     print("join")
     adb_prefix = [dev.adb] + (["-s", dev.serial] if dev.serial else [])
+    # The engine surface floods the main log buffer; without a bigger buffer
+    # the short-lived PokoNet join lines churn out before the first poll.
+    run(adb_prefix + ["logcat", "-G", "4M"])
     # The laptop host listens on 7778; adb reverse maps the phone's loopback
     # to it, so the app's ws://127.0.0.1:7778 lands on the laptop listener.
     rev = run(adb_prefix + ["reverse", JOIN_REVERSE_SPEC, JOIN_REVERSE_SPEC])
