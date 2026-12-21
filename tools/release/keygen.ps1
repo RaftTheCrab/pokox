@@ -1,4 +1,4 @@
-<#
+﻿<#
 # PokoX release-key bootstrap (one time, operator machine only).
 #
 # Generates the minisign-compatible Ed25519 keypair used to sign release
