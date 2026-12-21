@@ -19,9 +19,30 @@ class JoinStateTest {
         assertEquals(1L, ticket!!.sessionId)
         assertEquals(1L, ticket.slotId)
         assertEquals(3L, ticket.version)
-        assertEquals(9007199254740993L, ticket.nonce)
+        assertEquals(9007199254740993uL, ticket.nonce)
         assertEquals("0123456789abcdef0123456789abcdef", ticket.frameKeyHex)
-        assertEquals(777L, ticket.tick)
+        assertEquals(777uL, ticket.tick)
+    }
+
+    @Test
+    fun `parse accepts a nonce above Long_MAX_VALUE`() {
+        // Regression: the captured device-smoke JOIN reply carried
+        // nonce 15133492844060579202 (> Long.MAX_VALUE). Signed parsing
+        // returned null and the app dropped to Failed after a successful
+        // native join. The nonce is a full-range u64 on the wire.
+        val ticket = JoinTicket.parse("2|1|1|15133492844060579202|1a1b4b928010531c921217515f484804|1")
+        assertNotNull(ticket)
+        assertEquals(15133492844060579202uL, ticket!!.nonce)
+        assertEquals(1uL, ticket.tick)
+    }
+
+    @Test
+    fun `parse accepts a tick above Long_MAX_VALUE`() {
+        // Tick is also a full-range u64 wire field; same overflow class.
+        val ticket = JoinTicket.parse("2|1|1|42|deadbeef|18446744073709551615")
+        assertNotNull(ticket)
+        assertEquals(42uL, ticket!!.nonce)
+        assertEquals(18446744073709551615uL, ticket.tick)
     }
 
     @Test
