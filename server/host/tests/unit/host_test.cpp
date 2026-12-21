@@ -1031,6 +1031,99 @@ void test_sign_in_cap_invariants() {
         "invariants: expired buckets are pruned on lookup (memory stays bounded)");
 }
 
+void test_launch_ticket_gate() {
+  namespace tt = poko::test_tokens;
+  // P6 D3 (P0-6): with require_launch_ticket, only a control-plane-issued
+  // ticket seats a session; absent, forged, tampered, wrong-game and
+  // expired tickets all refuse.
+  std::int64_t clock = tt::kTestNow;
+  poko::host::HostConfig launch_cfg;
+  launch_cfg.tick_hz = 1;
+  launch_cfg.ticket_secret = "demo-secret";
+  launch_cfg.platform_slots = 1;
+  launch_cfg.firebase_project_id = "test-project";
+  launch_cfg.rsa_verify = poko::test_tokens::hmac_rsa_verify;
+  launch_cfg.unix_now = [&clock] { return clock; };
+  launch_cfg.require_launch_ticket = true;
+  const auto launch_schema_err = poko::authority::load_pkb_schema(poko::host::kDemoSchemaText, launch_cfg.schema);
+  check(launch_schema_err.code == poko::authority::PkbLoadError::Code::none, "launch: demo schema parses");
+  poko::host::HostServer launch_host(std::move(launch_cfg));
+  check(launch_host.add_slot(1, 0), "launch: slot registered");
+  eq(sign_in_as(launch_host, "l:1", "alice-fb", 0), "OK SIGNIN u-000000000001", "launch: signed in");
+
+  // No ticket yet: JOIN never seats.
+  eq(send(launch_host, "l:1", "JOIN req-l-1", 1), "ERR launch-ticket", "launch: no ticket, no seat");
+
+  // The control plane's ticket builder: the matchmake route's canonical
+  // text and truncated HMAC (signLaunchTicket's exact output).
+  const auto ticket_line = [&](const char* session, const char* mac_hex, std::uint64_t issued) {
+    // LAUNCH <session_id> <slot_id> <game_id> <word_key> <issued_at> <expires_at> <mac_hex>
+    return "LAUNCH " + std::string(session) + " slot_reg_1 poko-demo word-1 " +
+           std::to_string(issued) + " " + std::to_string(issued + 30) + " " + mac_hex;
+  };
+  const auto ticket_mac_hex = [&](const char* session, std::uint64_t issued) {
+    const std::string text = std::string("poko-launch 1\n") + session + "\nslot_reg_1\npoko-demo\nword-1\n" +
+                             std::to_string(issued) + "\n" + std::to_string(issued + 30) + "\n";
+    const auto mac = poko::net::hmac_sha256(std::vector<std::uint8_t>("demo-secret", "demo-secret" + 11),
+                                            reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+    std::string hex;
+    static const char* kHex = "0123456789abcdef";
+    for (std::size_t i = 0; i < 8; ++i) {
+      hex.push_back(kHex[mac[i] >> 4]);
+      hex.push_back(kHex[mac[i] & 0x0f]);
+    }
+    return hex;
+  };
+
+  // A forged MAC (same fields, wrong key) is refused and never seats.
+  eq(send(launch_host, "l:1", ticket_line("sess_forge", "0123456789abcdef", 1'700'000'000), 1),
+     "ERR launch-ticket", "launch: forged MAC refused");
+  eq(send(launch_host, "l:1", "JOIN req-l-2", 1), "ERR launch-ticket", "launch: a refused ticket never seats");
+
+  // A tampered MAC (one flipped hex nibble off the real one) is refused.
+  const std::string real_mac = ticket_mac_hex("sess_tamper", 1'700'000'000);
+  std::string flipped(real_mac);
+  flipped[0] = flipped[0] == '0' ? '1' : '0';
+  eq(send(launch_host, "l:1", ticket_line("sess_tamper", flipped.c_str(), 1'700'000'000), 1),
+     "ERR launch-ticket", "launch: tampered MAC refused");
+
+  // An expired ticket (issued 31 s ago) is refused.
+  eq(send(launch_host, "l:1", ticket_line("sess_late", ticket_mac_hex("sess_late", 1'700'000'000 - 31).c_str(), 1'700'000'000 - 31), 1),
+     "ERR launch-ticket-expired", "launch: expired ticket refused");
+
+  // A valid control-plane ticket seats: OK LAUNCH, then the JOIN goes through.
+  eq(send(launch_host, "l:1", ticket_line("sess_ok", ticket_mac_hex("sess_ok", 1'700'000'000).c_str(), 1'700'000'000), 1),
+     "OK LAUNCH", "launch: valid ticket accepted");
+  starts_with(send(launch_host, "l:1", "JOIN req-l-3", 1), "OK JOIN ", "launch: a verified ticket seats");
+
+  // A ticket for another game is refused even with a valid MAC.
+  const auto wrong_game_mac = [&](const char* session, const char* game, std::uint64_t issued) {
+    const std::string text = std::string("poko-launch 1\n") + session + "\nslot_reg_1\n" + game +
+                             "\nword-1\n" + std::to_string(issued) + "\n" + std::to_string(issued + 30) + "\n";
+    const auto mac = poko::net::hmac_sha256(std::vector<std::uint8_t>("demo-secret", "demo-secret" + 11),
+                                            reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+    std::string hex;
+    static const char* kHex = "0123456789abcdef";
+    for (std::size_t i = 0; i < 8; ++i) {
+      hex.push_back(kHex[mac[i] >> 4]);
+      hex.push_back(kHex[mac[i] & 0x0f]);
+    }
+    return hex;
+  };
+  eq(send(launch_host, "l:1",
+          ticket_line("sess_other", wrong_game_mac("sess_other", "other-game", 1'700'000'000).c_str(), 1'700'000'000), 1),
+     "ERR launch-ticket", "launch: a ticket for another game never seats");
+
+  // Standalone posture unchanged: without the flag LAUNCH is refused and
+  // JOIN seats as before.
+  auto standalone = make_host(1);
+  eq(send(*standalone, "s:1", "LAUNCH sess_x slot_1 poko-demo word-1 0 30 0123456789abcdef", 0),
+     "ERR launch-not-required", "launch: standalone host takes no tickets");
+  eq(sign_in_as(*standalone, "s:1", "alice-fb", 0), "OK SIGNIN u-000000000001", "launch: standalone signs in");
+  starts_with(send(*standalone, "s:1", "JOIN req-s-1", 1), "OK JOIN ",
+              "launch: standalone seats without any ticket");
+}
+
 } // namespace
 
 int main() {
@@ -1039,6 +1132,7 @@ int main() {
   test_sign_in_failure_cap();
   test_sign_in_ip_cap();
   test_sign_in_cap_invariants();
+  test_launch_ticket_gate();
   test_join_two_clients_and_tick_broadcast();
   test_authority_policy_over_frames();
   test_slot_ownership();
