@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- OD-2 D3: the Join flow opens sockets; release and debug both need it. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="PokoX"
         android:theme="@android:style/Theme.Material.NoActionBar">

@@ -4,12 +4,19 @@
     python tools/android/smoke.py                 # check the connected phone
     python tools/android/smoke.py --serial X      # pick a device
     python tools/android/smoke.py --apk path.apk  # install before checking
+    python tools/android/smoke.py --join --endpoint ws://127.0.0.1:7778 \
+        --token <jwt>                             # OD-2: the Join smoke
 
 Checks, in order: the device answers, the app installs and cold-starts, the
 chrome renders without exposing its private native handle to accessibility,
 tab taps and the theme toggle react, a tap on the native surface reaches the
 engine's own input counter, rotation and Home/resume keep the process, and
 logcat holds no FATAL or ANR.
+
+With --join, after the chrome checks the script reverses tcp:7778 to the
+laptop-hosted pokox_host, relaunches the app with the endpoint/token intent
+extras, taps the Join button, and polls logcat (tags PokoX and PokoNet) until
+"joined session=" appears — the OD-2 acceptance evidence.
 
 Exit codes: 0 all checks passed, 1 a check failed, 2 no usable device/adb.
 Stdlib only; the adb path comes from --adb, $ADB, or the usual SDK locations.
@@ -28,6 +35,11 @@ from pathlib import Path
 
 PACKAGE = "com.poko.client"
 ACTIVITY = f"{PACKAGE}/.PokoActivity"
+JOIN_REVERSE_SPEC = "tcp:7778"  # OD-2: phone 127.0.0.1:7778 → laptop listener
+JOIN_PORT = 7778
+JOIN_SUCCESS = "joined session="
+JOIN_TIMEOUT_S = 30
+JOIN_LOG_TAGS = ["PokoX", "PokoNet"]  # adb logcat -d -s PokoX PokoNet
 
 failures: list[str] = []
 
@@ -124,12 +136,88 @@ def screen_center(dev: Device) -> tuple[int, int]:
     return int(m.group(1)) // 2, int(m.group(2)) // 2
 
 
+def join_log(dev: Device) -> str:
+    """Dumps the join-relevant logcat (tags PokoX + PokoNet)."""
+    return dev.sh("logcat", "-d", "-s", *JOIN_LOG_TAGS)
+
+
+def join_phase(dev: Device, endpoint: str, token: str) -> None:
+    """OD-2 Join smoke: reverse, relaunch with extras, tap Join, poll logcat.
+
+    Passes only when the PokoNet log shows "joined session=" within the
+    timeout and the FATAL/ANR sweep stays clean. On failure the captured
+    logcat tail is printed — the same contract the existing phases have.
+    """
+    print("join")
+    adb_prefix = [dev.adb] + (["-s", dev.serial] if dev.serial else [])
+    # The laptop host listens on 7778; adb reverse maps the phone's loopback
+    # to it, so the app's ws://127.0.0.1:7778 lands on the laptop listener.
+    rev = run(adb_prefix + ["reverse", JOIN_REVERSE_SPEC, JOIN_REVERSE_SPEC])
+    check(rev.returncode == 0, f"adb reverse {JOIN_REVERSE_SPEC} set up", rev.stderr.strip()[:200])
+
+    # Relaunch with the endpoint/token intent extras. The extras auto-start a
+    # join; the button tap below is the UI-driven path the runbook wants to
+    # see, and the controller's single-flight guard makes the double start
+    # harmless.
+    dev.sh("am", "force-stop", PACKAGE)
+    dev.sh("logcat", "-c")
+    started = dev.sh(
+        "am", "start", "-W", "-n", ACTIVITY,
+        "--es", "poko_endpoint", endpoint,
+        "--es", "poko_token", token,
+        timeout=120,
+    )
+    check("Status: ok" in started or "Complete" in started, "activity starts with join extras")
+    time.sleep(2)
+
+    join_btn = node_center(dev.ui(), "Join")
+    if join_btn:
+        dev.sh("input", "tap", str(join_btn[0]), str(join_btn[1]))
+    else:
+        # Auto-join may have already flipped the footer past "Join"; that is
+        # a pass condition, not a failure — the log decides below.
+        print("  note Join button not in the dump (may have already joined)")
+
+    log = ""
+    deadline = time.time() + JOIN_TIMEOUT_S
+    while time.time() < deadline:
+        log = join_log(dev)
+        if JOIN_SUCCESS in log:
+            break
+        time.sleep(1)
+    session = re.search(r"joined session=(\d+)", log)
+    check(JOIN_SUCCESS in log, f"join reaches '{JOIN_SUCCESS}' within {JOIN_TIMEOUT_S}s",
+          f"session={session.group(1) if session else '?'}")
+    if JOIN_SUCCESS not in log:
+        print("--- logcat tail (PokoX PokoNet) ---")
+        print(log.strip()[-2000:])
+        print("--- end tail ---")
+
+    print("faults")
+    full = dev.sh("logcat", "-d")
+    check("FATAL EXCEPTION" not in full, "no FATAL EXCEPTION in logcat")
+    check(f"ANR in {PACKAGE}" not in full, "no ANR in logcat")
+
+    # Leave no reverse mapping behind: it would point the next launch's
+    # loopback at a dead port.
+    run(adb_prefix + ["reverse", "--remove", JOIN_REVERSE_SPEC])
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="adb smoke check for the Poko Android client")
     ap.add_argument("--serial", help="device serial (default: the only attached device)")
     ap.add_argument("--adb", help="path to adb")
     ap.add_argument("--apk", help="install this APK before checking")
+    ap.add_argument("--join", action="store_true",
+                    help="run the OD-2 Join phase (needs --token; --endpoint defaults to loopback)")
+    ap.add_argument("--endpoint", default=f"ws://127.0.0.1:{JOIN_PORT}",
+                    help="ws:// endpoint the phone connects to (default: loopback 7778)")
+    ap.add_argument("--token", help="Firebase ID token (a test token minted laptop-side)")
     args = ap.parse_args(argv)
+
+    if args.join and not args.token:
+        print("--join needs --token (a test Firebase ID token minted laptop-side)", file=sys.stderr)
+        return 2
 
     adb = find_adb(args.adb)
     if not adb or not Path(adb).exists():
@@ -215,6 +303,12 @@ def main(argv: list[str]) -> int:
               f"{touch_before} -> {touch_after}")
         check(frames_after > (frames_before or 0), "frames advance while checking",
               f"{frames_before} -> {frames_after}")
+
+        if args.join:
+            join_phase(dev, args.endpoint, args.token)
+            # join_phase force-stopped and relaunched the app; the pid the
+            # lifecycle phase compares against must be the new process's.
+            pid = dev.sh("pidof", PACKAGE).strip()
 
         print("lifecycle")
         dev.sh("settings", "put", "system", "accelerometer_rotation", "0")

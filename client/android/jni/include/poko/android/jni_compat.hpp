@@ -20,6 +20,10 @@ using jdouble = double;
 // NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
 struct _jbyteArray;
 using jbyteArray = _jbyteArray*;
+// OD-2: the join surface passes strings (endpoint, token, request id).
+// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
+struct _jstring;
+using jstring = _jstring*;
 inline constexpr jboolean JNI_FALSE = 0;
 inline constexpr jboolean JNI_TRUE = 1;
 #define JNIEXPORT

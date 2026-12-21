@@ -2520,6 +2520,46 @@ if(BUILD_TESTING)
   target_compile_features(pokox_android_lifecycle_test PRIVATE cxx_std_20)
   set_target_properties(pokox_android_lifecycle_test PROPERTIES CXX_EXTENSIONS OFF)
   add_test(NAME pokox_android_lifecycle_test COMMAND pokox_android_lifecycle_test)
+
+  # OD-2 D1 — the Android join surface: real connect → sign-in → join through
+  # the bridge's background thread against an in-process host. The bridge TU
+  # now compiles the client net stack (poko_client_control + transport), so
+  # all four android-jni targets link the same libs it needs.
+  add_executable(pokox_android_jni_join_test
+    client/android/jni/src/poko_jni_bridge.cpp
+    client/android/jni/tests/join_test.cpp)
+  target_include_directories(pokox_android_jni_join_test
+    PRIVATE client/android/jni/include
+            server/host/include server/authority/include server/matchmaker/include
+            server/net/include server/identity/include server/identity/tests
+            client/windows/net/control/include client/windows/net/transport/include
+            client/windows/core/entitlement/include)
+  target_link_libraries(pokox_android_jni_join_test
+    PRIVATE poko_studio_ui_document poko_client_control poko_client_transport
+            poko_mute_program poko_mute_semantic poko_mute_stdlib_world)
+  if(WIN32)
+    target_link_libraries(pokox_android_jni_join_test PRIVATE ws2_32 secur32 crypt32)
+  elseif(POKO_WITH_OPENSSL)
+    target_link_libraries(pokox_android_jni_join_test PRIVATE OpenSSL::SSL OpenSSL::Crypto)
+  endif()
+  target_compile_features(pokox_android_jni_join_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_android_jni_join_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_android_jni_join_test COMMAND pokox_android_jni_join_test)
+  set_tests_properties(pokox_android_jni_join_test PROPERTIES TIMEOUT 60)
+
+  # The three existing android-jni tests compile the same bridge TU, which
+  # now references the client net stack's symbols — give them the same
+  # includes and link as the join test.
+  foreach(android_jni_test IN ITEMS
+      pokox_android_jni_handle_test pokox_android_compose_surface_test
+      pokox_android_lifecycle_test)
+    target_include_directories(${android_jni_test}
+      PRIVATE client/android/jni/include
+              client/windows/net/control/include client/windows/net/transport/include
+              client/windows/core/entitlement/include
+              server/net/include)
+    target_link_libraries(${android_jni_test} PRIVATE poko_client_transport)
+  endforeach()
 endif()
 
 # STU-min — minimal scene editor (Dec 22 demo #7): place objects, set rule,
