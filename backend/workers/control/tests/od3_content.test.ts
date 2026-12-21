@@ -60,6 +60,14 @@ function makeHandle(): string {
   return randomBytes(32).toString('hex'); // 32 bytes = 64 hex chars
 }
 
+/** D3: publish verifies the stored chunk, so tests PUT their bytes first. */
+async function putChunk(baseUrl: string, headers: Record<string, string>, bytes: string): Promise<string> {
+  const cid = createHash('sha256').update(bytes).digest('hex');
+  const put = await fetch(`${baseUrl}/v1/chunks/${cid}`, { method: 'PUT', headers, body: bytes });
+  assert.equal(put.status, 201);
+  return cid;
+}
+
 function ticketFields(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     session_id: 'sess_store1',
@@ -108,9 +116,9 @@ test('0004 migration adds display metadata columns and existing rows survive', (
 });
 
 test('publish accepts display metadata and the catalog serves it', async () => {
-  const cid = createHash('sha256').update('OD3_META').digest('hex');
   const { baseUrl, teardown } = await boot();
   try {
+    const cid = await putChunk(baseUrl, { 'x-pokox-service-token': deriveServiceToken('od3_test_secret') }, 'OD3_META');
     const pub = await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-pokox-service-token': deriveServiceToken('od3_test_secret') },
@@ -181,9 +189,9 @@ test('publish rejects an empty title and a malformed artwork CID with 400', asyn
 });
 
 test('publish without metadata keeps the catalog honest (nulls and empty arrays)', async () => {
-  const cid = createHash('sha256').update('OD3_NOMETA').digest('hex');
   const { baseUrl, teardown } = await boot();
   try {
+    const cid = await putChunk(baseUrl, { 'x-pokox-service-token': deriveServiceToken('od3_test_secret') }, 'OD3_NOMETA');
     const pub = await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-pokox-service-token': deriveServiceToken('od3_test_secret') },
@@ -204,7 +212,7 @@ test('slots/register rejects an unknown game_id with 400 and stores ccu/state on
   let now = 1_000_000_000_000;
   const { baseUrl, db, serviceHeaders, teardown } = await boot({ nowMs: () => now });
   try {
-    const cid = createHash('sha256').update('OD3_SLOTS').digest('hex');
+    const cid = await putChunk(baseUrl, serviceHeaders, 'OD3_SLOTS');
     const pub = await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
       headers: serviceHeaders,
@@ -264,7 +272,7 @@ test('a heartbeat older than 60s is marked dead and matchmake never selects it (
   let now = 1_000_000_000_000;
   const { baseUrl, db, serviceHeaders, teardown } = await boot({ nowMs: () => now });
   try {
-    const cid = createHash('sha256').update('OD3_EXPIRE').digest('hex');
+    const cid = await putChunk(baseUrl, serviceHeaders, 'OD3_EXPIRE');
     await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
       headers: serviceHeaders,
@@ -296,7 +304,7 @@ test('a heartbeat older than 60s is marked dead and matchmake never selects it (
 test('two ready slots with different CCU select the less-loaded one', async () => {
   const { baseUrl, serviceHeaders, teardown } = await boot();
   try {
-    const cid = createHash('sha256').update('OD3_CCUS').digest('hex');
+    const cid = await putChunk(baseUrl, serviceHeaders, 'OD3_CCUS');
     await fetch(`${baseUrl}/v1/publish`, {
       method: 'POST',
       headers: serviceHeaders,

@@ -57,6 +57,25 @@ bool SceneStartupSession::start_from_file(const char* pkx_path,
   }
 
   doc_ = poko_scene_doc_load_file(pkx_path, out_status);
+  return finish_start(out_status);
+}
+
+bool SceneStartupSession::start_from_bytes(const std::uint8_t* bytes,
+                                           std::size_t length,
+                                           PokoSceneStatus* out_status) {
+  reset();
+  if (poko_scene_abi_version() != POKO_SCENE_ABI_VERSION) {
+    if (out_status != nullptr) {
+      out_status->code = POKO_SCENE_ERR_INTERNAL;
+    }
+    return false;
+  }
+
+  doc_ = poko_scene_doc_load(bytes, length, out_status);
+  return finish_start(out_status);
+}
+
+bool SceneStartupSession::finish_start(PokoSceneStatus* out_status) {
   if (doc_ == nullptr) {
     reset();
     return false;

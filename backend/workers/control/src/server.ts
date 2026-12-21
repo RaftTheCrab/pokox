@@ -8,6 +8,10 @@ import { RateLimitStore } from './rate-limit.ts';
 import { isValidHandle, isStoredLaunchTicket, TicketHandleStore, type StoredLaunchTicket } from './ticket-handle-store.ts';
 import { deriveServiceToken } from './auth.ts';
 import { enforceRoutePolicy } from './guard.ts';
+import { createPgModerationSource, type ModerationSource } from './moderation-source.ts';
+import { releaseStatusFor, routeSubmission, parseDeclaredReviewSignals, type ReviewDecision } from './review-routing.ts';
+import { signReleaseRecord } from './release-sig.ts';
+import { ExchangeStore, pgExchangeSql, type ExchangeError, type ExchangeSql } from './exchange/exchange-store.ts';
 
 export interface ControlPlaneConfig {
   port?: number;
@@ -20,6 +24,21 @@ export interface ControlPlaneConfig {
    * PresenceTtlStore's injected-clock pattern; defaults to the real time.
    */
   now?: () => number;
+  /**
+  /**
+   * D4: read-only view over the moderation stores (portal.moderation_events
+   * + the backend `cases` table). Unset — the default — means the ops read
+   * routes answer 503 fail-closed; a fake empty list is never served.
+   */
+  moderationSource?: ModerationSource;
+  /**
+   * OD-4 P5 D2: Postgres access for the Exchange routes (the ledger tables
+   * live in the backend migration tree). The control plane itself stays
+   * dependency-free — the pg pool is built by the caller and handed in here;
+   * without it the exchange routes answer 503 (fail closed, never a fake
+   * book).
+   */
+  exchange?: { sql: ExchangeSql };
 }
 
 interface JsonBody {
@@ -79,6 +98,17 @@ function isValidCid(cid: string): boolean {
  * never sent on the wire.
  */
 const SLOT_STATES = ['ready', 'draining', 'dead'] as const;
+
+/**
+ * D4: the takedowns.reason CHECK vocabulary (d1 migration 0003) —
+ * takedown_gate.py's reason map ('dmca', 'legal_order', 'tos_violation')
+ * plus the operator reasons ('malware', 'owner_request'). The route refuses
+ * anything else with these machine codes.
+ */
+const TAKEDOWN_REASONS = ['dmca', 'legal_order', 'tos_violation', 'malware', 'owner_request'] as const;
+
+/** takedown_gate.py's EXCHANGE_REFUND_BASIS_POINTS: last price minus 15%. */
+const TAKEDOWN_REFUND_BASIS_POINTS = 8500;
 
 function parseStringArrayField(value: unknown): string[] {
   if (typeof value !== 'string' || value.length === 0) return [];
@@ -189,6 +219,55 @@ function computeWordKey(salt: Buffer, word: string): Buffer {
   return createHmac('sha256', salt).update(word, 'utf8').digest().subarray(0, 16);
 }
 
+/**
+ * Reads a stored chunk and re-verifies it against its CID. Returns null when
+ * the chunk was never PUT or when the stored bytes no longer hash to the CID
+ * (disk corruption or substitution — PUT guarantees the bytes were right on
+ * arrival, so a divergence here is caught at every later read).
+ */
+function readVerifiedChunk(r2Dir: string, cid: string): Buffer | null {
+  const chunkPath = join(r2Dir, `${cid}.chunk`);
+  if (!existsSync(chunkPath)) return null;
+  const data = readFileSync(chunkPath);
+  return sha256Hex(data) === cid ? data : null;
+}
+
+function isValidMeshKey(key: string): boolean {
+  return key.length >= 1 && key.length <= 64 && /^[\p{L}\p{N}_-]+$/u.test(key);
+}
+
+/**
+ * D3: validates the optional asset manifest — mesh asset key -> chunk CID.
+ * Every referenced chunk must already be stored and hash-verify against its
+ * CID, so a published manifest can never point at missing or substituted
+ * bytes. Returns the JSON-serializable mapping or the failing field so the
+ * route answers 400 with an honest error and writes nothing.
+ */
+function extractAssetManifest(
+  body: JsonBody,
+  r2Dir: string,
+): { ok: true; manifest: Record<string, string> | null } | { ok: false; error: string; key?: string } {
+  if (body.asset_manifest === undefined || body.asset_manifest === null) return { ok: true, manifest: null };
+  const raw = body.asset_manifest;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { ok: false, error: 'invalid_asset_manifest' };
+  }
+  const entries = Object.entries(raw as Record<string, unknown>);
+  if (entries.length > 256) return { ok: false, error: 'invalid_asset_manifest' };
+  const manifest: Record<string, string> = {};
+  for (const [key, value] of entries) {
+    if (!isValidMeshKey(key)) return { ok: false, error: 'invalid_asset_manifest', key };
+    if (typeof value !== 'string' || !isValidCid(value)) {
+      return { ok: false, error: 'invalid_asset_manifest', key };
+    }
+    if (!readVerifiedChunk(r2Dir, value)) {
+      return { ok: false, error: 'chunk_not_found', key };
+    }
+    manifest[key] = value;
+  }
+  return { ok: true, manifest };
+}
+
 function signLaunchTicket(
   ticket: {
     session_id: string;
@@ -206,6 +285,41 @@ function signLaunchTicket(
   return createHmac('sha256', secret).update(text, 'utf8').digest().subarray(0, 8).toString('hex');
 }
 
+/**
+ * Exchange refusals map to honest statuses: 400 for malformed orders, 403 for
+ * caller-gate refusals (zero writes happened — the gate is read-only), 404 for
+ * unknown resources, 409 for domain rejections (zero writes — every check
+ * precedes the insert, and any late rejection rolls the transaction back).
+ */
+const EXCHANGE_ERROR_STATUS: Record<ExchangeError, number> = {
+  unknown_account: 403,
+  exchange_disabled: 403,
+  age_restricted: 403,
+  device_trust_required: 403,
+  p2p_transfer_blocked: 403,
+  daily_tx_limit: 403,
+  not_listing_seller: 403,
+  unknown_game: 404,
+  unknown_case: 404,
+  invalid_order: 400,
+  bad_price: 400,
+  insufficient_balance: 409,
+  duplicate: 409,
+  breaker_tripped: 409,
+  position_cap: 409,
+  listing_not_open: 409,
+  ledger_rejected: 409,
+};
+
+/** G5 step-up: the bound device fingerprint rides this header. */
+const DEVICE_FINGERPRINT_HEADER = 'x-pokox-device';
+
+function deviceFingerprintOf(req: { headers: Record<string, unknown> }): string {
+  const presented = req.headers[DEVICE_FINGERPRINT_HEADER];
+  const value = Array.isArray(presented) ? presented[0] : presented;
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -218,6 +332,7 @@ export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
     '0002_release_registry.sql',
     '0003_takedowns.sql',
     '0004_game_display_metadata.sql',
+    '0005_asset_manifest.sql',
   ];
   // Migrations that predate the schema_migrations marker itself: a database
   // created before the marker existed (tables present, marker empty) is
@@ -281,6 +396,15 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
   const nowMs = cfg.now ?? (() => Date.now());
   const ticketHandles = new TicketHandleStore(60, () => Math.floor(nowMs() / 1000));
   const serviceToken = deriveServiceToken(cfg.ticketSecret);
+  const exchangeStore = cfg.exchange ? new ExchangeStore(cfg.exchange.sql) : null;
+  const requireExchange = (): ExchangeStore | null => {
+    if (!exchangeStore) {
+      // Fail closed: without Postgres wiring the exchange serves nothing —
+      // never a fake book, never a half-order.
+      return null;
+    }
+    return exchangeStore;
+  };
 
   const server = createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -370,24 +494,41 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         return json(res, 200, { games: rows });
       }
 
-      // 3. Manifest for a specific game
+      // 3. Manifest for a specific game — by game_id or by live word (D3:
+      // the client Joins with the word it browsed, so the word resolves the
+      // same record). Serves the release-record signature (hex) and the
+      // asset manifest (mesh key -> CID) alongside the existing metadata.
       const manifestMatch = path.match(/^\/v1\/games\/([^/]+)\/manifest$/);
       if (method === 'GET' && manifestMatch) {
-        const gameId = decodeURIComponent(manifestMatch[1]);
+        const gameIdOrWord = decodeURIComponent(manifestMatch[1]);
         const game = db
           .prepare(
             `SELECT g.game_id, g.live_word, g.live_generation, r.manifest_cid, r.pkb_hash,
-                    r.min_client_pos, lower(hex(r.word_key)) AS word_key
+                    r.min_client_pos, lower(hex(r.word_key)) AS word_key,
+                    lower(hex(r.developer_sig)) AS developer_sig, r.asset_manifest
              FROM games g
              JOIN releases r ON r.game_id = g.game_id AND r.word = g.live_word
-             WHERE g.game_id = ? AND g.status = 'active'
+             WHERE (g.game_id = ? OR g.live_word = ?) AND g.status = 'active'
                AND g.game_id NOT IN (SELECT game_id FROM takedowns)`,
           )
-          .get(gameId);
+          .get(gameIdOrWord, gameIdOrWord);
         if (!game) {
           return json(res, 404, { error: 'game_not_found' });
         }
-        return json(res, 200, game);
+        const typed = game as Record<string, unknown>;
+        let assetManifest: Record<string, string> | null = null;
+        if (typeof typed.asset_manifest === 'string' && typed.asset_manifest.length > 0) {
+          try {
+            const parsed: unknown = JSON.parse(typed.asset_manifest);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              assetManifest = parsed as Record<string, string>;
+            }
+          } catch {
+            // Stored by the publish route as canonical JSON; a parse failure
+            // keeps the field null rather than serving a broken mapping.
+          }
+        }
+        return json(res, 200, { ...typed, asset_manifest: assetManifest });
       }
 
       // 4. R2 Chunk PUT / GET (immutable CID store)
@@ -439,6 +580,32 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           return json(res, 400, { error: 'invalid_publish_metadata', field: metadata.field });
         }
 
+        // D4: review routing. The declared signals (absent for the operator
+        // CLI, which publishes tier 0) are routed exactly per the C++
+        // reference — tier 0 auto-publishes, every other tier lands
+        // quarantined. first_publish is derived from the registry below,
+        // never declared, so a republish cannot claim first-release status.
+        const declared = parseDeclaredReviewSignals(body.review_signals);
+        if (!declared.ok) {
+          return json(res, 400, { error: 'invalid_review_signals', field: declared.field });
+        }
+
+        // D3: the registry never lies. The bundle chunk must be stored and
+        // hash-verify against manifest_cid before any registry write — a
+        // publish for a CID that was never PUT (or whose stored bytes no
+        // longer match) is refused with a mapped error and zero rows.
+        if (!readVerifiedChunk(cfg.r2Dir, manifestCid)) {
+          return json(res, 409, { error: 'chunk_not_found', manifest_cid: manifestCid });
+        }
+
+        // The asset manifest (mesh key -> CID) is optional too, and every
+        // chunk it names must already be stored and hash-verified.
+        const assets = extractAssetManifest(body, cfg.r2Dir);
+        if (!assets.ok) {
+          const status = assets.error === 'chunk_not_found' ? 409 : 400;
+          return json(res, status, { error: assets.error, key: assets.key });
+        }
+
         const existingGame = db
           .prepare('SELECT game_id, salt, live_word, live_position, live_generation FROM games WHERE game_id = ?')
           .get(gameId) as
@@ -455,35 +622,90 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         }
 
         const salt = existingGame ? Buffer.from(existingGame.salt) : randomBytes(16);
-        const nextPos = existingGame ? existingGame.live_position + 1 : 1;
         const nextGen = existingGame ? existingGame.live_generation + 1 : 1;
         const wordKey = computeWordKey(salt, word);
-        const devSig = createHmac('sha256', devId).update(manifestCid).digest();
+
+        // D4: route the submission. first_publish comes from the registry
+        // state, not the wire; every non-tier-0 decision lands 'quarantined'
+        // (the reference's "queue" — the one non-live state the registry
+        // has), so a flagged submission never goes live.
+        const review = routeSubmission({
+          clean_scan: declared.declared?.clean_scan ?? true,
+          uses_marketplace: declared.declared?.uses_marketplace ?? false,
+          uses_exchange: declared.declared?.uses_exchange ?? false,
+          stores_user_text: declared.declared?.stores_user_text ?? false,
+          report_spike: declared.declared?.report_spike ?? false,
+          capabilities: declared.declared?.capabilities ?? 0,
+          prior_violations: declared.declared?.prior_violations ?? 0,
+          first_publish: !existingGame,
+        });
+        const releaseStatus = releaseStatusFor(review);
+        const goesLive = releaseStatus === 'published';
+
+        // D3: a real signature over word_key + manifest_cid keyed by the
+        // registry-held secret — the plaintext developer id was a tag, not
+        // a signature. Consumers recompute the HMAC and compare.
+        const devSig = signReleaseRecord(cfg.ticketSecret, wordKey, manifestCid);
         const regSig = createHmac('sha256', cfg.ticketSecret).update(wordKey).digest();
 
         db.exec('BEGIN');
+        let nextPos = 0;
         try {
+          // Position is assigned as max(position) + 1 across ALL releases of
+          // the game — not live_position + 1 — because a quarantined release
+          // now occupies a position without ever becoming live.
+          const posRow = db
+            .prepare('SELECT COALESCE(MAX(position), 0) + 1 AS next_pos FROM releases WHERE game_id = ?')
+            .get(gameId) as { next_pos: number };
+          nextPos = posRow.next_pos;
+
           const m = metadata.metadata;
           if (!existingGame) {
             db.prepare(
               `INSERT INTO games (game_id, developer_id, salt, live_word, live_position, live_generation, status, created_at,
                                   title, description, artwork_cid, category, tags, platforms)
-               VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
-            ).run(gameId, devId, salt, word, nextPos, nextGen, nowSec, m.title, m.description, m.artwork_cid, m.category, m.tags, m.platforms);
-          } else {
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ).run(
+              gameId,
+              devId,
+              salt,
+              word,
+              goesLive ? nextPos : 0, // nothing is live until the release is
+              nextGen,
+              goesLive ? 'active' : releaseStatus,
+              nowSec,
+              m.title,
+              m.description,
+              m.artwork_cid,
+              m.category,
+              m.tags,
+              m.platforms,
+            );
+          } else if (goesLive) {
             // COALESCE keeps earlier metadata for publishes that omit it.
             db.prepare(
-              `UPDATE games SET live_word = ?, live_position = ?, live_generation = ?,
+              `UPDATE games SET live_word = ?, live_position = ?, live_generation = ?, status = 'active',
                        title = COALESCE(?, title), description = COALESCE(?, description),
                        artwork_cid = COALESCE(?, artwork_cid), category = COALESCE(?, category),
                        tags = COALESCE(?, tags), platforms = COALESCE(?, platforms)
                WHERE game_id = ?`,
             ).run(word, nextPos, nextGen, m.title, m.description, m.artwork_cid, m.category, m.tags, m.platforms, gameId);
+          } else {
+            // Quarantined update: the live pointers stay on the currently
+            // published release; the game itself hides from the catalog and
+            // the manifest route until a tier-0 publish follows.
+            db.prepare(
+              `UPDATE games SET status = ?,
+                       title = COALESCE(?, title), description = COALESCE(?, description),
+                       artwork_cid = COALESCE(?, artwork_cid), category = COALESCE(?, category),
+                       tags = COALESCE(?, tags), platforms = COALESCE(?, platforms)
+               WHERE game_id = ?`,
+            ).run(releaseStatus, m.title, m.description, m.artwork_cid, m.category, m.tags, m.platforms, gameId);
           }
 
           db.prepare(
-            `INSERT INTO releases (game_id, word, word_key, position, manifest_cid, asset_url, pkb_hash, previous_word, developer_sig, registry_sig, status, published_at, min_client_pos)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, 0)`,
+            `INSERT INTO releases (game_id, word, word_key, position, manifest_cid, asset_url, pkb_hash, previous_word, developer_sig, registry_sig, asset_manifest, status, published_at, min_client_pos)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
           ).run(
             gameId,
             word,
@@ -495,6 +717,8 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
             existingGame?.live_word ?? null,
             devSig,
             regSig,
+            assets.manifest === null ? null : JSON.stringify(assets.manifest),
+            releaseStatus,
             nowSec,
           );
           db.exec('COMMIT');
@@ -509,6 +733,14 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           word_key: wordKey.toString('hex'),
           position: nextPos,
           generation: nextGen,
+          // D4: the release lands 'published' (tier 0) or 'quarantined'
+          // (tier 1-3), with the routing decision attached.
+          status: releaseStatus,
+          review: { tier: review.tier, reason: review.reason },
+          // The release-record signature (hex): the publishing consumer —
+          // the operator CLI — verifies it over word_key + manifest_cid
+          // before trusting the receipt.
+          developer_sig: devSig.toString('hex'),
         });
       }
 
@@ -729,9 +961,193 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         return json(res, 200, { user_id: userId, balance_pokoins: row.balance });
       }
 
+      // 10. Takedown (D4): the operator's removal write. The terminal
+      // takedowns row, the game's status flip and its release_audit append
+      // commit in one transaction — a removal never lands without its audit
+      // row, and the audit row never lands without the removal. Catalog and
+      // manifest exclusion already read from this state.
+      const takedownMatch = path.match(/^\/v1\/games\/([^/]+)\/takedown$/);
+      if (method === 'POST' && takedownMatch) {
+        const body = await readJson(req);
+        const reason = String(body.reason ?? '').trim();
+        // Machine reason codes only — the takedowns CHECK vocabulary (d1
+        // migration 0003, takedown_gate.py's reason map plus the operator
+        // reasons). A free-text-only reason is refused here, never stored.
+        if (!(TAKEDOWN_REASONS as readonly string[]).includes(reason)) {
+          return json(res, 400, { error: 'unsupported_reason', reason, allowed: TAKEDOWN_REASONS });
+        }
+        const gameIdOrWord = decodeURIComponent(takedownMatch[1]);
+        const game = db
+          .prepare('SELECT game_id, live_word, status FROM games WHERE game_id = ? OR live_word = ?')
+          .get(gameIdOrWord, gameIdOrWord) as { game_id: string; live_word: string | null; status: string } | undefined;
+        if (!game) {
+          return json(res, 404, { error: 'game_not_found' });
+        }
+        if (game.status === 'taken_down' || db.prepare('SELECT 1 FROM takedowns WHERE game_id = ?').get(game.game_id)) {
+          // Terminal in v1 (MOD-08 reinstatement is the appeal flow's job).
+          return json(res, 409, { error: 'already_taken_down' });
+        }
+        const detail = typeof body.detail === 'string' && body.detail.trim().length > 0 ? body.detail.trim().slice(0, 1000) : `operator takedown (${reason})`;
+        const liveWord = game.live_word ?? '';
+
+        db.exec('BEGIN');
+        try {
+          db.prepare(
+            `INSERT INTO takedowns (game_id, reason, detail, actor_id, taken_down_at, live_word, refund_basis_points)
+             VALUES (?, ?, ?, 'operator', ?, ?, ?)`,
+          ).run(game.game_id, reason, detail, nowSec, liveWord, TAKEDOWN_REFUND_BASIS_POINTS);
+          db.prepare(`UPDATE games SET status = 'taken_down' WHERE game_id = ?`).run(game.game_id);
+          db.prepare(
+            `INSERT INTO release_audit (game_id, action, from_word, to_word, actor_id, reason, at)
+             VALUES (?, 'takedown', ?, '', 'operator', ?, ?)`,
+          ).run(game.game_id, liveWord, reason, nowSec);
+          db.exec('COMMIT');
+        } catch (err) {
+          db.exec('ROLLBACK');
+          return json(res, 409, { error: 'takedown_conflict', detail: String(err) });
+        }
+        return json(res, 200, {
+          game_id: game.game_id,
+          word: liveWord,
+          reason,
+          refund_basis_points: TAKEDOWN_REFUND_BASIS_POINTS,
+          taken_down_at: nowSec,
+        });
+      }
+
+      // 11. Ops read path (D4): the review "console" for P5 scale — raw
+      // JSON, service token, newest-first. Reads the moderation stores via
+      // the configured source; without one this answers 503 fail-closed
+      // rather than serving a fake empty queue.
+      if (method === 'GET' && (path === '/v1/moderation/events' || path === '/v1/moderation/cases')) {
+        if (!cfg.moderationSource) {
+          return json(res, 503, { error: 'moderation_store_unavailable' });
+        }
+        const limitRaw = Number(url.searchParams.get('limit') ?? '50');
+        const limit = Number.isInteger(limitRaw) ? Math.min(200, Math.max(1, limitRaw)) : 50;
+        try {
+          const rows =
+            path === '/v1/moderation/events'
+              ? { events: await cfg.moderationSource.listEvents(limit) }
+              : { cases: await cfg.moderationSource.listCases(limit) };
+          return json(res, 200, rows);
+        } catch {
+          return json(res, 502, { error: 'moderation_store_read_failed' });
+        }
+      }
+
+      // 12. Exchange (OD-4 P5 D2) — shares trading live behind 18+ step-up.
+      // The public book read; mutating routes below. Without Postgres wiring
+      // every exchange route answers 503 (fail closed).
+      const exchangeBookMatch = path.match(/^\/v1\/exchange\/book\/([^/]+)$/);
+      if (method === 'GET' && exchangeBookMatch) {
+        const store = requireExchange();
+        if (!store) return json(res, 503, { error: 'exchange_unavailable' });
+        const word = decodeURIComponent(exchangeBookMatch[1]);
+        const book = await store.book(word);
+        if (!book.ok) return json(res, EXCHANGE_ERROR_STATUS[book.error], { error: book.error });
+        return json(res, 200, {
+          game: word,
+          listings: book.value.map((l) => ({
+            listing_id: l.listingId,
+            game: l.game,
+            seller: l.seller,
+            shares: l.shares,
+            price_per_share: l.pricePerShare,
+            status: l.status,
+          })),
+        });
+      }
+
+      if (
+        method === 'POST' &&
+        (path === '/v1/exchange/list' || path === '/v1/exchange/fill' || path === '/v1/exchange/cancel')
+      ) {
+        const store = requireExchange();
+        if (!store) return json(res, 503, { error: 'exchange_unavailable' });
+        const claims = firebaseClaims;
+        if (!claims) {
+          // Fail-closed backstop; the seam guard has already answered 401.
+          return json(res, 401, { error: 'unauthorized' });
+        }
+        const body = await readJson(req);
+        // The ordered gate (spec D2): verified claim (the guard) -> 18+ via
+        // user_legal_state -> G5 device step-up -> velocity. Every refusal
+        // here precedes any write: the gate is read-only by construction, so
+        // a refused caller costs zero ledger rows (the PR #28 pattern).
+        const gate = await store.preflightTrade({
+          firebaseSub: claims.sub,
+          deviceFingerprint: deviceFingerprintOf(req),
+        });
+        if (!gate.ok) {
+          return json(res, EXCHANGE_ERROR_STATUS[gate.error], { error: gate.error });
+        }
+
+        if (path === '/v1/exchange/list') {
+          const game = String(body.game ?? '').trim();
+          const count = Number(body.count ?? 0);
+          const pricePerShare = Number(body.price_per_share ?? 0);
+          const result = await store.list({ account: gate.value, gameSlug: game, count, pricePerShare });
+          if (!result.ok) return json(res, EXCHANGE_ERROR_STATUS[result.error], { error: result.error });
+          const l = result.value.listing;
+          return json(res, 201, {
+            listing_id: l.listingId,
+            game: l.game,
+            seller: l.seller,
+            shares: l.shares,
+            price_per_share: l.pricePerShare,
+            status: l.status,
+          });
+        }
+
+        if (path === '/v1/exchange/fill') {
+          const listingId = Number(body.listing_id ?? NaN);
+          const orderId = String(body.order_id ?? '').trim();
+          const result = await store.fill({ account: gate.value, listingId, orderId });
+          if (!result.ok) return json(res, EXCHANGE_ERROR_STATUS[result.error], { error: result.error });
+          const f = result.value;
+          return json(res, 200, {
+            listing_id: f.listingId,
+            order_id: f.orderId,
+            tx_id: f.txId,
+            shares: f.shares,
+            gross: f.gross,
+            net: f.net,
+            tax: f.tax,
+            ...(f.fraudCaseId !== undefined ? { fraud_case_id: f.fraudCaseId } : {}),
+            ...(f.idempotentReplay ? { idempotent_replay: true } : {}),
+          });
+        }
+
+        // cancel
+        const listingId = Number(body.listing_id ?? NaN);
+        const result = await store.cancel({ account: gate.value, listingId });
+        if (!result.ok) return json(res, EXCHANGE_ERROR_STATUS[result.error], { error: result.error });
+        return json(res, 200, { listing_id: result.value.listingId, status: result.value.status });
+      }
+
+      // The freeze overturn: an operator action holding the service token
+      // (the moderation console is deliberately not built in P5; this route
+      // is the single honest lever a human has on a fraud case).
+      if (method === 'POST' && path === '/v1/exchange/unfreeze') {
+        const store = requireExchange();
+        if (!store) return json(res, 503, { error: 'exchange_unavailable' });
+        const body = await readJson(req);
+        const caseId = Number(body.case_id ?? NaN);
+        const result = await store.unfreeze({ caseId, actor: 'operator:service-token' });
+        if (!result.ok) return json(res, EXCHANGE_ERROR_STATUS[result.error], { error: result.error });
+        return json(res, 200, {
+          case_id: result.value.caseId,
+          reversed_tx_ids: result.value.reversedTxIds,
+          reopened_listings: result.value.reopenedListingIds,
+        });
+      }
+
       return json(res, 404, { error: 'not_found' });
     } catch (err) {
       // D1-f: redacted — the old `detail: String(err)` leaked internals.
+      // The error still lands in the server log where ops can see it.
+      console.error('control-plane route error:', err);
       return json(res, 500, { error: 'internal_error' });
     }
   });
@@ -740,6 +1156,13 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
 }
 
 const isEntrypoint = process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename);
+
+/** D4: resolve the ops read source from the environment; null keeps the routes fail-closed. */
+function createModerationSourceFromEnv(): ModerationSource | undefined {
+  const uri = (process.env.POKOX_MODERATION_PG_URI ?? process.env.POKOX_PG_URI ?? '').trim();
+  return uri.length > 0 ? createPgModerationSource(uri) : undefined;
+}
+
 if (isEntrypoint) {
   const port = Number(process.env.PORT ?? 8787);
   const dataDir = process.env.POKO_DATA_DIR ?? join(process.cwd(), '.poko-local-backend');
@@ -747,12 +1170,39 @@ if (isEntrypoint) {
   const d1Dir = process.env.POKO_D1_DIR ?? join(process.cwd(), 'backend', 'storage', 'd1', 'schema');
   const secret = process.env.POKO_TICKET_SECRET ?? 'dev_local_secret_change_me';
 
+  // Exchange wiring (OD-4 P5 D2): pg is imported lazily so a dependency-free
+  // local run without POKOX_PG_URI still boots — the exchange routes then
+  // answer 503 (fail closed). A broken pg install is logged loudly, never
+  // silently ignored.
+  let exchange: { sql: ExchangeSql } | undefined;
+  if (process.env.POKOX_PG_URI) {
+    try {
+      const pg = (await import('pg')).default;
+      const pool = new pg.Pool({
+        connectionString: process.env.POKOX_PG_URI,
+        max: 2,
+        // sslmode=disable (hermetic test databases) opts out — libpq semantics.
+        ssl: /sslmode=disable/.test(process.env.POKOX_PG_URI) ? undefined : { rejectUnauthorized: false },
+      });
+      pool.on('error', () => {});
+      exchange = { sql: pgExchangeSql(pool) };
+    } catch (err) {
+      console.error('Exchange disabled: pg unavailable or unusable', err);
+    }
+  }
+
   const { server } = createControlPlaneServer({
     port,
     dbPath: join(dataDir, 'control.sqlite'),
     r2Dir: join(dataDir, 'r2'),
     d1SchemaDir: d1Dir,
     ticketSecret: secret,
+    // D4: the ops read path is wired only when a moderation DSN exists;
+    // otherwise the routes answer 503 fail-closed. The moderation stores
+    // (backend `cases`, portal.moderation_events) share the portal's
+    // Postgres — the dedicated variable wins when both are set.
+    moderationSource: createModerationSourceFromEnv(),
+    exchange,
   });
 
   server.listen(port, '127.0.0.1', () => {

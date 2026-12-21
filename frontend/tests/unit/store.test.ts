@@ -58,7 +58,28 @@ vi.mock('@/lib/server/pg', () => ({
   getPool: () => fakePool,
   ensureSchema: async () => undefined,
   resetPoolForTests: () => undefined,
-  withFreshRead: async <T,>(fn: (c: typeof fakeClient) => Promise<T>) => fn(fakeClient),
+  withFreshRead: async <T,>(fn: (c: typeof fakeClient) => Promise<T>) => {
+    await fakeClient.query('BEGIN');
+    try {
+      const result = await fn(fakeClient);
+      await fakeClient.query('COMMIT');
+      return result;
+    } catch (err) {
+      await fakeClient.query('ROLLBACK');
+      throw err;
+    }
+  },
+  withSerializableWrite: async <T,>(fn: (c: typeof fakeClient) => Promise<T>) => {
+    await fakeClient.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+    try {
+      const result = await fn(fakeClient);
+      await fakeClient.query('COMMIT');
+      return result;
+    } catch (err) {
+      await fakeClient.query('ROLLBACK');
+      throw err;
+    }
+  },
 }));
 
 // The fake pool: every query goes through one recorded client (the store's
@@ -81,7 +102,6 @@ import {
   removeFriend,
   writeAvatarColors,
   writeInventory,
-  writeWallet,
 } from '@/lib/server/store';
 
 beforeEach(() => {
@@ -95,6 +115,17 @@ beforeEach(() => {
 const ACCOUNT_ROW = { user_id: 'u-1', firebase_uid: 'portal:amy', username: 'amy' };
 const DEFAULT_STATE_ROW = { account_id: 'u-1', wallet: null, avatar: null, inventory: null };
 
+/** Catalogue row as the DB seeds it (see ensureEconomySchema): hat-red at 75. */
+const CATALOGUE_ROW = {
+  item_id: 'hat-red',
+  name: 'Red Hat',
+  category: 'Accessories',
+  creator: 'PokoX',
+  price_pokoins: '75',
+  kind: 'cosmetic',
+  power_bonus: '0',
+};
+
 // -- Parameterization -------------------------------------------------------
 
 describe('parameterization (no string-built SQL)', () => {
@@ -103,10 +134,13 @@ describe('parameterization (no string-built SQL)', () => {
       { pattern: /FROM pokox_accounts/i, rows: [ACCOUNT_ROW] },
       { pattern: /FROM portal\.pokox_player_state/i, rows: [] },
       { pattern: /INSERT INTO portal\.pokox_player_state/i, rows: [DEFAULT_STATE_ROW] },
+      // Ledger-era lookups: the catalogue row, no ledger rows yet, a 250 balance.
+      { pattern: /FROM cosmetic_catalogue WHERE item_id/i, rows: [CATALOGUE_ROW], once: true },
+      { pattern: /FROM ledger_entries/i, rows: [] },
+      { pattern: /COALESCE\(SUM\(delta\), 0\)::text/i, rows: [{ balance: '250' }] },
     ];
     await getOrCreateAccount('amy');
     await readWallet('amy');
-    await writeWallet('amy', { balance: 100, transactions: [] });
     await readAvatarColors('amy');
     await writeAvatarColors('amy', { head: '#ff0000' });
     await readInventory('amy');
@@ -115,9 +149,10 @@ describe('parameterization (no string-built SQL)', () => {
     await addFriend('amy', 'ben');
     await removeFriend('amy', 'ben');
     for (const q of queries) {
+      // Parameterized API only: values is always a bound array. Constant
+      // existence checks (no value to bind) may carry an empty array, but no
+      // username or username-derived value may ever appear inside the text.
       expect(Array.isArray(q.values), `unparameterized: ${q.text.slice(0, 60)}`).toBe(true);
-      expect(q.values.length, `no bound values: ${q.text.slice(0, 60)}`).toBeGreaterThan(0);
-      // No username or username-derived value may appear inside the SQL text.
       expect(q.text).not.toContain('amy');
       expect(q.text).not.toContain('ben');
       expect(q.text).not.toContain('#ff0000');
@@ -128,11 +163,12 @@ describe('parameterization (no string-built SQL)', () => {
     rules = [
       { pattern: /FROM pokox_accounts/i, rows: [ACCOUNT_ROW], once: true },
     ];
-    await writeInventory('amy', { ownedIds: ['item-1'], equippedIds: [] });
+    await writeInventory('amy', { ownedIds: ['item-1'], equippedIds: ['item-2'] });
     const update = queries.find((q) => /INSERT INTO portal\.pokox_player_state/i.test(q.text));
     expect(update).toBeDefined();
     expect(update!.text).toContain('$2');
-    expect(update!.values[1]).toBe(JSON.stringify({ ownedIds: ['item-1'], equippedIds: [] }));
+    // ownedIds derive from the ledger; only the equipped list is stored.
+    expect(update!.values[1]).toBe(JSON.stringify({ ownedIds: [], equippedIds: ['item-2'] }));
   });
 });
 
@@ -185,19 +221,61 @@ describe('lazy provisioning', () => {
     expect(queries.filter((q) => /INSERT INTO portal\.pokox_player_state/i.test(q.text)).length).toBe(1);
   });
 
-  it('a brand-new wallet reads as the starter grant', async () => {
+  it('a brand-new wallet gets the starter grant through the ledger', async () => {
     rules = [
       { pattern: /FROM pokox_accounts/i, rows: [ACCOUNT_ROW] },
       { pattern: /FROM portal\.pokox_player_state/i, rows: [DEFAULT_STATE_ROW], once: true },
-      { pattern: /INSERT INTO portal\.pokox_player_state/i, rows: [DEFAULT_STATE_ROW], once: true },
       { pattern: /FROM portal\.pokox_player_state/i, rows: [DEFAULT_STATE_ROW] },
+      {
+        pattern: /COALESCE\(SUM\(delta\), 0\)::text/i,
+        rows: [{ balance: '250' }],
+      },
+      {
+        pattern: /COALESCE\(idem_key/i,
+        rows: [
+          {
+            id: 'starter_grant:u-1',
+            delta: '250',
+            meta: { label: 'Starter Pokoins Grant', source: 'starter_grant' },
+            created_at: new Date('2026-12-13T00:00:00.000Z'),
+          },
+        ],
+        once: true,
+      },
+      // Generic ledger rule stays AFTER the specific ones — the fake matches
+      // first-registered-first, and the balance read must hit its rule.
+      { pattern: /FROM ledger_entries/i, rows: [] },
     ];
     const wallet = await readWallet('amy');
     expect(wallet.balance).toBe(250);
     expect(wallet.transactions).toHaveLength(1);
-    expect(wallet.transactions[0].id).toBe('starter-grant');
+    expect(wallet.transactions[0].label).toBe('Starter Pokoins Grant');
     expect(wallet.transactions[0].delta).toBe(250);
-    expect(wallet.transactions[0].at).toBe('2026-12-13T00:00:00.000Z');
+    // The grant is a real balanced mint now, not a JSONB default: one
+    // starter_grant transaction, two rows (system:mint debit, player credit).
+    const inserts = queries.filter((q) => /INSERT INTO ledger_entries/i.test(q.text));
+    expect(inserts).toHaveLength(2);
+    expect(inserts[0].values[0]).toBe('starter_grant:u-1'); // tx_id
+    expect(inserts.map((q) => Number(q.values[3]))).toEqual([-250, 250]);
+  });
+
+  it('a legacy JSONB wallet posts its one-time balanced mint on first read', async () => {
+    rules = [
+      { pattern: /FROM pokox_accounts/i, rows: [ACCOUNT_ROW] },
+      {
+        pattern: /FROM portal\.pokox_player_state/i,
+        rows: [{ account_id: 'u-1', wallet: { balance: 300, transactions: [] }, avatar: null, inventory: null }],
+      },
+      { pattern: /COALESCE\(SUM\(delta\), 0\)::text/i, rows: [{ balance: '300' }] },
+      { pattern: /FROM ledger_entries/i, rows: [] },
+    ];
+    const wallet = await readWallet('amy');
+    expect(wallet.balance).toBe(300);
+    const inserts = queries.filter((q) => /INSERT INTO ledger_entries/i.test(q.text));
+    expect(inserts).toHaveLength(2);
+    expect(inserts[0].values[0]).toBe('mint-legacy:u-1');
+    expect(inserts[0].values[1]).toBe('system:mint-legacy');
+    expect(inserts.map((q) => Number(q.values[3]))).toEqual([-300, 300]);
   });
 });
 
@@ -265,83 +343,116 @@ describe('store-owned gates', () => {
   });
 });
 
-// -- Transactional purchase -------------------------------------------------
+// -- Ledger purchase --------------------------------------------------------
 
-describe('purchaseItem transaction', () => {
-  function happyPathRules() {
+describe('purchaseItem ledger posts', () => {
+  // Player already lives on the ledger with 250 Pokoins; the catalogue has
+  // hat-red (cosmetic, 75, creator PokoX).
+  function ledgerRules(balance = '250', catalogueRow = CATALOGUE_ROW) {
     return [
       { pattern: /SELECT user_id, firebase_uid, username/i, rows: [ACCOUNT_ROW], once: true },
       {
         pattern: /FROM portal\.pokox_player_state/i,
-        rows: [
-          {
-            account_id: 'u-1',
-            wallet: {
-              balance: 250,
-              transactions: [{ id: 'starter-grant', label: 'Starter Pokoins Grant', delta: 250, at: '2026-12-13T00:00:00.000Z' }],
-            },
-            avatar: null,
-            inventory: { ownedIds: [], equippedIds: [] },
-          },
-        ],
+        rows: [{ account_id: 'u-1', wallet: null, avatar: null, inventory: { ownedIds: [], equippedIds: [] } }],
       },
+      { pattern: /FROM cosmetic_catalogue WHERE item_id/i, rows: catalogueRow ? [catalogueRow] : [], once: true },
+      // ownsItem miss, hasAnyLedgerRows hit (already provisioned).
+      { pattern: /meta->>'item_id' = \$2/i, rows: [], once: true },
+      { pattern: /FROM ledger_entries WHERE account = \$1 LIMIT 1/i, rows: [{ '?column?': 1 }], once: true },
+      { pattern: /COALESCE\(SUM\(delta\), 0\)::text AS balance/i, rows: [{ balance }], once: true },
     ];
   }
 
-  it('debits wallet and merges inventory in one transaction', async () => {
-    rules = happyPathRules();
-    const outcome = await purchaseItem('amy', 'hat-red', 'Red Hat', 75, true);
-    expect(outcome.ok).toBe(true);
-    const walletUpdate = queries.find((q) => /SET wallet = \$2/i.test(q.text));
-    const invUpdate = queries.find((q) => /SET inventory = \$2/i.test(q.text));
-    expect(walletUpdate).toBeDefined();
-    expect(invUpdate).toBeDefined();
-    const nextWallet = JSON.parse(String(walletUpdate!.values[1]));
-    expect(nextWallet.balance).toBe(175);
-    expect(nextWallet.transactions[0].label).toBe('Store: Red Hat');
-    expect(nextWallet.transactions[0].delta).toBe(-75);
-    const nextInv = JSON.parse(String(invUpdate!.values[1]));
-    expect(nextInv.ownedIds).toContain('hat-red');
-    expect(nextInv.equippedIds).toContain('hat-red'); // autoEquip for wearables
+  it('posts one balanced asset_buy transaction (player, developer, void)', async () => {
+    rules = ledgerRules();
+    const outcome = await purchaseItem('amy', 'hat-red', true, 'ord-1');
+    expect(outcome).toEqual({ ok: true });
+    const inserts = queries.filter((q) => /INSERT INTO ledger_entries/i.test(q.text));
+    expect(inserts).toHaveLength(3);
+    // make_asset_buy parity: tx_id + idem key on the debit row, 85/15 split
+    // with the tax taking the remainder (splitTax(75) = 64/11).
+    expect(inserts.map((q) => Number(q.values[3]))).toEqual([-75, 64, 11]);
+    expect(inserts[0].values[0]).toBe('asset_buy:ord-1');
+    expect(inserts[0].values[1]).toBe('player:u-1');
+    expect(inserts[0].values[5]).toBe('asset_buy:ord-1');
+    expect(inserts[1].values[1]).toBe('developer:PokoX');
+    expect(inserts[2].values[1]).toBe('void');
+    const meta = JSON.parse(String(inserts[0].values[6]));
+    expect(meta).toMatchObject({ tx_type: 'asset_buy', item_id: 'hat-red', order_id: 'ord-1', label: 'Store: Red Hat' });
+    // Balances cache refreshed from the rows, never trusted.
+    expect(queries.some((q) => /INSERT INTO balances/i.test(q.text))).toBe(true);
+    // Whole flow at SERIALIZABLE isolation: the serializable BEGIN's COMMIT is
+    // the last transaction control statement (earlier ones belong to the
+    // account-resolution withFreshRead).
     const order = queries.map((q) => q.text.trim());
-    expect(order.indexOf('BEGIN')).toBeLessThan(order.indexOf('COMMIT'));
+    const begin = order.indexOf('BEGIN ISOLATION LEVEL SERIALIZABLE');
+    expect(begin).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('COMMIT', begin)).toBeGreaterThan(begin);
   });
 
-  it('insufficient balance rolls back and writes nothing', async () => {
-    rules = [
-      { pattern: /SELECT user_id, firebase_uid, username/i, rows: [ACCOUNT_ROW], once: true },
-      {
-        pattern: /FROM portal\.pokox_player_state/i,
-        rows: [{ account_id: 'u-1', wallet: { balance: 10, transactions: [] }, avatar: null, inventory: { ownedIds: [], equippedIds: [] } }],
-      },
-    ];
-    const outcome = await purchaseItem('amy', 'hat-red', 'Red Hat', 75, true);
+  it('autoEquips wearables after the post (equipped state only in JSONB)', async () => {
+    rules = ledgerRules();
+    await purchaseItem('amy', 'hat-red', true, 'ord-2');
+    const invUpdate = queries.find((q) => /UPDATE portal\.pokox_player_state/i.test(q.text));
+    expect(invUpdate).toBeDefined();
+    const inv = JSON.parse(String(invUpdate!.values[1]));
+    expect(inv.ownedIds).toEqual([]); // ownership lives in the ledger
+    expect(inv.equippedIds).toEqual(['hat-red']);
+  });
+
+  it('refuses a non-cosmetic item before any ledger write', async () => {
+    rules = ledgerRules('250', { ...CATALOGUE_ROW, kind: 'model' });
+    const outcome = await purchaseItem('amy', 'hat-red', false, 'ord-3');
+    expect(outcome).toEqual({ ok: false, error: 'not_cosmetic' });
+    expect(queries.some((q) => /INSERT INTO ledger_entries/i.test(q.text))).toBe(false);
+  });
+
+  it('refuses an already-owned item before any ledger write', async () => {
+    rules = ledgerRules();
+    // ownsItem hits (index 3 in ledgerRules is the ownsItem rule).
+    rules[3] = { pattern: /meta->>'item_id' = \$2/i, rows: [{ '?column?': 1 }], once: true };
+    const outcome = await purchaseItem('amy', 'hat-red', false, 'ord-4');
+    expect(outcome).toEqual({ ok: false, error: 'already_owned' });
+    expect(queries.some((q) => /INSERT INTO ledger_entries/i.test(q.text))).toBe(false);
+  });
+
+  it('refuses a non-positive catalogue price before any ledger write', async () => {
+    rules = ledgerRules('250', { ...CATALOGUE_ROW, price_pokoins: '0' });
+    const outcome = await purchaseItem('amy', 'hat-red', false, 'ord-5');
+    expect(outcome).toEqual({ ok: false, error: 'bad_price' });
+    expect(queries.some((q) => /INSERT INTO ledger_entries/i.test(q.text))).toBe(false);
+  });
+
+  it('refuses a short wallet with zero purchase rows', async () => {
+    rules = ledgerRules('10');
+    const outcome = await purchaseItem('amy', 'hat-red', false, 'ord-6');
     expect(outcome).toEqual({ ok: false, error: 'insufficient' });
-    expect(queries.some((q) => /ROLLBACK/i.test(q.text))).toBe(true);
-    expect(queries.some((q) => /SET wallet = \$2/i.test(q.text))).toBe(false);
-    expect(queries.some((q) => /SET inventory = \$2/i.test(q.text))).toBe(false);
+    expect(queries.some((q) => /INSERT INTO ledger_entries/i.test(q.text))).toBe(false);
   });
 
-  it('a mid-transaction failure rolls back both writes (no tearing)', async () => {
-    rules = happyPathRules();
-    // Fail the wallet update after the check has passed; the inventory
-    // write must never survive in a committed state.
-    failOnPattern = { pattern: /SET wallet = \$2/i, error: new Error('connection reset') };
-    await expect(purchaseItem('amy', 'hat-red', 'Red Hat', 75, true)).rejects.toThrow('connection reset');
-    expect(queries.some((q) => /ROLLBACK/i.test(q.text))).toBe(true);
-    expect(queries.some((q) => q.text.trim() === 'COMMIT')).toBe(false);
+  it('a retried order (same idempotency key) returns the original outcome', async () => {
+    rules = ledgerRules();
+    // The debit row's idem_key is UNIQUE; a retry collides (23505).
+    failOnPattern = { pattern: /INSERT INTO ledger_entries/i, error: Object.assign(new Error('duplicate key'), { code: '23505' }) };
+    const outcome = await purchaseItem('amy', 'hat-red', false, 'ord-7');
+    expect(outcome).toEqual({ ok: true });
   });
 
-  it('re-purchasing an owned item does not debit twice', async () => {
-    rules = [
-      { pattern: /SELECT user_id, firebase_uid, username/i, rows: [ACCOUNT_ROW], once: true },
-      {
-        pattern: /FROM portal\.pokox_player_state/i,
-        rows: [{ account_id: 'u-1', wallet: { balance: 250, transactions: [] }, avatar: null, inventory: { ownedIds: ['hat-red'], equippedIds: ['hat-red'] } }],
-      },
-    ];
-    const outcome = await purchaseItem('amy', 'hat-red', 'Red Hat', 75, true);
-    expect(outcome.ok).toBe(true);
-    expect(queries.some((q) => /SET wallet = \$2/i.test(q.text))).toBe(false);
+  it('a mid-transaction failure surfaces (nothing partial is written)', async () => {
+    rules = ledgerRules();
+    failOnPattern = { pattern: /INSERT INTO balances/i, error: new Error('connection reset') };
+    await expect(purchaseItem('amy', 'hat-red', false, 'ord-8')).rejects.toThrow('connection reset');
+    // ROLLBACK after the serializable BEGIN; no COMMIT follows it.
+    const order = queries.map((q) => q.text.trim());
+    const begin = order.indexOf('BEGIN ISOLATION LEVEL SERIALIZABLE');
+    expect(begin).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('ROLLBACK', begin)).toBeGreaterThan(begin);
+    expect(order.indexOf('COMMIT', begin)).toBe(-1);
+  });
+
+  it('never writes the JSONB wallet', async () => {
+    rules = ledgerRules();
+    await purchaseItem('amy', 'hat-red', false, 'ord-9');
+    expect(queries.some((q) => /SET wallet = /i.test(q.text))).toBe(false);
   });
 });
