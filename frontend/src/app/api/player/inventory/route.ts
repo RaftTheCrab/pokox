@@ -8,7 +8,30 @@ import {
   readInventory,
   readWallet,
   writeInventory,
+  type PurchaseRefusal,
 } from '@/lib/server/store';
+
+/** GAME-08/C1 refusal codes → HTTP status + user-facing message (routes own
+ * HTTP; the store owns the refusal ladder). */
+function purchaseRefusalResponse(error: PurchaseRefusal | undefined): [number, string] {
+  switch (error) {
+    case 'already_owned':
+      return [409, 'You already own this item.'];
+    case 'not_cosmetic':
+      return [400, 'Only cosmetics can be purchased.'];
+    case 'grants_power':
+      return [400, 'Gameplay items cannot be purchased with Pokoins.'];
+    case 'bad_price':
+      return [400, 'This item cannot be purchased.'];
+    case 'missing_developer':
+      return [500, 'Item is missing a creator account.'];
+    case 'unknown_item':
+      return [404, 'Item not found.'];
+    case 'insufficient':
+    default:
+      return [400, 'Insufficient Pokoins balance.'];
+  }
+}
 
 export async function GET() {
   const session = await getServerSession();
@@ -32,7 +55,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 });
   }
 
-  let body: { action?: unknown; itemId?: unknown } = {};
+  let body: { action?: unknown; itemId?: unknown; orderId?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -44,16 +67,21 @@ export async function POST(req: Request) {
   if (!item) {
     return NextResponse.json({ error: 'Item not found.' }, { status: 404 });
   }
+  // Stable order id across client retries (ECO-02): a retried acquire with the
+  // same orderId posts once and returns the original outcome.
+  const orderId = typeof body.orderId === 'string' && body.orderId.length > 0 ? body.orderId : undefined;
 
   const username = session.username;
   const autoEquip = item.category === 'Accessories' || item.category === 'Clothing';
 
   if (body.action === 'acquire') {
-    // The whole purchase is one DB transaction in the store: balance check,
-    // debit, ledger append, and inventory merge commit together or not at all.
-    const outcome = await purchaseItem(username, item.id, item.name, item.pricePokoins, autoEquip);
+    // One SERIALIZABLE DB transaction in the store: catalogue validation,
+    // refusal ladder, ledger post, and the equip merge commit together or
+    // not at all.
+    const outcome = await purchaseItem(username, item.id, autoEquip, orderId);
     if (!outcome.ok) {
-      return NextResponse.json({ error: 'Insufficient Pokoins balance.' }, { status: 400 });
+      const [status, message] = purchaseRefusalResponse(outcome.error);
+      return NextResponse.json({ error: message }, { status });
     }
   } else if (body.action === 'toggleEquip') {
     const inv = await readInventory(username);

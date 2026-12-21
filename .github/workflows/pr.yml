@@ -49,3 +49,72 @@ jobs:
         # Shell-expanded file list: some node --test builds resolve a
         # directory argument as a module instead of discovering in it.
         run: node --test backend/workers/control/tests/*.test.ts
+
+  # OD-4 P5 D1: the portal's economy posts through the conserved ledger, so
+  # the reconciliation queries (per-tx SUM(delta) == 0, served balance ==
+  # SUM(delta), wallet-cutover rehearsal) gate on a real seeded Postgres per
+  # plan-21 — migration up + reconciliation before merge. The unit suites run
+  # in the same job: they are hermetic, the integration suite self-skips
+  # without POKOX_PG_URI.
+  node-portal:
+    name: Node portal tests (Postgres)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ubuntu
+          POSTGRES_PASSWORD: ubuntu
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ubuntu -d app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out PokoX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Apply backend migrations (BAK-01)
+        run: backend/storage/postgres/migrate.sh
+        env:
+          DB_URL: postgres://ubuntu:ubuntu@localhost:5432/app
+
+      - name: Install portal dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Run portal tests (unit + DB-backed integration)
+        working-directory: frontend
+        run: npx vitest run
+        env:
+          # sslmode=disable: the service container speaks plain Postgres.
+          POKOX_PG_URI: postgres://ubuntu:ubuntu@localhost:5432/app?sslmode=disable
+
+      # OD-4 P5 D2: the Exchange contract trades through the real control-plane
+      # routes against the same service DB and reconciles ledger_entries after
+      # each operation. The control-plane source stays dependency-free; only
+      # this DB-backed suite installs pg. The hermetic node-control-plane job
+      # also picks the file up, where it self-skips without POKOX_PG_URI.
+      - name: Install control-plane exchange test dependencies
+        working-directory: backend/workers/control
+        run: npm ci --no-audit --no-fund
+
+      - name: Run exchange contract tests (real routes, seeded DB)
+        run: node --test backend/workers/control/tests/od4_exchange_db.test.ts
+        env:
+          POKOX_PG_URI: postgres://ubuntu:ubuntu@localhost:5432/app?sslmode=disable
