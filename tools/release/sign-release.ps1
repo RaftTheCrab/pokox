@@ -1,4 +1,4 @@
-<#
+﻿<#
 # PokoX release-cut signing (operator machine only).
 #
 # Downloads the artifacts the release-cut workflow attached, verifies the ZIP
