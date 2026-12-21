@@ -24,6 +24,13 @@
 //     JOIN <request_id> [version]
 //       -> "OK JOIN <session> <slot> <version> <nonce> <mac_hex> <tick>"
 //        | "WAKING <slot>" | "QUEUED <position> <eta>" | "ERR <reason>"
+//     LAUNCH <session_id> <slot_id> <game_id> <word_key> <issued_at>
+//            <expires_at> <mac_hex>
+//       -> "OK LAUNCH" | "ERR <reason>"
+//       (P6 D3: the control-plane launch ticket — the matchmake reply's
+//        fields and MAC verbatim. Required before JOIN when the host runs
+//        with a control plane; the MAC verifies against the shared ticket
+//        secret, so only a control-plane-issued ticket can seat a session)
 //     LEAVE             -> "OK LEAVE" | "ERR not-joined"
 //     RECONNECT <session> <nonce>
 //       -> "OK RECONNECT <session> <slot> <version> <nonce> <mac_hex> <resume>"
@@ -68,6 +75,7 @@
 #include "poko/net/udp_echo.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -76,6 +84,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -140,6 +149,12 @@ struct HostConfig {
   std::uint32_t sign_in_window_sec = 300;     // failure-counting window (wall clock)
   std::uint32_t sign_in_cooldown_sec = 900;   // lockout duration after tripping
   std::uint32_t sign_in_ip_max_failures = 30; // failures per IP per window; 0 = off
+  // P6 D3 (P0-6): when true, a JOIN seats no session until the peer has
+  // presented a control-plane launch ticket (LAUNCH) whose truncated HMAC —
+  // keyed by the shared ticket secret, the same key the control plane's
+  // signLaunchTicket uses — verifies and has not expired. Off by default:
+  // the standalone/local host has no control plane to issue tickets.
+  bool require_launch_ticket = false;
 };
 
 struct Outgoing {
@@ -156,6 +171,15 @@ inline constexpr std::size_t kMaxChatChars = 256;
 // after the verb (the CHAT precedent). Tokens over this bound are refused,
 // never parsed.
 inline constexpr std::size_t kMaxSignInTokenChars = 4096;
+
+// P6 D3 (P0-6): the control-plane launch ticket, host side. The MAC is the
+// control plane's signLaunchTicket verbatim — HMAC-SHA256 over the canonical
+// ticket text, truncated to 8 bytes, lowercase hex on the wire — and the TTL
+// matches the matchmake route's 30 s. Like SIGNIN, LAUNCH parses the raw
+// remainder after the verb: one ticket field exceeds the tokenizer's caps.
+inline constexpr std::size_t kMaxLaunchFieldChars = 128;
+inline constexpr std::size_t kLaunchMacHexChars = 16; // 8-byte truncated HMAC
+inline constexpr std::uint64_t kLaunchTicketTtlSec = 30;
 
 // P3 D1: presence refresh cadence to the control plane, matching the
 // slot-heartbeat period in main.cpp.
@@ -212,6 +236,11 @@ public:
     }
     if (!cfg_.rule_source.empty()) {
       (void)rule_runner_.load(cfg_.rule_source);
+    }
+    if (cfg_.require_launch_ticket && !cfg_.unix_now) {
+      // P6 D3: fail closed at construction — launch-ticket expiry cannot be
+      // enforced without wall time, so the configuration is unusable.
+      throw std::runtime_error("require_launch_ticket needs unix_now");
     }
     field_player_slot_.assign(cfg_.schema.fields.size() + 1, 0); // id 0: no field
     for (std::size_t i = 0; i < cfg_.schema.fields.size(); ++i) {
@@ -462,6 +491,7 @@ private:
     std::uint32_t out_seq = 1;
     std::string queued_request_id; // present while queued
     bool subscribed = false;       // WATCH: receives CHAT/PRESENCE fan-out
+    std::string launch_session_id; // P6 D3: verified control-plane ticket (empty = none)
   };
 
   // One queued chat message, attributed at accept time (the sender's own
@@ -617,6 +647,88 @@ private:
     }
   }
 
+  // P6 D3 (P0-6): the control-plane launch ticket. The wire form is
+  // `LAUNCH <session_id> <slot_id> <game_id> <word_key> <issued_at>
+  // <expires_at> <mac_hex>` — the matchmake reply's fields and MAC
+  // verbatim. The MAC is the control plane's signLaunchTicket: HMAC-SHA256
+  // over the canonical ticket text keyed by the shared ticket secret,
+  // truncated to 8 bytes. A valid ticket binds this peer (expiry checked
+  // against unix_now); a forged, tampered or expired one is refused and
+  // never seats. Residual, accepted: the ticket carries no bearer identity,
+  // so a ticket sniffed within its 30 s TTL could be re-presented by a
+  // second peer — the same plaintext-transport window the game plane
+  // already accepts, closed by TLS at the edge.
+  [[nodiscard]] std::vector<std::uint8_t> handle_launch(const std::string& peer_key, std::string_view raw) {
+    if (!cfg_.require_launch_ticket) return bytes_of("ERR launch-not-required");
+    const auto pit = peers_.find(peer_key);
+    if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
+    if (!cfg_.unix_now) return bytes_of("ERR launch-ticket"); // unreachable: the constructor refuses this config
+
+    // Whitespace-split into exactly seven fields, each length-capped; the
+    // whole remainder is bounded so a flood of junk costs one scan.
+    if (raw.size() > 4 * kMaxLaunchFieldChars) return bytes_of("ERR launch-ticket");
+    std::vector<std::string_view> fields;
+    for (std::string_view rest = raw; !rest.empty();) {
+      const auto b = rest.find_first_not_of(" \t\r\n");
+      if (b == std::string_view::npos) break;
+      rest.remove_prefix(b);
+      const auto e = rest.find_first_of(" \t\r\n");
+      fields.push_back(rest.substr(0, e == std::string_view::npos ? rest.size() : e));
+      if (e == std::string_view::npos) break;
+      rest.remove_prefix(e);
+    }
+    if (fields.size() != 7) return bytes_of("ERR launch-ticket");
+    const auto bounded = [](std::string_view f) { return !f.empty() && f.size() <= kMaxLaunchFieldChars; };
+    for (std::size_t i = 0; i < 4; ++i)
+      if (!bounded(fields[i])) return bytes_of("ERR launch-ticket");
+    const std::string_view session_id = fields[0];
+    const std::string_view game_id = fields[2];
+
+    std::uint64_t issued_at = 0;
+    std::uint64_t expires_at = 0;
+    if (!parse_u64(fields[4], issued_at) || !parse_u64(fields[5], expires_at))
+      return bytes_of("ERR launch-ticket");
+
+    // Expiry first (cheap, before any crypto): the window is exactly the
+    // matchmake TTL and must still be open now.
+    const std::uint64_t now_unix = static_cast<std::uint64_t>(cfg_.unix_now());
+    if (expires_at - issued_at != kLaunchTicketTtlSec || now_unix >= expires_at || issued_at > now_unix)
+      return bytes_of("ERR launch-ticket-expired");
+
+    // The game binding is the host's own: a ticket for any other game never
+    // seats here, whatever its MAC says.
+    if (game_id != cfg_.schema.game_id) return bytes_of("ERR launch-ticket");
+
+    // The MAC: 16 hex chars decoding to the 8-byte truncated HMAC over the
+    // control plane's canonical text, compared in constant time.
+    std::array<std::uint8_t, kLaunchMacHexChars / 2> presented{};
+    if (fields[6].size() != kLaunchMacHexChars) return bytes_of("ERR launch-ticket");
+    for (std::size_t i = 0; i < presented.size(); ++i) {
+      const auto nibble = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+      };
+      const int hi = nibble(fields[6][2 * i]);
+      const int lo = nibble(fields[6][2 * i + 1]);
+      if (hi < 0 || lo < 0) return bytes_of("ERR launch-ticket");
+      presented[i] = static_cast<std::uint8_t>((hi << 4) | lo);
+    }
+    const std::string canonical = std::string("poko-launch 1\n") + std::string(session_id) + '\n' +
+                                  std::string(fields[1]) + '\n' + std::string(game_id) + '\n' +
+                                  std::string(fields[3]) + '\n' + std::to_string(issued_at) + '\n' +
+                                  std::to_string(expires_at) + '\n';
+    const auto key = std::vector<std::uint8_t>(cfg_.ticket_secret.begin(), cfg_.ticket_secret.end());
+    auto mac = net::hmac_sha256(key, reinterpret_cast<const std::uint8_t*>(canonical.data()), canonical.size());
+    mac.resize(net::kHmacBytes);
+    if (!net::constant_time_equal(mac.data(), presented.data(), mac.size()))
+      return bytes_of("ERR launch-ticket");
+
+    pit->second.launch_session_id = std::string(session_id);
+    return bytes_of("OK LAUNCH");
+  }
+
   // OD-2 D2: one failure into each active counter, then the generic reply.
   // A capped peer (per-key, or per-IP when the level is on) gets the same
   // reply — the cap must be indistinguishable from any other refusal (D2-c).
@@ -657,6 +769,10 @@ private:
     if (text.substr(0, verb_end) == "SIGNIN")
       return handle_sign_in(peer_key,
                             verb_end == std::string_view::npos ? std::string_view{} : text.substr(verb_end + 1));
+    // P6 D3: same exception - a launch ticket's fields exceed the caps.
+    if (text.substr(0, verb_end) == "LAUNCH")
+      return handle_launch(peer_key,
+                           verb_end == std::string_view::npos ? std::string_view{} : text.substr(verb_end + 1));
     const auto tok = tokenize(text);
     if (tok.empty()) {
       note_err(HostErrKind::malformed); // whitespace/over-long-token garbage: silence
@@ -678,6 +794,10 @@ private:
       // its ticket, and a queued retry re-serves its position.
       if (p.session_id != 0 && sessions_.count(p.session_id) != 0) return join_reply(p);
       if (!p.queued_request_id.empty()) return queued_reply(p, now_sec);
+
+      // P6 D3 (P0-6): seating requires a verified control-plane launch
+      // ticket when the host runs behind one — a SIGNIN alone never seats.
+      if (cfg_.require_launch_ticket && p.launch_session_id.empty()) return bytes_of("ERR launch-ticket");
 
       return join_new(p, peer_key, std::string(tok[1]), version, now_sec);
     }

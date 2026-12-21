@@ -261,6 +261,8 @@ int main(int argc, char** argv) {
         return 2;
       }
       stats_interval_sec = static_cast<std::uint32_t>(std::strtoul(v.c_str(), nullptr, 10));
+    } else if (arg == "--require-launch-ticket") {
+      cfg.require_launch_ticket = true;
     } else if (arg == "--help" || arg == "-h") {
       std::cout << "usage: pokox_host [--port N] [--ws-port N] [--tick-hz N] [--slots N]"
                    " [--schema file] [--rule file] [--secret S] [--firebase-project P] [--firebase-certs file]"
@@ -360,6 +362,22 @@ int main(int argc, char** argv) {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
         .count();
   };
+  // P6 D3 (P0-6): the launch-ticket gate mirrors $POKO_REQUIRE_LAUNCH_TICKET
+  // the way the cap knobs do, so a deployment turns it on without touching
+  // the command line.
+  if (!cfg.require_launch_ticket) {
+#ifdef _MSC_VER
+    char* env = nullptr;
+    std::size_t env_len = 0;
+    if (_dupenv_s(&env, &env_len, "POKO_REQUIRE_LAUNCH_TICKET") == 0 && env) {
+      cfg.require_launch_ticket = std::string(env) == "1" || std::string(env) == "true";
+      std::free(env);
+    }
+#else
+    if (const char* env = std::getenv("POKO_REQUIRE_LAUNCH_TICKET"))
+      cfg.require_launch_ticket = std::string(env) == "1" || std::string(env) == "true";
+#endif
+  }
 #if defined(POKO_WITH_OPENSSL)
   if (!cfg.firebase_project_id.empty()) {
     if (certs_path.empty()) {
@@ -439,6 +457,11 @@ int main(int argc, char** argv) {
             << (!host.config().firebase_project_id.empty() && host.config().rsa_verify
                     ? "verified Firebase ID tokens (project " + host.config().firebase_project_id + ")"
                     : std::string("DISABLED - every SIGNIN fails closed (configure --firebase-project / $POKO_FIREBASE_PROJECT_ID)"))
+            << "\n";
+  // P6 D3: surface the launch-ticket mode so an operator can tell the seat
+  // gate is active.
+  std::cout << "pokox host: launch tickets: "
+            << (host.config().require_launch_ticket ? std::string("REQUIRED (control-plane matchmake)") : std::string("not required (standalone)"))
             << "\n";
   // OD-2 D2: surface the cap mode so an operator can tell protection is
   // active — peer cap always (nonzero default), IP level on or off.

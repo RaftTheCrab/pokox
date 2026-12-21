@@ -20,6 +20,18 @@ poko_add_queue_addition_test(pokox_economy_trade_trust_test
   server/economy/tests/trade_trust_test.cpp
   server/economy/include)
 
+# P6 D3 (P5 gap 3): the fraud and wash-trade invariants in one dedicated
+# binary — no longer riding the step-up harness. fraud.hpp's CaseBook and
+# make_reversal have compiled definitions, so this links the same libs the
+# step-up harness does instead of the header-only queue-addition helper.
+add_executable(pokox_economy_fraud_test server/economy/tests/fraud_test.cpp)
+target_include_directories(pokox_economy_fraud_test PRIVATE server/economy/include server/mod/include)
+target_compile_features(pokox_economy_fraud_test PRIVATE cxx_std_20)
+set_target_properties(pokox_economy_fraud_test PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(pokox_economy_fraud_test PRIVATE poko_mod_hash_key poko_mod_audit poko_economy_reversal)
+add_test(NAME pokox_economy_fraud_test COMMAND pokox_economy_fraud_test)
+set_tests_properties(pokox_economy_fraud_test PROPERTIES TIMEOUT 30)
+
 # MOD-10: per-game moderation trust score.
 poko_add_queue_addition_test(pokox_mod_game_trust_test
   server/mod/tests/unit/game_trust_test.cpp
