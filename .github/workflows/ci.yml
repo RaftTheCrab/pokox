@@ -6,17 +6,33 @@ name: Build and test
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      # P6 D7: the MSVC job is path-filtered at the caller (pr.yml gates it
+      # on C++-touching PRs). The reusable-call surface has no paths filter
+      # of its own, so the caller decides; every existing caller keeps the
+      # Linux-only default.
+      with-windows-msvc:
+        description: Also build and test the Windows-only targets (MSVC)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-and-test-${{ github.workflow }}-${{ github.ref }}
+  # The input suffix keeps the two pr.yml calls (Linux gate, MSVC job) from
+  # sharing one group and cancelling each other.
+  group: build-and-test-${{ github.workflow }}-${{ github.ref }}-${{ inputs.with-windows-msvc }}
   cancel-in-progress: true
 
 jobs:
+  # The three Linux jobs run only when the caller did not ask for the MSVC
+  # job: pr.yml's windows-msvc call passes with-windows-msvc=true and would
+  # otherwise rebuild the same Linux matrix a second time.
   linux-nodeps:
     name: Linux GCC (dependency-free)
+    if: ${{ !inputs.with-windows-msvc }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -51,6 +67,7 @@ jobs:
   # full suite — host, identity and the e2e — with the real RSA layer.
   linux-openssl:
     name: Linux GCC (OpenSSL)
+    if: ${{ !inputs.with-windows-msvc }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -168,3 +185,59 @@ jobs:
         run: |
           echo "visual_output_verified=false (CI renders on a software rasterizer; hardware acceptance is the documented manual gate, see engine/rhi/README.md)"
           xvfb-run -a ctest --test-dir build-ci-render --output-on-failure --no-tests=error -R "pokox_scene"
+
+  # P6 D7: the shipped platform is Windows, and until now nothing in CI
+  # compiled the Windows-only targets — poko_client_token_vault (CLI-02),
+  # poko_client_update_manifest (CLI-01), poko_publish_signing and
+  # poko_publish_tool (PUB-01) and the PUB-03/PUB-04 publishing gates are all
+  # `if(WIN32)`-gated in CMakeLists.txt, so Linux CI never saw them. This job
+  # builds the same Debug configuration as linux-nodeps on windows-latest,
+  # where those targets exist, and runs their ctest entries. It is
+  # path-filtered at the callers: pr.yml triggers it only when a PR touches
+  # engine/, client/, server/, studio/, mute/, tools/, CMakeLists.txt or
+  # vcpkg.json, so portal- and docs-only PRs do not pay Windows runner
+  # minutes (docs/plan/33-ci-coverage-and-cost.md has the priced rationale).
+  # The dependency-free flag set keeps vcpkg/DiligentCore out of the job —
+  # the render stack stays a Linux-only gate, as before.
+  windows-msvc:
+    name: Windows MSVC (dependency-free)
+    if: ${{ inputs.with-windows-msvc }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out PokoX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Puts cl.exe on PATH for the Ninja generator (windows-latest's default
+      # shell does not have the MSVC environment).
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+
+      - name: Install Ninja
+        run: choco install ninja
+
+      - name: Configure
+        run: >
+          cmake -S . -B build-ci-msvc -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DBUILD_TESTING=ON
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DPOKO_IMGUI=OFF
+          -DPOKO_DEBUG=OFF
+          -DPOKO_D3D12=OFF
+
+      # -k 0 keeps Ninja going past the first failure, so one run reports
+      # every compile error instead of one per run.
+      - name: Build
+        run: cmake --build build-ci-msvc --parallel 2 -- -k 0
+
+      # -E excludes the live wss probe: it dials the production
+      # wss://raftthecrab-pokox.hf.space endpoint, and a per-PR gate must not
+      # depend on a live external service (it self-registers on WIN32; the
+      # Linux jobs never build it because they lack a TLS backend). Every
+      # other test in the suite is local or self-skipping without env.
+      - name: Run tests
+        run: ctest --test-dir build-ci-msvc --output-on-failure --no-tests=error -E "pokox_wss_live_probe"
