@@ -1976,6 +1976,17 @@ endif()
 add_test(NAME pokox_host_test COMMAND pokox_host_test)
 set_tests_properties(pokox_host_test PROPERTIES TIMEOUT 15)
 
+# P6 D1: the rate limiter the host's hot-path log lines obey — budget holds
+# under flood, overflow summarized once per interval roll.
+add_executable(pokox_host_rate_limit_test
+  server/host/tests/unit/rate_limited_log_test.cpp)
+target_include_directories(pokox_host_rate_limit_test
+  PRIVATE server/host/include)
+target_compile_features(pokox_host_rate_limit_test PRIVATE cxx_std_20)
+set_target_properties(pokox_host_rate_limit_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_host_rate_limit_test COMMAND pokox_host_rate_limit_test)
+set_tests_properties(pokox_host_rate_limit_test PROPERTIES TIMEOUT 15)
+
 # DEMO-03: the WebSocket plane — RFC 6455 handshake helpers, the host-side
 # listener and the client's control-plane session, checked over loopback.
 add_executable(pokox_net_ws_handshake_test server/net/tests/unit/ws_handshake_test.cpp)
@@ -2122,6 +2133,46 @@ if(POKO_WITH_OPENSSL)
   add_test(NAME pokox_two_client_e2e
     COMMAND pokox_two_client_e2e $<TARGET_FILE:pokox_host>)
   set_tests_properties(pokox_two_client_e2e PROPERTIES TIMEOUT 120)
+endif()
+
+# P6 D1: the host's own logging under load — the per-datagram print is gone,
+# structured lines obey their per-second budget with the overflow summarized,
+# and the periodic snapshot line carries the expected shape. Needs only the
+# host binary and a loopback UDP socket, so it runs in every CI matrix.
+add_executable(pokox_host_log_e2e
+  server/host/tests/e2e/host_log_e2e.cpp)
+target_include_directories(pokox_host_log_e2e
+  PRIVATE server/net/include)
+target_compile_features(pokox_host_log_e2e PRIVATE cxx_std_20)
+set_target_properties(pokox_host_log_e2e PROPERTIES CXX_EXTENSIONS OFF)
+if(WIN32)
+  target_link_libraries(pokox_host_log_e2e PRIVATE ws2_32)
+endif()
+add_test(NAME pokox_host_log_e2e
+  COMMAND pokox_host_log_e2e $<TARGET_FILE:pokox_host>)
+set_tests_properties(pokox_host_log_e2e PROPERTIES TIMEOUT 60)
+
+# P6 D2: the load bot fleet — N concurrent SessionClients doing join → steady
+# INPUT/SNAP play → leave/reconnect against real pokox_host processes on
+# loopback, reading the D1 stats snapshot's tick histogram from the host logs
+# and asserting the plan targets (p99 tick < 20 ms at 20 CCU/slot, 30 Hz).
+# The ctest entry is the per-PR soak (locked budget: 1 host, 20 bots, 60 s
+# steady — ~2 CI minutes); the multi-process ≥100-session loopback run is the
+# same binary with --hosts P, run once for the RC (backend/tests/load/README.md).
+# Like the two-client e2e, sign-in needs the RSA layer, so the target exists
+# only in a POKO_WITH_OPENSSL build.
+if(POKO_WITH_OPENSSL)
+  add_executable(pokox_load_bots
+    backend/tests/load/bot_fleet.cpp)
+  target_include_directories(pokox_load_bots
+    PRIVATE server/host/tests/e2e server/net/include server/identity/include
+            server/identity/tests)
+  target_link_libraries(pokox_load_bots PRIVATE poko_client_control OpenSSL::Crypto)
+  target_compile_features(pokox_load_bots PRIVATE cxx_std_20)
+  set_target_properties(pokox_load_bots PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_load_soak
+    COMMAND pokox_load_bots $<TARGET_FILE:pokox_host>)
+  set_tests_properties(pokox_load_soak PROPERTIES TIMEOUT 240)
 endif()
 
 add_executable(pokox_matchmaker_match_queue_test
@@ -2563,6 +2614,16 @@ if(BUILD_TESTING)
   set_tests_properties(pokox_pkui_pass_test PROPERTIES TIMEOUT 15)
 endif()
 
+# D4 (OD-5) — vendored verify-only Ed25519 (public-domain TweetNaCl subset)
+# under third_party/ed25519. The client is dependency-free by design; the
+# verification-only trim keeps the audit surface small. Linked by the client
+# scene-delivery path and the Studio publish CLI (receipt check).
+add_library(poko_ed25519_verify STATIC
+  third_party/ed25519/tweetnacl_verify.c)
+target_include_directories(poko_ed25519_verify
+  PUBLIC third_party/ed25519)
+set_target_properties(poko_ed25519_verify PROPERTIES LINKER_LANGUAGE C)
+
 # Studio authoring pipeline: UIMaker hot-reload + ProjectPublisher (.pkx + PKUI -> Control Plane).
 add_library(poko_studio_pipeline STATIC
   studio/windows/uimaker/src/uimaker_session.cpp
@@ -2573,7 +2634,8 @@ target_include_directories(poko_studio_pipeline PUBLIC
 target_compile_features(poko_studio_pipeline PUBLIC cxx_std_20)
 set_target_properties(poko_studio_pipeline PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(poko_studio_pipeline PUBLIC
-  poko_studio_min poko_studio_ui_document poko_client_control poko_json)
+  poko_studio_min poko_studio_ui_document poko_client_control poko_json
+  poko_ed25519_verify)
 
 if(BUILD_TESTING)
   add_executable(pokox_studio_pipeline_test
@@ -2775,7 +2837,7 @@ target_include_directories(poko_client_scene_delivery
 target_compile_features(poko_client_scene_delivery PUBLIC cxx_std_20)
 set_target_properties(poko_client_scene_delivery PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(poko_client_scene_delivery PUBLIC
-  poko_client_control poko_json)
+  poko_client_control poko_json poko_ed25519_verify)
 
 add_executable(pokox_scene_delivery_probe
   client/windows/bridge/tools/scene_delivery_probe.cpp)
@@ -2796,6 +2858,18 @@ if(BUILD_TESTING)
   add_test(NAME pokox_client_scene_delivery_test
     COMMAND pokox_client_scene_delivery_test)
   set_tests_properties(pokox_client_scene_delivery_test PROPERTIES TIMEOUT 30)
+
+  # D4 (OD-5) — Ed25519 known-answer tests for the vendored verify-only
+  # implementation: RFC 8032 vectors, an OpenSSL-signed cross-check, and
+  # tamper refusals.
+  add_executable(pokox_ed25519_verify_test
+    third_party/ed25519/tests/ed25519_verify_test.cpp)
+  target_link_libraries(pokox_ed25519_verify_test PRIVATE poko_ed25519_verify)
+  target_compile_features(pokox_ed25519_verify_test PRIVATE cxx_std_20)
+  set_target_properties(pokox_ed25519_verify_test PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_ed25519_verify_test
+    COMMAND pokox_ed25519_verify_test)
+  set_tests_properties(pokox_ed25519_verify_test PROPERTIES TIMEOUT 15)
 endif()
 
 # DEMO-PROJ: script handles projected onto the scene entities the renderer draws.

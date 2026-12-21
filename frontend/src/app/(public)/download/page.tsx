@@ -6,6 +6,9 @@ import { useEffect, useState } from 'react';
 interface ArtifactInfo {
   url: string | null;
   sha256: string | null;
+  // D4: base64 minisign-compatible Ed25519 signature over the artifact
+  // (PokoX-Win64.zip.minisig's signature line), when the release is signed.
+  signature: string | null;
 }
 
 interface DownloadsManifest {
@@ -47,6 +50,13 @@ export default function DownloadPage() {
     } catch {
       // ignore
     }
+  }
+
+  // D4: the verify command a player runs after downloading — the same
+  // minisign flow the release tools document (tools/release/README.md).
+  function verifyCommand(artifact: ArtifactInfo | undefined, file: string) {
+    if (!artifact?.signature) return null;
+    return `minisign -V -p pokox-release.pub -m ${file}`;
   }
 
   return (
@@ -162,6 +172,17 @@ export default function DownloadPage() {
             </div>
           )}
 
+          {clientArtifact?.signature && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: '0.7rem', fontFamily: 'monospace', color: 'var(--poko-text-dim)' }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                Signature: {clientArtifact.signature}
+              </span>
+              <button type="button" onClick={() => copyHash('client-sig', clientArtifact.signature!)} className="poko-btn poko-btn-ghost" style={{ height: 22, padding: '0 0.45rem', fontSize: '0.6875rem' }}>
+                {copiedKey === 'client-sig' ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => handleDownload(clientArtifact, `PokoX (${platform})`)}
@@ -210,6 +231,17 @@ export default function DownloadPage() {
             </div>
           )}
 
+          {studioArtifact?.signature && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: '0.7rem', fontFamily: 'monospace', color: 'var(--poko-text-dim)' }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                Signature: {studioArtifact.signature}
+              </span>
+              <button type="button" onClick={() => copyHash('studio-sig', studioArtifact.signature!)} className="poko-btn poko-btn-ghost" style={{ height: 22, padding: '0 0.45rem', fontSize: '0.6875rem' }}>
+                {copiedKey === 'studio-sig' ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => handleDownload(studioArtifact, 'Poko Studio')}
@@ -220,6 +252,41 @@ export default function DownloadPage() {
           </button>
         </section>
       </div>
+
+      {clientArtifact?.signature && (
+        <section
+          className="poko-card"
+          style={{ padding: '1.25rem 1.5rem', marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}
+        >
+          <h3 style={{ margin: 0, fontSize: '0.9375rem', fontWeight: 700 }}>Verify your download</h3>
+          <p style={{ margin: 0, color: 'var(--poko-text-muted)', fontSize: '0.8125rem', lineHeight: 1.6 }}>
+            Compare the SHA-256 hash above against <code>SHA256SUMS</code> attached to the
+            release, then verify the minisign-compatible Ed25519 signature against the
+            PokoX release public key (committed in the repo at{' '}
+            <code>tools/release/pokox-release.pub</code>):
+          </p>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <code style={{ fontSize: '0.75rem', color: 'var(--poko-text)' }}>
+              {verifyCommand(clientArtifact, platform === 'windows' ? 'PokoX-Win64.zip' : 'app-release.apk')}
+            </code>
+            <button
+              type="button"
+              onClick={() => copyHash('client-verify', verifyCommand(clientArtifact, platform === 'windows' ? 'PokoX-Win64.zip' : 'app-release.apk')!)}
+              className="poko-btn poko-btn-ghost"
+              style={{ height: 22, padding: '0 0.45rem', fontSize: '0.6875rem' }}
+            >
+              {copiedKey === 'client-verify' ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <p style={{ margin: 0, color: 'var(--poko-text-muted)', fontSize: '0.8125rem', lineHeight: 1.6 }}>
+            PokoX does not sign its Windows binaries with Authenticode for V1, so Windows
+            SmartScreen may show an <em>&quot;Unknown publisher&quot;</em> warning — that is expected.
+            The SHA-256 checksums plus the Ed25519 release signature above are the
+            verification path; the in-game client additionally verifies every content
+            manifest against a built-in release key before loading anything.
+          </p>
+        </section>
+      )}
     </main>
   );
 }
