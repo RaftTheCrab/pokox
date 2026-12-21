@@ -68,11 +68,14 @@ jobs:
           -DPOKO_DEBUG=OFF
           -DPOKO_D3D12=OFF
 
+      # pokox_studio_min must be built here: its install(TARGETS) rule puts it
+      # in the demo ZIP, and nothing else links the exe, so a build list
+      # without it makes CPack fail on the missing file.
       - name: Build demo targets
         shell: bash
         run: >-
           cmake --build build-release --config Release --parallel
-          --target pokox_demo_window pokox pokox_host
+          --target pokox_demo_window pokox pokox_host pokox_studio_min
 
       - name: Package (CPack ZIP)
         shell: bash
