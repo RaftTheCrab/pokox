@@ -21,6 +21,14 @@ export interface ControlPlaneConfig {
   d1SchemaDir: string;
   ticketSecret: string;
   /**
+   * D4 (OD-5): the release-record signing secret (Ed25519 seed material).
+   * Independent of the ticket secret on purpose — one secret's compromise
+   * must not forge release records (and vice versa). Falls back to the
+   * ticket secret (still domain-separated through the seed KDF) only for
+   * tests and dev boots; production sets POKO_RELEASE_SECRET.
+   */
+  releaseSecret?: string;
+  /**
    * Injectable clock for the rate-limit windows (unix ms), matching
    * PresenceTtlStore's injected-clock pattern; defaults to the real time.
    */
@@ -687,10 +695,12 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         const releaseStatus = releaseStatusFor(review);
         const goesLive = releaseStatus === 'published';
 
-        // D3: a real signature over word_key + manifest_cid keyed by the
-        // registry-held secret — the plaintext developer id was a tag, not
-        // a signature. Consumers recompute the HMAC and compare.
-        const devSig = signReleaseRecord(cfg.ticketSecret, wordKey, manifestCid);
+        // D4 (OD-5): the release-record signature is a real Ed25519 signature
+        // under the release secret — independent of the ticket secret —
+        // verifiable client-side against the committed trust anchor
+        // (third_party/ed25519/poko_release_anchor.h). registry_sig stays an
+        // HMAC under the ticket secret: it attests the registry's own write.
+        const devSig = signReleaseRecord(cfg.releaseSecret ?? cfg.ticketSecret, wordKey, manifestCid);
         const regSig = createHmac('sha256', cfg.ticketSecret).update(wordKey).digest();
 
         db.exec('BEGIN');
@@ -1278,6 +1288,24 @@ if (isEntrypoint) {
   }
   const secret = boot.secret;
 
+  // D4 (OD-5): the release-record Ed25519 key comes from its own secret.
+  // Without it the release key derives from the ticket secret — the shared
+  // root the spec's P0-1 fix is meant to cut — so say so loudly; only dev
+  // boots are allowed to run that way.
+  const releaseSecret = (process.env.POKO_RELEASE_SECRET ?? '').trim();
+  if (!releaseSecret) {
+    if (process.env.POKOX_DEV_MODE === '1') {
+      console.error(
+        'warning: no POKO_RELEASE_SECRET — release records are signed under the ticket secret (dev mode only)',
+      );
+    } else {
+      console.error(
+        'error: no POKO_RELEASE_SECRET. Set it to start (or POKOX_DEV_MODE=1 for the local dev default).',
+      );
+      process.exit(2);
+    }
+  }
+
   // Exchange wiring (OD-4 P5 D2): pg is imported lazily so a dependency-free
   // local run without POKOX_PG_URI still boots — the exchange routes then
   // answer 503 (fail closed). A broken pg install is logged loudly, never
@@ -1311,6 +1339,9 @@ if (isEntrypoint) {
     r2Dir: join(dataDir, 'r2'),
     d1SchemaDir: d1Dir,
     ticketSecret: secret,
+    // D4: the release-record signing key. Dev mode falls back to the ticket
+    // secret; production requires the dedicated POKO_RELEASE_SECRET (above).
+    releaseSecret: releaseSecret || undefined,
     // D4: the ops read path is wired only when a moderation DSN exists;
     // otherwise the routes answer 503 fail-closed. The moderation stores
     // (backend `cases`, portal.moderation_events) share the portal's
