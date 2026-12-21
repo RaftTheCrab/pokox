@@ -25,6 +25,49 @@ jobs:
     name: Linux GCC (dependency-free)
     uses: ./.github/workflows/ci.yml
 
+  # P6 D7: the MSVC job compiles the Windows-only targets (token vault,
+  # update manifest, publish signing, publishing gates) that every Linux job
+  # skips via `if(WIN32)`. windows-latest runners cost real minutes, so the
+  # job is path-filtered: it runs only when a PR touches C++ sources, the
+  # build graph, or the tools that produce them. Portal (frontend/),
+  # control-plane (backend/) and docs edits cannot break an MSVC build and
+  # skip it — an unconditional Windows job would roughly triple per-PR
+  # minutes for those PRs (docs/plan/33-ci-coverage-and-cost.md). The filter
+  # is its own tiny job because a reusable-call job cannot run filter steps
+  # of its own; dorny/paths-filter resolves pull_request changed files via
+  # the API, so no checkout is needed here.
+  msvc-paths:
+    name: MSVC path filter
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      msvc-relevant: ${{ steps.filter.outputs.msvc }}
+    steps:
+      - name: Filter changed paths
+        uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36 # v3.0.2
+        id: filter
+        with:
+          filters: |
+            msvc:
+              - 'engine/**'
+              - 'client/**'
+              - 'server/**'
+              - 'studio/**'
+              - 'mute/**'
+              - 'tools/**'
+              - 'third_party/**'
+              - 'CMakeLists.txt'
+              - 'vcpkg.json'
+              - '.github/workflows/ci.yml'
+
+  windows-msvc:
+    name: Windows MSVC (dependency-free)
+    needs: msvc-paths
+    if: ${{ needs.msvc-paths.outputs.msvc-relevant == 'true' }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      with-windows-msvc: true
+
   # OD-2 D1-e: the control-plane 401/429 contract tests only gate if a
   # workflow runs them. Zero dependencies — node --test with type stripping
   # (Node >= 22 for node:sqlite), seconds not minutes, in parallel with the

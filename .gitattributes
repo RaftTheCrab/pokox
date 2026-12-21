@@ -5,3 +5,8 @@
 /mute/tests/fixtures/golden/*.expr -text
 /mute/tests/fixtures/golden/*.ast text eol=lf
 /mute/tests/fixtures/golden/*.value text eol=lf
+# MUT-55 lock fixtures and the pinned generated XID table are byte-compared
+# by tests reading in binary mode; CRLF on checkout breaks them (surfaced by
+# the P6 D7 MSVC job, docs/plan/33-ci-coverage-and-cost.md).
+/mute/tests/fixtures/mut55_sample/** -text
+/mute/src/lexer/unicode_xid.hpp -text
