@@ -52,6 +52,13 @@ export default function DownloadPage() {
     }
   }
 
+  // D4: the verify command a player runs after downloading — the same
+  // minisign flow the release tools document (tools/release/README.md).
+  function verifyCommand(artifact: ArtifactInfo | undefined, file: string) {
+    if (!artifact?.signature) return null;
+    return `minisign -V -p pokox-release.pub -m ${file}`;
+  }
+
   return (
     <main style={{ maxWidth: 940, margin: '2rem auto', padding: '0 1.25rem' }}>
       <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
