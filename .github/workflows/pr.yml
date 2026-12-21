@@ -44,7 +44,7 @@ jobs:
       msvc-relevant: ${{ steps.filter.outputs.msvc }}
     steps:
       - name: Filter changed paths
-        uses: dorny/paths-filter@de90cc6fb2fc8ed7dfd3504cea0d0bbc0ad0c96c # v3.0.2
+        uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36 # v3.0.2
         id: filter
         with:
           filters: |
