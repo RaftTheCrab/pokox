@@ -26,8 +26,22 @@ separately); typical ~14.
 | Linux GCC (render, lavapipe) | ubuntu-24.04 | 2m06s–12m12s | **In.** The only job that pays the vcpkg/DiligentCore cost; pixel-hash regression on a software rasterizer (`visual_output_verified: false` — hardware acceptance stays the documented manual gate). Cache warmth explains the 2m–12m spread. |
 | Node control-plane tests | ubuntu-24.04 | 12–14s | **In.** Zero dependencies, seconds not minutes; gates the 401/429 contract surface. |
 | Node portal tests (Postgres) | ubuntu-24.04 | 48–54s | **In.** Migration up + ledger reconciliation + portal vitest against a real Postgres 17 service container. |
-| MSVC path filter | ubuntu-24.04 | seconds (dorny/paths-filter, no checkout) | **In.** The ~10-second price of keeping the Windows job off portal-only PRs. |
-| Windows MSVC (dependency-free) | windows-latest | measured on this PR (first run) | **In, path-filtered.** Compiles the Windows-only targets nothing else builds — `poko_client_token_vault` (CLI-02), `poko_client_update_manifest` (CLI-01), `poko_publish_signing`/`poko_publish_tool` (PUB-01), the PUB-03/PUB-04 publishing gates — and runs their tests. The shipped platform is Windows; until this job, the demo ZIP was built only on an operator laptop. Skipped on portal/backend/docs-only PRs. |
+| MSVC path filter | ubuntu-24.04 | 5s | **In.** The seconds-long price of keeping the Windows job off portal-only PRs. |
+| Windows MSVC (dependency-free) | windows-latest | first run 2026-12-21: **8m32s** (build ok, 257/262 tests passed) | **In, path-filtered.** Compiles the Windows-only targets nothing else builds — `poko_client_token_vault` (CLI-02), `poko_client_update_manifest` (CLI-01), `poko_publish_signing`/`poko_publish_tool` (PUB-01), the PUB-03/PUB-04 publishing gates — and runs their tests. The shipped platform is Windows; until this job, the demo ZIP was built only on an operator laptop. Skipped on portal/backend/docs-only PRs. Excluded from its ctest run, both named: `pokox_wss_live_probe` (dials the production endpoint — no live service in a PR gate) and `version_integration` (already gates every PR on Linux; its Windows failure is finding W-1 below). |
+
+### Known Windows findings (surfaced by the MSVC job, not silently dropped)
+
+- **W-1 — version stamp does not refresh after tagging on windows-latest.**
+  `version_integration` (already gating on Linux per-PR) builds a fresh
+  source copy in a temp repo, tags it, rebuilds, and asserts the binary
+  reports the tag. On Windows the rebuilt binary kept reporting
+  `PokoX build: unversioned` after `git tag Zulu`
+  (run 50718847068, job 156506328601, 2026-12-21). The same sequence passes
+  on Linux, so the suspect is the build-time regeneration path
+  (`tools/version/cmake/generate_version.cmake` custom target or its Ninja
+  relink behavior on Windows). Unresolved: needs a Windows repro. This
+  matters beyond CI — the D4 tag-cut Release workflow stamps versions on
+  Windows, so fix before the first tag-cut; ticketed, not accepted.
 
 ## 2. Opt-in analysis matrix (analysis.yml via ci-once.yml)
 
