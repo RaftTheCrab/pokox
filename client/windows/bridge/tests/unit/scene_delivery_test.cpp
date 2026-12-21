@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -26,6 +27,32 @@ namespace {
 using poko::shell::DeliveredScene;
 using poko::shell::SceneDelivery;
 using poko::shell::SceneDeliveryError;
+
+// D4 test anchor and signature: the RFC 8032 §7.1 TEST 1 public key, with a
+// signature over this test's exact signed text (word_key "aa" → 0xaa, then
+// "man:" + the arena bundle's CID) generated with Node's OpenSSL-backed
+// crypto.sign. The production SceneDelivery uses the committed trust anchor;
+// tests inject this key through the constructor.
+constexpr const char* kTestAnchorHex =
+    "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+// Valid over word_key 0xaa + "man:" + sha256(assets/scenes/arena_demo.pkx)
+// = e9f7ebeb0629591b3ae464dd6db35cf9fd1c3039e76863359e3b3f80028338c4.
+constexpr const char* kTestSigHex =
+    "e6d242224bbf0c0bcc52b16e50ad8bce94ac52be2e25b304eb49e52d2212f99a"
+    "95682abfc076892a461ea767c2f9cd3d01dc4c812a77a6888495287e3fc22d04";
+
+std::vector<std::uint8_t> test_anchor_bytes() {
+  std::vector<std::uint8_t> out;
+  for (std::size_t i = 0; i < 32; ++i) {
+    auto nibble = [](char c) -> int {
+      if (c >= '0' && c <= '9') return c - '0';
+      return c - 'a' + 10;
+    };
+    out.push_back(static_cast<std::uint8_t>(
+        (nibble(kTestAnchorHex[2 * i]) << 4) | nibble(kTestAnchorHex[2 * i + 1])));
+  }
+  return out;
+}
 
 bool read_all(const std::filesystem::path& path, std::vector<std::uint8_t>& out) {
   std::ifstream in(path, std::ios::binary);
@@ -52,7 +79,8 @@ std::string sha256_hex(const std::vector<std::uint8_t>& bytes) {
 }
 
 // One canned response per route; the routes a test does not register answer
-// 404 — the honest default a missing record or chunk must hit.
+// 404 — the honest default a missing record or chunk must hit. A request
+// counter lets tests prove a route was never fetched.
 struct Route {
   int status = 404;
   std::string body;
@@ -78,6 +106,11 @@ class LoopbackServer {
     routes_[method_and_path] = Route{status, std::move(body)};
   }
 
+  [[nodiscard]] int hits(const std::string& method_and_path) const {
+    const auto it = hits_.find(method_and_path);
+    return it != hits_.end() ? it->second : 0;
+  }
+
  private:
   void serve() {
     while (!stop_.load()) {
@@ -99,6 +132,11 @@ class LoopbackServer {
         const auto sp2 = raw.find(' ', sp1 == std::string::npos ? 0 : sp1 + 1);
         if (sp1 != std::string::npos && sp2 != std::string::npos) {
           key = raw.substr(0, sp1) + " " + raw.substr(sp1 + 1, sp2 - sp1 - 1);  // "METHOD path"
+          {
+            static std::mutex m;
+            std::lock_guard<std::mutex> lock(m);
+            ++hits_[key];
+          }
         }
       }
       const auto it = routes_.find(key);
@@ -119,12 +157,15 @@ class LoopbackServer {
   std::thread thread_;
   std::atomic<bool> stop_{false};
   std::map<std::string, Route> routes_;
+  mutable std::mutex hits_mutex_;
+  std::map<std::string, int> hits_;
 };
 
-std::string manifest_body(const std::string& bundle_cid, const std::string& manifest_json) {
+std::string manifest_body(const std::string& bundle_cid, const std::string& manifest_json,
+                          const std::string& sig_hex = kTestSigHex) {
   std::string out = "{\"game_id\":\"d3\",\"live_word\":\"D3Word\",\"live_generation\":1,";
   out += "\"manifest_cid\":\"" + bundle_cid + "\",\"pkb_hash\":\"h\",";
-  out += "\"min_client_pos\":0,\"word_key\":\"aa\",\"developer_sig\":\"cc\"";
+  out += "\"min_client_pos\":0,\"word_key\":\"aa\",\"developer_sig\":\"" + sig_hex + "\"";
   out += ",\"asset_manifest\":" + manifest_json + "}";
   return out;
 }
@@ -150,7 +191,8 @@ void test_happy_path_verifies_and_stages() {
       std::filesystem::temp_directory_path() / "poko-d3-delivery-happy";
   std::filesystem::remove_all(cache_dir);
 
-  SceneDelivery delivery(client, cache, cache_dir);
+  const auto anchor = test_anchor_bytes();
+  SceneDelivery delivery(client, cache, cache_dir, anchor.data());
   DeliveredScene delivered;
   assert(delivery.fetch_and_verify("D3Word", delivered) == SceneDeliveryError::none);
   assert(delivered.manifest_cid == bundle_cid);
@@ -198,7 +240,8 @@ void test_missing_record_and_missing_chunk_map_to_errors() {
       std::filesystem::temp_directory_path() / "poko-d3-delivery-missing";
   std::filesystem::remove_all(cache_dir);
 
-  SceneDelivery delivery(client, cache, cache_dir);
+  const auto anchor = test_anchor_bytes();
+  SceneDelivery delivery(client, cache, cache_dir, anchor.data());
   DeliveredScene delivered;
   assert(delivery.fetch_and_verify("D3Word", delivered) ==
          SceneDeliveryError::manifest_not_found);
@@ -239,12 +282,68 @@ void test_substituted_chunk_is_refused_at_verify() {
       std::filesystem::temp_directory_path() / "poko-d3-delivery-corrupt";
   std::filesystem::remove_all(cache_dir);
 
-  SceneDelivery delivery(client, cache, cache_dir);
+  const auto anchor = test_anchor_bytes();
+  SceneDelivery delivery(client, cache, cache_dir, anchor.data());
   DeliveredScene delivered;
   assert(delivery.fetch_and_verify("D3Word", delivered) ==
          SceneDeliveryError::chunk_corrupt);
   assert(delivered.pkx_bytes.empty());
   assert(!cache.contains(bundle_cid));
+
+  std::filesystem::remove_all(cache_dir);
+}
+
+void test_tampered_signature_is_refused_before_any_fetch_or_write() {
+  std::vector<std::uint8_t> pkx;
+  assert(read_all(POKO_ARENA_DEMO_PKX_PATH, pkx));
+  const std::string bundle_cid = sha256_hex(pkx);
+
+  // A valid-shaped chunk route exists: if delivery fetched past a failed
+  // signature check, these hits would show it. The criterion is zero fetches
+  // and zero cache writes on tamper.
+  LoopbackServer server;
+  std::string tampered_sig = kTestSigHex;
+  tampered_sig[7] = tampered_sig[7] == 'a' ? 'b' : 'a';  // one hex nibble
+  server.route("GET /v1/games/D3Word/manifest", 200,
+               manifest_body(bundle_cid, "null", tampered_sig));
+  server.route("GET /v1/chunks/" + bundle_cid, 200,
+               std::string(pkx.begin(), pkx.end()));
+
+  poko::client::control::HttpControlClient client("127.0.0.1", server.port());
+  poko::client::ChunkCache cache;
+  const auto cache_dir =
+      std::filesystem::temp_directory_path() / "poko-d4-delivery-tamper";
+  std::filesystem::remove_all(cache_dir);
+
+  const auto anchor = test_anchor_bytes();
+  SceneDelivery delivery(client, cache, cache_dir, anchor.data());
+  DeliveredScene delivered;
+  assert(delivery.fetch_and_verify("D3Word", delivered) ==
+         SceneDeliveryError::bad_signature);
+  assert(delivered.pkx_bytes.empty());
+
+  // No chunk fetch happened, nothing was written: not the patcher cache, not
+  // the on-disk chunk store.
+  assert(server.hits("GET /v1/chunks/" + bundle_cid) == 0);
+  assert(!cache.contains(bundle_cid));
+  assert(!std::filesystem::exists(cache_dir / "chunks"));
+
+  // A record whose manifest_cid differs from the signed one is equally a
+  // tamper refusal — the signature binds the record, not just the bytes.
+  std::string fake_cid(64, 'a');
+  server.route("GET /v1/games/D3Word/manifest", 200,
+               manifest_body(fake_cid, "null"));  // sig is for the real cid
+  assert(delivery.fetch_and_verify("D3Word", delivered) ==
+         SceneDeliveryError::bad_signature);
+  assert(server.hits("GET /v1/chunks/" + fake_cid) == 0);
+
+  // A record missing the signature field is malformed, never trusted.
+  server.route("GET /v1/games/D3Word/manifest", 200,
+               "{\"game_id\":\"d3\",\"manifest_cid\":\"" + bundle_cid +
+                   "\",\"word_key\":\"aa\"}");
+  assert(delivery.fetch_and_verify("D3Word", delivered) ==
+         SceneDeliveryError::invalid_manifest);
+  assert(server.hits("GET /v1/chunks/" + bundle_cid) == 0);
 
   std::filesystem::remove_all(cache_dir);
 }
@@ -255,6 +354,7 @@ int main() {
   test_happy_path_verifies_and_stages();
   test_missing_record_and_missing_chunk_map_to_errors();
   test_substituted_chunk_is_refused_at_verify();
+  test_tampered_signature_is_refused_before_any_fetch_or_write();
   std::printf("scene_delivery_test: all checks passed\n");
   return 0;
 }
