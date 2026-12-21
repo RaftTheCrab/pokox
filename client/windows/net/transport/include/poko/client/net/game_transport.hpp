@@ -70,6 +70,11 @@ class GameTransport {
 
   [[nodiscard]] const TransportStatus& status() const noexcept { return status_; }
 
+  // The JOIN ticket adopted by the last successful connect_and_join — the
+  // session identity and per-client frame key (read-only view of the
+  // underlying SessionClient's ticket).
+  [[nodiscard]] const control::JoinTicket& ticket() const noexcept { return ws_.ticket(); }
+
  private:
   control::SessionClient ws_;
   TransportStatus status_{};

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug-only overlay (OD-2 locked decision 7): routes the application to a
+     network security config that permits cleartext to loopback only. The
+     release manifest keeps the default refusal. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/network_security_config" />
+</manifest>
