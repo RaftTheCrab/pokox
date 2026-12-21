@@ -43,9 +43,9 @@ data class JoinTicket(
     val sessionId: Long,
     val slotId: Long,
     val version: Long,
-    val nonce: Long,
+    val nonce: ULong,
     val frameKeyHex: String,
-    val tick: Long,
+    val tick: ULong,
 ) {
     companion object {
         const val FIELD_COUNT: Int = 6
@@ -59,11 +59,13 @@ data class JoinTicket(
             val sessionId = fields[0].toLongOrNull() ?: return null
             val slotId = fields[1].toLongOrNull() ?: return null
             val version = fields[2].toLongOrNull() ?: return null
-            val nonce = fields[3].toLongOrNull() ?: return null
+            // Nonce and tick are full-range u64 on the wire (captured host
+            // replies carry values above Long.MAX_VALUE); parse unsigned.
+            val nonce = fields[3].toULongOrNull() ?: return null
             val key = fields[4]
             if (key.isEmpty() || key.length % 2 != 0) return null
             if (key.any { c -> c !in '0'..'9' && c !in 'a'..'f' }) return null
-            val tick = fields[5].toLongOrNull() ?: return null
+            val tick = fields[5].toULongOrNull() ?: return null
             return JoinTicket(sessionId, slotId, version, nonce, key, tick)
         }
     }
