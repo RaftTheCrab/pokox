@@ -102,6 +102,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    // OD-2 D2: JoinController runs the join on Dispatchers.IO. The version is
+    // already pinned in gradle.lockfile (pulled in transitively by Compose).
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
     testImplementation("junit:junit:4.13.2")
 }

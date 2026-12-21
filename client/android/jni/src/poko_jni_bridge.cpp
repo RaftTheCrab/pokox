@@ -7,12 +7,14 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <unordered_set>
 #include <utility>
 
 #if defined(__ANDROID__)
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
+#include <android/log.h>
 #include <android/native_window_jni.h>
 #endif
 
@@ -22,6 +24,9 @@ namespace {
 
 thread_local std::int32_t g_last_error = kJniOk;
 
+// One mutex for the live-handle registry AND the join state the detached
+// join thread writes (join_error, packed_ticket): every join-state write and
+// every JNI reader takes it, so the ownership rule stays trivial.
 std::mutex& registry_mutex() {
   static std::mutex m;
   return m;
@@ -35,6 +40,93 @@ std::unordered_set<NativeEngineHandle*>& live_handles() {
 void set_error(std::int32_t err, std::int32_t* out_error) noexcept {
   g_last_error = err;
   if (out_error) *out_error = err;
+}
+
+// OD-2: packs the session ticket for the Kotlin side as
+// "session|slot|version|nonce|key_hex|tick" (key hex, lower case).
+std::string pack_ticket(const poko::client::control::JoinTicket& ticket) {
+  static const char* digits = "0123456789abcdef";
+  std::string key_hex;
+  key_hex.reserve(ticket.frame_key.size() * 2);
+  for (const std::uint8_t b : ticket.frame_key) {
+    key_hex.push_back(digits[b >> 4]);
+    key_hex.push_back(digits[b & 0xF]);
+  }
+  std::string out = std::to_string(ticket.session_id);
+  out += '|';
+  out += std::to_string(ticket.slot_id);
+  out += '|';
+  out += std::to_string(ticket.version);
+  out += '|';
+  out += std::to_string(ticket.nonce);
+  out += '|';
+  out += key_hex;
+  out += '|';
+  out += std::to_string(ticket.tick);
+  return out;
+}
+
+// Validates "ws://host[:port]" for the smoke's loopback ws:// joins. Returns
+// the host and port; wss:// is refused (the Android build links no TLS
+// backend — see native/CMakeLists.txt).
+bool parse_ws_endpoint(const std::string& url,
+                       std::string& out_host,
+                       std::uint16_t& out_port) noexcept {
+  static constexpr std::string_view kWs = "ws://";
+  if (url.rfind(kWs, 0) != 0) return false;
+  const std::string rest = url.substr(kWs.size());
+  if (rest.empty() || rest.find('/') != std::string::npos) return false;
+  const std::size_t colon = rest.find(':');
+  out_host = colon == std::string::npos ? rest : rest.substr(0, colon);
+  if (out_host.empty()) return false;
+  out_port = 80;
+  if (colon != std::string::npos) {
+    const std::string port_str = rest.substr(colon + 1);
+    if (port_str.empty() || port_str.size() > 5 ||
+        port_str.find_first_not_of("0123456789") != std::string::npos) {
+      return false;
+    }
+    const int port = std::stoi(port_str);
+    if (port <= 0 || port > 65535) return false;
+    out_port = static_cast<std::uint16_t>(port);
+  }
+  return true;
+}
+
+// The join thread body: connect → sign-in → join on the owned transport,
+// reporting progression through the handle's atomic status. Never throws.
+void run_join_thread(NativeEngineHandle* h,
+                     std::string host,
+                     std::uint16_t port,
+                     std::string id_token,
+                     std::string request_id,
+                     int timeout_ms) noexcept {
+  poko::client::net::TransportEndpoint ep;
+  ep.host = std::move(host);
+  ep.ws_port = port;
+  ep.udp_port = port;
+  ep.preferred = poko::client::net::TransportKind::websocket;
+  try {
+    if (!h->transport->connect_and_join(ep, id_token, request_id, timeout_ms)) {
+      {
+        std::lock_guard<std::mutex> lock(registry_mutex());
+        h->join_error = h->transport->status().last_error;
+      }
+      h->join_status.store(kJoinStatusFailed, std::memory_order_release);
+      return;
+    }
+    {
+      std::lock_guard<std::mutex> lock(registry_mutex());
+      h->packed_ticket = pack_ticket(h->transport->ticket());
+    }
+    h->join_status.store(kJoinStatusJoined, std::memory_order_release);
+  } catch (...) {
+    {
+      std::lock_guard<std::mutex> lock(registry_mutex());
+      h->join_error = "join thread exception";
+    }
+    h->join_status.store(kJoinStatusFailed, std::memory_order_release);
+  }
 }
 
 // Minimal deterministic config decoder: 16-byte little-endian header
@@ -186,6 +278,20 @@ void destroy_native_handle(jlong handle) noexcept {
       removed = live_handles().erase(ptr) > 0;
     }
     if (removed) {
+      // OD-2: unwind the join thread before freeing the handle it points at.
+      // Tearing the transport down first is what aborts the thread's
+      // blocking transacts (they fail closed on the closed socket).
+      if (ptr->join_thread.joinable()) {
+        try {
+          if (ptr->transport) ptr->transport->disconnect();
+        } catch (...) {
+        }
+        try {
+          ptr->join_thread.join();
+        } catch (...) {
+        }
+      }
+      ptr->transport.reset();
       release_surface_resources(ptr);
       ptr->magic = 0;
       delete ptr;
@@ -471,4 +577,192 @@ void set_native_ui_tree(jlong handle, poko::studio::Node root) noexcept {
   }
 }
 
+namespace {
+
+// Reads a jstring into std::string; empty on null. Only called from exports
+// that have already null-checked the env.
+std::string to_std_string(JNIEnv* env, jstring s) {
+  if (!s) return {};
+#if defined(__ANDROID__) || defined(POKO_USE_REAL_JNI)
+  const char* chars = env->GetStringUTFChars(s, nullptr);
+  if (!chars) return {};
+  std::string out(chars);
+  env->ReleaseStringUTFChars(s, chars);
+  return out;
+#else
+  // Host unit-test path without a JVM: jstring points at a C string.
+  (void)env;
+  return std::string(reinterpret_cast<char*>(s));
+#endif
+}
+
+jstring new_jstring(JNIEnv* env, const std::string& s) {
+#if defined(__ANDROID__) || defined(POKO_USE_REAL_JNI)
+  return env->NewStringUTF(s.c_str());
+#else
+  // Host unit-test path without a JVM: there is no NewStringUTF, so stash a
+  // copy and hand back its pointer — the test reads it before the next call.
+  static std::string host_test_string;
+  host_test_string = s;
+  return reinterpret_cast<jstring>(host_test_string.data());
+#endif
+}
+
+// Validates the handle and the endpoint, resets the join plane, and launches
+// the join thread. Returns 0 and sets the thread-local error on failure;
+// non-zero (the handle) when the join is in flight.
+jlong join_start_impl(NativeEngineHandle* h,
+                      JNIEnv* env,
+                      jstring endpoint,
+                      jstring id_token,
+                      jstring request_id,
+                      jint timeout_ms) noexcept {
+  if (!h) {
+    set_error(kJniErrorNull, nullptr);
+    return 0;
+  }
+  if (timeout_ms <= 0) {
+    set_error(kJniErrorInvalidConfig, nullptr);
+    return 0;
+  }
+  std::string host;
+  std::uint16_t port = 0;
+  if (!parse_ws_endpoint(to_std_string(env, endpoint), host, port)) {
+    set_error(kJniErrorInvalidConfig, nullptr);
+    return 0;
+  }
+  {
+    std::lock_guard<std::mutex> lock(registry_mutex());
+    const std::int32_t status = h->join_status.load(std::memory_order_relaxed);
+    if (status != kJoinStatusIdle && status != kJoinStatusFailed) {
+      // A join is already in flight or joined; never double-start.
+      set_error(kJniErrorInvalidConfig, nullptr);
+      return 0;
+    }
+    h->join_error.clear();
+    h->packed_ticket.clear();
+  }
+  h->transport = std::make_unique<poko::client::net::GameTransport>();
+  h->join_status.store(kJoinStatusConnecting, std::memory_order_release);
+  // A Failed join leaves a finished-but-joinable thread; joining it (returns
+  // immediately) makes the reassignment below safe. Close/destroy paths
+  // arrive here already joined.
+  if (h->join_thread.joinable()) {
+    try {
+      h->join_thread.join();
+    } catch (...) {
+    }
+  }
+  try {
+    h->join_thread = std::thread(run_join_thread, h, std::move(host), port,
+                                 to_std_string(env, id_token),
+                                 to_std_string(env, request_id), timeout_ms);
+  } catch (...) {
+    h->join_status.store(kJoinStatusFailed, std::memory_order_release);
+    {
+      std::lock_guard<std::mutex> lock(registry_mutex());
+      h->join_error = "could not start the join thread";
+    }
+    set_error(kJniErrorException, nullptr);
+    return 0;
+  }
+  // The thread stays joinable — close and destroy join it before freeing the
+  // transport it points at. Detaching here would turn close into a race.
+  set_error(kJniOk, nullptr);
+  return reinterpret_cast<jlong>(h);
+}
+
+// Tears the join plane down in the only safe order: abort the thread's
+// blocking transacts (socket close), join the thread, then free the
+// transport. Never throws. The thread needs the registry mutex to record its
+// outcome, so the join never happens under the lock.
+void join_close_impl(NativeEngineHandle* h) noexcept {
+  if (!h) return;
+  {
+    std::lock_guard<std::mutex> lock(registry_mutex());
+    if (h->transport) h->transport->disconnect();
+    // Close is a full reset: back to Idle means no ticket, no error.
+    h->packed_ticket.clear();
+    h->join_error.clear();
+  }
+  if (h->join_thread.joinable()) {
+    try {
+      h->join_thread.join();
+    } catch (...) {
+      // Already joined — nothing to do.
+    }
+  }
+  {
+    std::lock_guard<std::mutex> lock(registry_mutex());
+    h->transport.reset();
+    h->join_status.store(kJoinStatusIdle, std::memory_order_release);
+  }
+}
+
+}  // namespace
+
 }  // namespace poko::android
+
+extern "C" {
+
+JNIEXPORT jlong JNICALL Java_com_poko_client_PokoNativeBridge_nativeJoinStart(
+    JNIEnv* env, jclass, jlong handle, jstring endpoint, jstring id_token,
+    jstring request_id, jint timeout_ms) {
+  return poko::android::join_start_impl(poko::android::from_jlong(handle), env,
+                                        endpoint, id_token, request_id,
+                                        timeout_ms);
+}
+
+JNIEXPORT jint JNICALL Java_com_poko_client_PokoNativeBridge_nativeJoinStatus(
+    JNIEnv*, jclass, jlong handle) {
+  auto* ptr = poko::android::from_jlong(handle);
+  if (!ptr) return poko::android::kJniErrorNull;
+  return ptr->join_status.load(std::memory_order_acquire);
+}
+
+JNIEXPORT jstring JNICALL Java_com_poko_client_PokoNativeBridge_nativeJoinTicket(
+    JNIEnv* env, jclass, jlong handle) {
+#if defined(__ANDROID__) || defined(POKO_USE_REAL_JNI)
+  if (!env) return nullptr;
+#else
+  (void)env;  // host-test path: no JVM, env is the opaque fallback
+#endif
+  auto* ptr = poko::android::from_jlong(handle);
+  if (!ptr) return nullptr;
+  std::string packed;
+  {
+    std::lock_guard<std::mutex> lock(poko::android::registry_mutex());
+    packed = ptr->packed_ticket;
+  }
+  if (packed.empty()) return nullptr;
+  return poko::android::new_jstring(env, packed);
+}
+
+JNIEXPORT jboolean JNICALL Java_com_poko_client_PokoNativeBridge_nativeJoinSendInput(
+    JNIEnv*, jclass, jlong handle, jint field_id, jlong value) {
+  auto* ptr = poko::android::from_jlong(handle);
+  if (!ptr) return JNI_FALSE;
+  // Borrowing the transport under the registry mutex makes the
+  // borrow-vs-close decision atomic with join_close_impl's teardown.
+  poko::client::net::GameTransport* transport = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(poko::android::registry_mutex());
+    transport = ptr->transport.get();
+  }
+  if (!transport) return JNI_FALSE;
+  try {
+    return transport->send_input(static_cast<std::uint32_t>(field_id),
+                                 static_cast<std::int64_t>(value))
+               ? JNI_TRUE
+               : JNI_FALSE;
+  } catch (...) {
+    return JNI_FALSE;
+  }
+}
+
+JNIEXPORT void JNICALL Java_com_poko_client_PokoNativeBridge_nativeJoinClose(
+    JNIEnv*, jclass, jlong handle) {
+  poko::android::join_close_impl(poko::android::from_jlong(handle));
+}
+
+}  // extern "C"

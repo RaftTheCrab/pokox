@@ -5,6 +5,7 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -34,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -44,9 +47,20 @@ import androidx.compose.ui.viewinterop.AndroidView
 /**
  * SHL-16/LOC-10: Compose chrome over the embedded SDL3/GLES game surface,
  * with virtual accessibility descendants for the native content.
+ *
+ * OD-2 D2: the status footer carries the Join control — text and
+ * content-description are both "Join" so the device smoke's uiautomator
+ * dump finds it by text — and renders the join state per the spec's table:
+ * the step while Joining, `session=N slot=M` once Joined, the native error
+ * when Failed.
  */
 @Composable
-fun PokoShellScreen(nativeHandle: Long) {
+fun PokoShellScreen(
+    nativeHandle: Long,
+    joinState: kotlinx.coroutines.flow.StateFlow<JoinState>,
+    onJoin: (() -> Unit)? = null,
+) {
+    val state by joinState.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var classicTheme by remember { mutableStateOf(true) }
     var frameCount by remember { mutableLongStateOf(0L) }
@@ -239,9 +253,10 @@ fun PokoShellScreen(nativeHandle: Long) {
                     .border(1.dp, borderDark)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Tab: ${tabs[selectedTab]} | Handle: 0x${nativeHandle.toULong().toString(16)}",
+                    text = "Tab: ${tabs[selectedTab]}",
                     modifier = Modifier.clearAndSetSemantics {
                         // Hide the raw native handle from TalkBack/release accessibility.
                     },
@@ -253,6 +268,36 @@ fun PokoShellScreen(nativeHandle: Long) {
                     color = chromeText,
                     fontSize = 12.sp,
                 )
+                // OD-2: the Join control. Text and content-description are both
+                // "Join" so the device smoke's uiautomator dump finds it by text.
+                // States render per the spec's table; the button is live (the
+                // single-flight guard inside JoinController ignores double taps).
+                if (onJoin != null) {
+                    Text(
+                        text = when (val s = state) {
+                            is JoinState.Idle -> "Join"
+                            is JoinState.Joining -> when (s.step) {
+                                "signing_in" -> "Signing in…"
+                                "joining" -> "Joining…"
+                                else -> "Connecting…"
+                            }
+                            is JoinState.Joined -> "session=${s.ticket.sessionId} slot=${s.ticket.slotId}"
+                            is JoinState.Failed -> "Join failed: ${s.message}"
+                        },
+                        color = chromeText,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .border(1.dp, borderDark)
+                            .background(if (state is JoinState.Idle) accent else chromeBg)
+                            .clickable(
+                                enabled = state is JoinState.Idle || state is JoinState.Failed,
+                                role = Role.Button,
+                                onClickLabel = "Join",
+                            ) { onJoin() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .semantics { contentDescription = "Join" },
+                    )
+                }
             }
         }
     }
