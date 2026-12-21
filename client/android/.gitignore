@@ -1,0 +1,9 @@
+# D6: Android build outputs and signing material are never committed.
+.gradle/
+build/
+app/build/
+native/.cxx/
+local.properties
+keystore.properties
+*.jks
+*.keystore
