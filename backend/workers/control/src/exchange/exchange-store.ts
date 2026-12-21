@@ -80,32 +80,47 @@ export function pgExchangeSql(pool: {
         client.release();
       }
     },
-    async transaction(fn) {
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+    async transaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+      // P6 D2: bounded retry on Postgres 40001 (serialization failure). Under
+      // concurrent bursts the SERIALIZABLE order transactions legitimately
+      // collide; without a retry every collision surfaced as a 409
+      // ledger_rejected to a player whose order posted nothing. Rerunning is
+      // safe — the per-row UNIQUE idem_key turns an already-posted row into a
+      // no-op, so a retry can never double-post — and nothing partial was
+      // written (the transaction rolled back). Five attempts with jittered
+      // backoff; exhaustion surfaces as the honest serialization_failure.
+      const kSerializableRetries = 5;
+      for (let attempt = 0;; ++attempt) {
+        if (attempt > 0) {
+          await new Promise((r) => setTimeout(r, attempt * 20 + Math.random() * 20));
+        }
+        const client = await pool.connect();
         try {
-          const result = await fn(client);
-          await client.query('COMMIT');
-          return result;
-        } catch (err) {
+          await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
           try {
-            await client.query('ROLLBACK');
-          } catch {
-            // connection already gone; nothing to roll back
+            const result = await fn(client);
+            await client.query('COMMIT');
+            return result;
+          } catch (err) {
+            try {
+              await client.query('ROLLBACK');
+            } catch {
+              // connection already gone; nothing to roll back
+            }
+            throw err;
+          }
+        } catch (err) {
+          const code = (err as { code?: string }).code;
+          if (code === '40001') {
+            if (attempt + 1 < kSerializableRetries) continue;
+            // Serialization failure: nothing partial was written; the caller
+            // sees the honest refusal rather than a half-order.
+            throw new ExchangeSqlError('serialization_failure', code);
           }
           throw err;
+        } finally {
+          client.release();
         }
-      } catch (err) {
-        const code = (err as { code?: string }).code;
-        if (code === '40001') {
-          // Serialization failure: nothing partial was written; the caller
-          // sees the honest refusal rather than a half-order.
-          throw new ExchangeSqlError('serialization_failure', code);
-        }
-        throw err;
-      } finally {
-        client.release();
       }
     },
   };

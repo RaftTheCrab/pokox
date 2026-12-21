@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <string>
 #include <utility>
+#include <unordered_map>
 #include <vector>
 
 namespace poko::host {
@@ -44,6 +45,9 @@ public:
       conn.peer_key = "ws:" + net::tcp_peer_key(conn.sock);
       if (conn.peer_key == "ws:") conn.peer_key = "ws:conn-" + std::to_string(next_id_++);
       conns_.push_back(std::move(conn));
+      // P6 D2: keep the peer-key index in step with the vector so deliver()
+      // routes a frame in O(1) instead of scanning every connection.
+      index_[conns_.back().peer_key] = conns_.size() - 1;
     }
 
     std::size_t handled = 0;
@@ -54,7 +58,12 @@ public:
         // One notification per dead connection: it may be a drop the host
         // never hears a LEAVE for, and re-notifying would be a no-op anyway.
         host_.peer_disconnected(conns_[i].peer_key);
+        index_.erase(conns_[i].peer_key);
         conns_.erase(conns_.begin() + static_cast<std::ptrdiff_t>(i));
+        // vector::erase shifted every later connection down one slot; their
+        // index entries must all move with them or deliver() routes frames to
+        // the wrong socket (a stale tail index is out of bounds outright).
+        for (std::size_t j = i; j < conns_.size(); ++j) index_[conns_[j].peer_key] = j;
       }
     }
     return handled;
@@ -62,22 +71,25 @@ public:
 
   // Routes one tick's outgoing frame when its peer came in over WebSocket.
   // Returns false for UDP peers so the caller's datagram path still sees them.
+  // P6 D2: connection-indexed fan-out — the former per-frame linear scan made
+  // every tick O(clients * frames) (O(n^2) at n clients); this lookup is O(1)
+  // per frame, which is what the load harness (backend/tests/load/) measures.
   bool deliver(const Outgoing& out) {
-    for (auto& conn : conns_) {
-      if (conn.peer_key != out.peer_key) continue;
-      try {
-        send_bytes(conn, net::ws_encode_server(out.bytes));
-      } catch (const std::exception&) {
-        conn.sock.close();
-      }
-      return true;
+    const auto it = index_.find(out.peer_key);
+    if (it == index_.end()) return false;
+    Conn& conn = conns_[it->second];
+    try {
+      send_bytes(conn, net::ws_encode_server(out.bytes));
+    } catch (const std::exception&) {
+      conn.sock.close();
     }
-    return false;
+    return true;
   }
 
   void close_all() {
     for (auto& conn : conns_) conn.sock.close();
     conns_.clear();
+    index_.clear();
   }
 
 private:
@@ -209,6 +221,7 @@ private:
   HostServer& host_;
   net::TcpListener listener_;
   std::vector<Conn> conns_;
+  std::unordered_map<std::string, std::size_t> index_;
   std::size_t max_connections_ = 32;
   std::uint64_t next_id_ = 1;
 };

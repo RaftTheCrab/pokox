@@ -746,6 +746,64 @@ void test_seat_held_not_offline() {
   check(host.presence_of("u-000000000001") == nullptr, "offline erases the entry");
 }
 
+// P6 D1: the observability snapshot — histogram, CCU, join/leave and error
+// counters — driven with synthetic sessions and deterministic time.
+void test_stats_snapshot() {
+  auto host_up = make_host(2);
+  auto& host = *host_up;
+
+  // Fresh: nothing counted, and the render is one structured line.
+  const auto fresh = host.stats_snapshot();
+  check(fresh.ticks == 0 && fresh.joins == 0 && fresh.leaves == 0, "a fresh host counts nothing");
+  check(fresh.render_to_text().rfind("stats ", 0) == 0, "render_to_text starts with 'stats '");
+  check(fresh.render_to_text().find('\n') == std::string::npos, "render_to_text is a single line");
+
+  sign_in_as(host, "a:1", "alice-fb", 0);
+  sign_in_as(host, "b:1", "bob-fb", 0);
+  starts_with(send(host, "a:1", "JOIN req-a", 1), "OK JOIN ", "alice joined for the stats run");
+  starts_with(send(host, "b:1", "JOIN req-b", 1), "OK JOIN ", "bob joined for the stats run");
+
+  const auto joined = host.stats_snapshot();
+  check(joined.joins == 2, "two seated endpoints count two joins");
+  check(joined.slot_ccu[1] == 2, "the registry's per-slot CCU shows both seats");
+  check(joined.slot_ccu[2] == 0, "the idle slot counts zero CCU");
+  check(joined.sessions == 1 && joined.peers == 2, "live session and peer counts");
+  check(joined.render_to_text().find("joins=2") != std::string::npos, "render_to_text carries joins=2");
+  check(joined.render_to_text().find("ccu=1:2") != std::string::npos, "render_to_text carries the per-slot CCU");
+
+  // One of each error class: structurally broken, unauthenticated frame,
+  // refused sign-in, refused verb.
+  (void)host.handle_datagram("c:1", nullptr, 0, 1);
+  const Bytes junk{0x15, 0, 1, 2, 3};
+  (void)host.handle_datagram("c:1", junk.data(), junk.size(), 1);
+  eq(send(host, "c:2", "SIGNIN not-a-token", 1), "ERR sign-in", "garbage token refused");
+  eq(send(host, "a:1", "BOGUS", 1), "ERR unknown-command", "unknown verb refused");
+  const auto errored = host.stats_snapshot();
+  check(errored.errors[static_cast<std::size_t>(poko::host::HostErrKind::malformed)] == 1, "malformed counted");
+  check(errored.errors[static_cast<std::size_t>(poko::host::HostErrKind::unauthenticated)] == 1,
+        "unauthenticated counted");
+  check(errored.errors[static_cast<std::size_t>(poko::host::HostErrKind::sign_in)] == 1, "sign-in refusal counted");
+  check(errored.errors[static_cast<std::size_t>(poko::host::HostErrKind::rejected)] == 1, "rejected counted");
+  check(errored.render_to_text().find("err_malformed=1") != std::string::npos,
+        "render_to_text carries the error counters");
+
+  // Every completed tick lands in exactly one histogram bucket.
+  for (std::uint64_t t = 2; t <= 6; ++t) (void)host.tick(t);
+  const auto ticked = host.stats_snapshot();
+  check(ticked.ticks == 5, "five synthetic ticks counted");
+  std::uint64_t hist_total = 0;
+  for (const auto bucket : ticked.tick_ms_hist) hist_total += bucket;
+  check(hist_total == 5, "the tick histogram buckets move with the ticks");
+
+  eq(send(host, "a:1", "LEAVE", 6), "OK LEAVE", "leave accepted for the stats run");
+  check(host.stats_snapshot().leaves == 1, "one LEAVE counts one departure");
+
+  // Empty lists render as '-' so the line shape is stable when idle.
+  const auto idle = poko::host::HostStats{}.render_to_text();
+  check(idle.find("tick_ms_hist=-") != std::string::npos, "an empty histogram renders as '-'");
+  check(idle.find("ccu=-") != std::string::npos, "empty CCU renders as '-'");
+}
+
 // OD-1 D1 acceptance: every unverified credential is refused with a generic
 // ERR, and a refusal leaves nothing behind — no peer record, no presence
 // transition, and no account row (proven by the first *accepted* sign-in
@@ -973,6 +1031,99 @@ void test_sign_in_cap_invariants() {
         "invariants: expired buckets are pruned on lookup (memory stays bounded)");
 }
 
+void test_launch_ticket_gate() {
+  namespace tt = poko::test_tokens;
+  // P6 D3 (P0-6): with require_launch_ticket, only a control-plane-issued
+  // ticket seats a session; absent, forged, tampered, wrong-game and
+  // expired tickets all refuse.
+  std::int64_t clock = tt::kTestNow;
+  poko::host::HostConfig launch_cfg;
+  launch_cfg.tick_hz = 1;
+  launch_cfg.ticket_secret = "demo-secret";
+  launch_cfg.platform_slots = 1;
+  launch_cfg.firebase_project_id = "test-project";
+  launch_cfg.rsa_verify = poko::test_tokens::hmac_rsa_verify;
+  launch_cfg.unix_now = [&clock] { return clock; };
+  launch_cfg.require_launch_ticket = true;
+  const auto launch_schema_err = poko::authority::load_pkb_schema(poko::host::kDemoSchemaText, launch_cfg.schema);
+  check(launch_schema_err.code == poko::authority::PkbLoadError::Code::none, "launch: demo schema parses");
+  poko::host::HostServer launch_host(std::move(launch_cfg));
+  check(launch_host.add_slot(1, 0), "launch: slot registered");
+  eq(sign_in_as(launch_host, "l:1", "alice-fb", 0), "OK SIGNIN u-000000000001", "launch: signed in");
+
+  // No ticket yet: JOIN never seats.
+  eq(send(launch_host, "l:1", "JOIN req-l-1", 1), "ERR launch-ticket", "launch: no ticket, no seat");
+
+  // The control plane's ticket builder: the matchmake route's canonical
+  // text and truncated HMAC (signLaunchTicket's exact output).
+  const auto ticket_line = [&](const char* session, const char* mac_hex, std::uint64_t issued) {
+    // LAUNCH <session_id> <slot_id> <game_id> <word_key> <issued_at> <expires_at> <mac_hex>
+    return "LAUNCH " + std::string(session) + " slot_reg_1 poko-demo word-1 " +
+           std::to_string(issued) + " " + std::to_string(issued + 30) + " " + mac_hex;
+  };
+  const auto ticket_mac_hex = [&](const char* session, std::uint64_t issued) {
+    const std::string text = std::string("poko-launch 1\n") + session + "\nslot_reg_1\npoko-demo\nword-1\n" +
+                             std::to_string(issued) + "\n" + std::to_string(issued + 30) + "\n";
+    const auto mac = poko::net::hmac_sha256(std::vector<std::uint8_t>("demo-secret", "demo-secret" + 11),
+                                            reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+    std::string hex;
+    static const char* kHex = "0123456789abcdef";
+    for (std::size_t i = 0; i < 8; ++i) {
+      hex.push_back(kHex[mac[i] >> 4]);
+      hex.push_back(kHex[mac[i] & 0x0f]);
+    }
+    return hex;
+  };
+
+  // A forged MAC (same fields, wrong key) is refused and never seats.
+  eq(send(launch_host, "l:1", ticket_line("sess_forge", "0123456789abcdef", 1'700'000'000), 1),
+     "ERR launch-ticket", "launch: forged MAC refused");
+  eq(send(launch_host, "l:1", "JOIN req-l-2", 1), "ERR launch-ticket", "launch: a refused ticket never seats");
+
+  // A tampered MAC (one flipped hex nibble off the real one) is refused.
+  const std::string real_mac = ticket_mac_hex("sess_tamper", 1'700'000'000);
+  std::string flipped(real_mac);
+  flipped[0] = flipped[0] == '0' ? '1' : '0';
+  eq(send(launch_host, "l:1", ticket_line("sess_tamper", flipped.c_str(), 1'700'000'000), 1),
+     "ERR launch-ticket", "launch: tampered MAC refused");
+
+  // An expired ticket (issued 31 s ago) is refused.
+  eq(send(launch_host, "l:1", ticket_line("sess_late", ticket_mac_hex("sess_late", 1'700'000'000 - 31).c_str(), 1'700'000'000 - 31), 1),
+     "ERR launch-ticket-expired", "launch: expired ticket refused");
+
+  // A valid control-plane ticket seats: OK LAUNCH, then the JOIN goes through.
+  eq(send(launch_host, "l:1", ticket_line("sess_ok", ticket_mac_hex("sess_ok", 1'700'000'000).c_str(), 1'700'000'000), 1),
+     "OK LAUNCH", "launch: valid ticket accepted");
+  starts_with(send(launch_host, "l:1", "JOIN req-l-3", 1), "OK JOIN ", "launch: a verified ticket seats");
+
+  // A ticket for another game is refused even with a valid MAC.
+  const auto wrong_game_mac = [&](const char* session, const char* game, std::uint64_t issued) {
+    const std::string text = std::string("poko-launch 1\n") + session + "\nslot_reg_1\n" + game +
+                             "\nword-1\n" + std::to_string(issued) + "\n" + std::to_string(issued + 30) + "\n";
+    const auto mac = poko::net::hmac_sha256(std::vector<std::uint8_t>("demo-secret", "demo-secret" + 11),
+                                            reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+    std::string hex;
+    static const char* kHex = "0123456789abcdef";
+    for (std::size_t i = 0; i < 8; ++i) {
+      hex.push_back(kHex[mac[i] >> 4]);
+      hex.push_back(kHex[mac[i] & 0x0f]);
+    }
+    return hex;
+  };
+  eq(send(launch_host, "l:1",
+          ticket_line("sess_other", wrong_game_mac("sess_other", "other-game", 1'700'000'000).c_str(), 1'700'000'000), 1),
+     "ERR launch-ticket", "launch: a ticket for another game never seats");
+
+  // Standalone posture unchanged: without the flag LAUNCH is refused and
+  // JOIN seats as before.
+  auto standalone = make_host(1);
+  eq(send(*standalone, "s:1", "LAUNCH sess_x slot_1 poko-demo word-1 0 30 0123456789abcdef", 0),
+     "ERR launch-not-required", "launch: standalone host takes no tickets");
+  eq(sign_in_as(*standalone, "s:1", "alice-fb", 0), "OK SIGNIN u-000000000001", "launch: standalone signs in");
+  starts_with(send(*standalone, "s:1", "JOIN req-s-1", 1), "OK JOIN ",
+              "launch: standalone seats without any ticket");
+}
+
 } // namespace
 
 int main() {
@@ -981,6 +1132,7 @@ int main() {
   test_sign_in_failure_cap();
   test_sign_in_ip_cap();
   test_sign_in_cap_invariants();
+  test_launch_ticket_gate();
   test_join_two_clients_and_tick_broadcast();
   test_authority_policy_over_frames();
   test_slot_ownership();
@@ -998,6 +1150,7 @@ int main() {
   test_presence_transitions_emit_events();
   test_presence_push_on_transitions();
   test_seat_held_not_offline();
+  test_stats_snapshot();
   if (errors == 0) std::cout << "host_test: all checks passed\n";
   return errors == 0 ? 0 : 1;
 }

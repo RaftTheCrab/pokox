@@ -29,10 +29,14 @@ struct PublishAsset {
 
 struct PublishOptions {
   // The operator's ticket secret, from operator config (never a flag
-  // default). The service token and the release-record verification key are
-  // both derived from it, matching the control plane's derivation.
+  // default). The service token is derived from it, matching the control
+  // plane's derivation.
   std::string ticket_secret;
   std::vector<PublishAsset> assets;
+  // D4 (OD-5): 32 raw Ed25519 bytes of the release trust anchor. Empty —
+  // the default — uses the production anchor committed in
+  // third_party/ed25519/poko_release_anchor.h; tests inject their own.
+  std::vector<std::uint8_t> release_pubkey;
 };
 
 struct PublishReceipt {

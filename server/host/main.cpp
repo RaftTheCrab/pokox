@@ -12,6 +12,7 @@
 // DEMO-03 WebSocket listener both feed HostServer, so a client picks whichever
 // its network allows. This file only owns sockets, timing and logging.
 #include "poko/host/host.hpp"
+#include "poko/host/host_stats.hpp"
 #include "poko/host/ws_host.hpp"
 
 #if defined(POKO_WITH_OPENSSL)
@@ -79,6 +80,13 @@ namespace {
 
 volatile std::sig_atomic_t g_stop = 0;
 void on_signal(int) { g_stop = 1; }
+
+// P6 D1: per-second line budgets for the two hot-path log streams. A flood
+// costs a bounded number of writes; everything over budget is summarized
+// when the interval rolls instead of printed per event.
+inline constexpr std::uint32_t kDatagramLogBudget = 64;
+inline constexpr std::uint32_t kWsLogBudget = 16;
+inline constexpr std::uint32_t kDefaultStatsIntervalSec = 30;
 
 // OD-2 D1: the control-plane service token — HMAC-SHA256 over the same fixed
 // domain string the control plane's auth.ts uses, keyed by the shared ticket
@@ -168,6 +176,7 @@ int main(int argc, char** argv) {
   std::string control_host;
   std::uint16_t control_port = 0;
   std::string slot_id = "slot_local_1";
+  std::uint32_t stats_interval_sec = kDefaultStatsIntervalSec; // P6 D1: 0 disables the snapshot line
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     const auto next = [&]() -> std::string {
@@ -245,11 +254,21 @@ int main(int argc, char** argv) {
       control_port = static_cast<std::uint16_t>(std::strtoul(v.c_str(), nullptr, 10));
     } else if (arg == "--slot-id") {
       slot_id = next();
+    } else if (arg == "--stats-interval-sec") {
+      const std::string v = next();
+      if (v.empty() || v.find_first_not_of("0123456789") != std::string::npos) {
+        std::cerr << "--stats-interval-sec needs a numeric value (0 disables the snapshot line)\n";
+        return 2;
+      }
+      stats_interval_sec = static_cast<std::uint32_t>(std::strtoul(v.c_str(), nullptr, 10));
+    } else if (arg == "--require-launch-ticket") {
+      cfg.require_launch_ticket = true;
     } else if (arg == "--help" || arg == "-h") {
       std::cout << "usage: pokox_host [--port N] [--ws-port N] [--tick-hz N] [--slots N]"
                    " [--schema file] [--rule file] [--secret S] [--firebase-project P] [--firebase-certs file]"
                    " [--sign-in-max-failures N] [--sign-in-window-sec N] [--sign-in-cooldown-sec N]"
                    " [--sign-in-ip-cap N|off]"
+                   " [--stats-interval-sec N]"
                    "   (secret falls back to $POKO_TICKET_SECRET, project to $POKO_FIREBASE_PROJECT_ID;"
                    " the sign-in cap knobs to $POKO_SIGN_IN_MAX_FAILURES / $POKO_SIGN_IN_WINDOW_SEC /"
                    " $POKO_SIGN_IN_COOLDOWN_SEC / $POKO_SIGN_IN_IP_CAP;"
@@ -317,6 +336,7 @@ int main(int argc, char** argv) {
   env_or_flag(cfg.sign_in_max_failures, "POKO_SIGN_IN_MAX_FAILURES", 5);
   env_or_flag(cfg.sign_in_window_sec, "POKO_SIGN_IN_WINDOW_SEC", 300);
   env_or_flag(cfg.sign_in_cooldown_sec, "POKO_SIGN_IN_COOLDOWN_SEC", 900);
+  env_or_flag(stats_interval_sec, "POKO_STATS_INTERVAL_SEC", kDefaultStatsIntervalSec);
   // The IP level distinguishes "off" from a number, so its env mirror is
   // parsed separately (an explicit "off"/"0" disables the level).
   if (cfg.sign_in_ip_max_failures == kDefaultIpCap) {
@@ -342,6 +362,22 @@ int main(int argc, char** argv) {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
         .count();
   };
+  // P6 D3 (P0-6): the launch-ticket gate mirrors $POKO_REQUIRE_LAUNCH_TICKET
+  // the way the cap knobs do, so a deployment turns it on without touching
+  // the command line.
+  if (!cfg.require_launch_ticket) {
+#ifdef _MSC_VER
+    char* env = nullptr;
+    std::size_t env_len = 0;
+    if (_dupenv_s(&env, &env_len, "POKO_REQUIRE_LAUNCH_TICKET") == 0 && env) {
+      cfg.require_launch_ticket = std::string(env) == "1" || std::string(env) == "true";
+      std::free(env);
+    }
+#else
+    if (const char* env = std::getenv("POKO_REQUIRE_LAUNCH_TICKET"))
+      cfg.require_launch_ticket = std::string(env) == "1" || std::string(env) == "true";
+#endif
+  }
 #if defined(POKO_WITH_OPENSSL)
   if (!cfg.firebase_project_id.empty()) {
     if (certs_path.empty()) {
@@ -422,6 +458,11 @@ int main(int argc, char** argv) {
                     ? "verified Firebase ID tokens (project " + host.config().firebase_project_id + ")"
                     : std::string("DISABLED - every SIGNIN fails closed (configure --firebase-project / $POKO_FIREBASE_PROJECT_ID)"))
             << "\n";
+  // P6 D3: surface the launch-ticket mode so an operator can tell the seat
+  // gate is active.
+  std::cout << "pokox host: launch tickets: "
+            << (host.config().require_launch_ticket ? std::string("REQUIRED (control-plane matchmake)") : std::string("not required (standalone)"))
+            << "\n";
   // OD-2 D2: surface the cap mode so an operator can tell protection is
   // active — peer cap always (nonzero default), IP level on or off.
   {
@@ -435,6 +476,10 @@ int main(int argc, char** argv) {
   }
   for (std::size_t i = 0; i < schema.fields.size(); ++i)
     std::cout << "  field " << (i + 1) << ": " << schema.fields[i].name << "\n";
+  std::cout << "pokox host: stats: periodic snapshot every "
+            << (stats_interval_sec != 0 ? std::to_string(stats_interval_sec) + "s" : std::string("off"))
+            << "; hot-path log lines rate-limited (" << kDatagramLogBudget << " datagram / " << kWsLogBudget
+            << " ws per interval)\n";
   std::cout << "listening on udp/" << port << "\n";
 
   poko::net::UdpSocket sock;
@@ -468,13 +513,32 @@ int main(int argc, char** argv) {
 
   const auto t0 = std::chrono::steady_clock::now();
   std::uint64_t last_tick = 0;
+  // P6 D1: hot-path log lines are rate-limited (fixed budget per interval,
+  // overflow summarized) and the stats snapshot is the periodic egress.
+  poko::host::RateLimitedLog datagram_log(kDatagramLogBudget, 1000);
+  poko::host::RateLimitedLog ws_log(kWsLogBudget, 1000);
+  std::uint64_t last_stats_ms = 0;
   while (g_stop == 0) {
-    if (ws) {
-      const auto ws_handled =
-          ws->poll(elapsed_ms_since(t0) * host.config().tick_hz / 1000, 0);
-      if (ws_handled > 0) std::cout << "ws: " << ws_handled << " payload(s)\n";
-    }
     const auto now_ms = elapsed_ms_since(t0);
+    // P6 D1: idle-safe flush — a flood that ends inside one interval still
+    // gets its drop summary printed once, exactly when the interval rolls.
+    if (const auto d = datagram_log.take_pending_summary(now_ms); d.emit)
+      std::cout << "datagram: dropped " << d.dropped << " log line(s) over budget\n";
+    if (const auto d = ws_log.take_pending_summary(now_ms); d.emit)
+      std::cout << "ws: dropped " << d.dropped << " poll line(s) over budget\n";
+    if (ws) {
+      const auto ws_handled = ws->poll(now_ms * host.config().tick_hz / 1000, 0);
+      if (ws_handled > 0) {
+        if (const auto d = ws_log.allow(now_ms); d.emit) {
+          if (d.summary) std::cout << "ws: dropped " << d.dropped << " poll line(s) over budget\n";
+          else std::cout << "ws: " << ws_handled << " payload(s)\n";
+        }
+      }
+    }
+    if (stats_interval_sec != 0 && now_ms - last_stats_ms >= static_cast<std::uint64_t>(stats_interval_sec) * 1000) {
+      last_stats_ms = now_ms;
+      std::cout << host.stats_snapshot().render_to_text() << "\n" << std::flush;
+    }
     if (!control_host.empty() && control_port != 0 && now_ms - last_heartbeat_ms >= 20000) {
       last_heartbeat_ms = now_ms;
       (void)register_slot_with_control(
@@ -503,9 +567,14 @@ int main(int argc, char** argv) {
     const std::string peer_key = recv.sender_host + ":" + std::to_string(recv.sender_port);
     auto reply = host.handle_datagram(peer_key, recv.payload.data(), recv.payload.size(),
                                       elapsed_ms_since(t0) * host.config().tick_hz / 1000);
-    std::cout << peer_key << " " << std::string(recv.payload.begin(), recv.payload.end()).substr(0, 32) << " -> "
-              << (reply.empty() ? std::string("(silence)") : std::string(reply.begin(), reply.end()).substr(0, 48))
-              << "\n";
+    // P6 D1: structured and rate-limited in place of the per-datagram print.
+    // The payload is never echoed (a SIGNIN token rode it once); the line
+    // carries the peer and size, and obeys the per-second budget with a drop
+    // summary when the interval rolls.
+    if (const auto d = datagram_log.allow(elapsed_ms_since(t0)); d.emit) {
+      if (d.summary) std::cout << "datagram: dropped " << d.dropped << " log line(s) over budget\n";
+      else std::cout << "datagram from=" << peer_key << " bytes=" << recv.payload.size() << "\n";
+    }
     if (!reply.empty()) sock.send_to(recv.sender_host, recv.sender_port, reply);
   }
 

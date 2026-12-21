@@ -24,6 +24,13 @@
 //     JOIN <request_id> [version]
 //       -> "OK JOIN <session> <slot> <version> <nonce> <mac_hex> <tick>"
 //        | "WAKING <slot>" | "QUEUED <position> <eta>" | "ERR <reason>"
+//     LAUNCH <session_id> <slot_id> <game_id> <word_key> <issued_at>
+//            <expires_at> <mac_hex>
+//       -> "OK LAUNCH" | "ERR <reason>"
+//       (P6 D3: the control-plane launch ticket — the matchmake reply's
+//        fields and MAC verbatim. Required before JOIN when the host runs
+//        with a control plane; the MAC verifies against the shared ticket
+//        secret, so only a control-plane-issued ticket can seat a session)
 //     LEAVE             -> "OK LEAVE" | "ERR not-joined"
 //     RECONNECT <session> <nonce>
 //       -> "OK RECONNECT <session> <slot> <version> <nonce> <mac_hex> <resume>"
@@ -55,6 +62,7 @@
 #define POKO_HOST_HOST_HPP
 
 #include "poko/authority/pkb_schema.hpp"
+#include "poko/host/host_stats.hpp"
 #include "poko/host/rule_runner.hpp"
 #include "poko/identity/account_store_selector.hpp"
 #include "poko/identity/sign_in.hpp"
@@ -67,6 +75,8 @@
 #include "poko/net/udp_echo.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
@@ -74,6 +84,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -138,6 +149,12 @@ struct HostConfig {
   std::uint32_t sign_in_window_sec = 300;     // failure-counting window (wall clock)
   std::uint32_t sign_in_cooldown_sec = 900;   // lockout duration after tripping
   std::uint32_t sign_in_ip_max_failures = 30; // failures per IP per window; 0 = off
+  // P6 D3 (P0-6): when true, a JOIN seats no session until the peer has
+  // presented a control-plane launch ticket (LAUNCH) whose truncated HMAC —
+  // keyed by the shared ticket secret, the same key the control plane's
+  // signLaunchTicket uses — verifies and has not expired. Off by default:
+  // the standalone/local host has no control plane to issue tickets.
+  bool require_launch_ticket = false;
 };
 
 struct Outgoing {
@@ -154,6 +171,15 @@ inline constexpr std::size_t kMaxChatChars = 256;
 // after the verb (the CHAT precedent). Tokens over this bound are refused,
 // never parsed.
 inline constexpr std::size_t kMaxSignInTokenChars = 4096;
+
+// P6 D3 (P0-6): the control-plane launch ticket, host side. The MAC is the
+// control plane's signLaunchTicket verbatim — HMAC-SHA256 over the canonical
+// ticket text, truncated to 8 bytes, lowercase hex on the wire — and the TTL
+// matches the matchmake route's 30 s. Like SIGNIN, LAUNCH parses the raw
+// remainder after the verb: one ticket field exceeds the tokenizer's caps.
+inline constexpr std::size_t kMaxLaunchFieldChars = 128;
+inline constexpr std::size_t kLaunchMacHexChars = 16; // 8-byte truncated HMAC
+inline constexpr std::uint64_t kLaunchTicketTtlSec = 30;
 
 // P3 D1: presence refresh cadence to the control plane, matching the
 // slot-heartbeat period in main.cpp.
@@ -211,6 +237,11 @@ public:
     if (!cfg_.rule_source.empty()) {
       (void)rule_runner_.load(cfg_.rule_source);
     }
+    if (cfg_.require_launch_ticket && !cfg_.unix_now) {
+      // P6 D3: fail closed at construction — launch-ticket expiry cannot be
+      // enforced without wall time, so the configuration is unusable.
+      throw std::runtime_error("require_launch_ticket needs unix_now");
+    }
     field_player_slot_.assign(cfg_.schema.fields.size() + 1, 0); // id 0: no field
     for (std::size_t i = 0; i < cfg_.schema.fields.size(); ++i) {
       const auto& f = cfg_.schema.fields[i];
@@ -255,7 +286,10 @@ public:
   [[nodiscard]] std::vector<std::uint8_t> handle_datagram(const std::string& peer_key,
                                                           const std::uint8_t* data, std::size_t len,
                                                           std::uint64_t now_tick) {
-    if (peer_key.empty() || data == nullptr || len == 0 || len > net::kMaxDatagramBytes) return {};
+    if (peer_key.empty() || data == nullptr || len == 0 || len > net::kMaxDatagramBytes) {
+      note_err(HostErrKind::malformed);
+      return {};
+    }
     const auto now_sec = now_tick / std::max<std::uint32_t>(1, cfg_.tick_hz);
     // M34: no expiry sweep here. Expiry is time-driven, not traffic-driven:
     // tick() sweeps once per tick through heartbeat, and admit(),
@@ -271,6 +305,7 @@ public:
   // Advance every live session one authority tick, heartbeat the slots,
   // promote waking slots and drain the queue. Returns the datagrams to send.
   [[nodiscard]] std::vector<Outgoing> tick(std::uint64_t now_tick) {
+    const auto tick_started = std::chrono::steady_clock::now();
     std::vector<Outgoing> out;
     const auto now_sec = now_tick / std::max<std::uint32_t>(1, cfg_.tick_hz);
 
@@ -348,6 +383,8 @@ public:
         queue_presence(user, has_peer ? "online" : "offline", "", 0);
       }
     }
+    ++ticks_;
+    ++tick_ms_hist_[tick_hist_bucket(std::chrono::steady_clock::now() - tick_started)];
     return out;
   }
 
@@ -377,6 +414,23 @@ public:
     return queue_.depth(kRealm, now_tick / std::max<std::uint32_t>(1, cfg_.tick_hz));
   }
   [[nodiscard]] const HostConfig& config() const { return cfg_; }
+
+  // P6 D1: the observability snapshot the periodic log line renders and the
+  // load harness (D2) reads. Cumulative counters plus live state; the tick
+  // histogram counts every completed tick by whole-millisecond duration.
+  [[nodiscard]] HostStats stats_snapshot() const {
+    HostStats s;
+    s.tick_ms_hist = tick_ms_hist_;
+    s.ticks = ticks_;
+    s.joins = joins_;
+    s.leaves = leaves_;
+    s.errors = err_counts_;
+    for (const auto id : slot_ids_)
+      if (id < kMaxStatSlots) s.slot_ccu[id] = slot_players(id);
+    s.sessions = static_cast<std::uint32_t>(sessions_.size());
+    s.peers = static_cast<std::uint32_t>(peers_.size());
+    return s;
+  }
 
   // P3 D1: presence sink injection (main.cpp installs the control-plane
   // pusher; tests install a fake) and read-only introspection.
@@ -437,6 +491,7 @@ private:
     std::uint32_t out_seq = 1;
     std::string queued_request_id; // present while queued
     bool subscribed = false;       // WATCH: receives CHAT/PRESENCE fan-out
+    std::string launch_session_id; // P6 D3: verified control-plane ticket (empty = none)
   };
 
   // One queued chat message, attributed at accept time (the sender's own
@@ -551,8 +606,10 @@ private:
       const auto it = map.find(key);
       return it != map.end() && sign_in_locked(it->second, now_unix);
     };
-    if (locked(sign_in_peer_failures_, peer_key) || (ip_cap_on && locked(sign_in_ip_failures_, ip)))
+    if (locked(sign_in_peer_failures_, peer_key) || (ip_cap_on && locked(sign_in_ip_failures_, ip))) {
+      note_err(HostErrKind::sign_in); // counted, but the failure caps are not re-charged during a lockout
       return bytes_of("ERR sign-in"); // generic; never reveals the cap or its reset
+    }
     while (!raw_token.empty() && (raw_token.front() == ' ' || raw_token.front() == '\t' ||
                                   raw_token.front() == '\n' || raw_token.front() == '\r'))
       raw_token.remove_prefix(1);
@@ -590,6 +647,88 @@ private:
     }
   }
 
+  // P6 D3 (P0-6): the control-plane launch ticket. The wire form is
+  // `LAUNCH <session_id> <slot_id> <game_id> <word_key> <issued_at>
+  // <expires_at> <mac_hex>` — the matchmake reply's fields and MAC
+  // verbatim. The MAC is the control plane's signLaunchTicket: HMAC-SHA256
+  // over the canonical ticket text keyed by the shared ticket secret,
+  // truncated to 8 bytes. A valid ticket binds this peer (expiry checked
+  // against unix_now); a forged, tampered or expired one is refused and
+  // never seats. Residual, accepted: the ticket carries no bearer identity,
+  // so a ticket sniffed within its 30 s TTL could be re-presented by a
+  // second peer — the same plaintext-transport window the game plane
+  // already accepts, closed by TLS at the edge.
+  [[nodiscard]] std::vector<std::uint8_t> handle_launch(const std::string& peer_key, std::string_view raw) {
+    if (!cfg_.require_launch_ticket) return bytes_of("ERR launch-not-required");
+    const auto pit = peers_.find(peer_key);
+    if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
+    if (!cfg_.unix_now) return bytes_of("ERR launch-ticket"); // unreachable: the constructor refuses this config
+
+    // Whitespace-split into exactly seven fields, each length-capped; the
+    // whole remainder is bounded so a flood of junk costs one scan.
+    if (raw.size() > 4 * kMaxLaunchFieldChars) return bytes_of("ERR launch-ticket");
+    std::vector<std::string_view> fields;
+    for (std::string_view rest = raw; !rest.empty();) {
+      const auto b = rest.find_first_not_of(" \t\r\n");
+      if (b == std::string_view::npos) break;
+      rest.remove_prefix(b);
+      const auto e = rest.find_first_of(" \t\r\n");
+      fields.push_back(rest.substr(0, e == std::string_view::npos ? rest.size() : e));
+      if (e == std::string_view::npos) break;
+      rest.remove_prefix(e);
+    }
+    if (fields.size() != 7) return bytes_of("ERR launch-ticket");
+    const auto bounded = [](std::string_view f) { return !f.empty() && f.size() <= kMaxLaunchFieldChars; };
+    for (std::size_t i = 0; i < 4; ++i)
+      if (!bounded(fields[i])) return bytes_of("ERR launch-ticket");
+    const std::string_view session_id = fields[0];
+    const std::string_view game_id = fields[2];
+
+    std::uint64_t issued_at = 0;
+    std::uint64_t expires_at = 0;
+    if (!parse_u64(fields[4], issued_at) || !parse_u64(fields[5], expires_at))
+      return bytes_of("ERR launch-ticket");
+
+    // Expiry first (cheap, before any crypto): the window is exactly the
+    // matchmake TTL and must still be open now.
+    const std::uint64_t now_unix = static_cast<std::uint64_t>(cfg_.unix_now());
+    if (expires_at - issued_at != kLaunchTicketTtlSec || now_unix >= expires_at || issued_at > now_unix)
+      return bytes_of("ERR launch-ticket-expired");
+
+    // The game binding is the host's own: a ticket for any other game never
+    // seats here, whatever its MAC says.
+    if (game_id != cfg_.schema.game_id) return bytes_of("ERR launch-ticket");
+
+    // The MAC: 16 hex chars decoding to the 8-byte truncated HMAC over the
+    // control plane's canonical text, compared in constant time.
+    std::array<std::uint8_t, kLaunchMacHexChars / 2> presented{};
+    if (fields[6].size() != kLaunchMacHexChars) return bytes_of("ERR launch-ticket");
+    for (std::size_t i = 0; i < presented.size(); ++i) {
+      const auto nibble = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+      };
+      const int hi = nibble(fields[6][2 * i]);
+      const int lo = nibble(fields[6][2 * i + 1]);
+      if (hi < 0 || lo < 0) return bytes_of("ERR launch-ticket");
+      presented[i] = static_cast<std::uint8_t>((hi << 4) | lo);
+    }
+    const std::string canonical = std::string("poko-launch 1\n") + std::string(session_id) + '\n' +
+                                  std::string(fields[1]) + '\n' + std::string(game_id) + '\n' +
+                                  std::string(fields[3]) + '\n' + std::to_string(issued_at) + '\n' +
+                                  std::to_string(expires_at) + '\n';
+    const auto key = std::vector<std::uint8_t>(cfg_.ticket_secret.begin(), cfg_.ticket_secret.end());
+    auto mac = net::hmac_sha256(key, reinterpret_cast<const std::uint8_t*>(canonical.data()), canonical.size());
+    mac.resize(net::kHmacBytes);
+    if (!net::constant_time_equal(mac.data(), presented.data(), mac.size()))
+      return bytes_of("ERR launch-ticket");
+
+    pit->second.launch_session_id = std::string(session_id);
+    return bytes_of("OK LAUNCH");
+  }
+
   // OD-2 D2: one failure into each active counter, then the generic reply.
   // A capped peer (per-key, or per-IP when the level is on) gets the same
   // reply — the cap must be indistinguishable from any other refusal (D2-c).
@@ -601,7 +740,15 @@ private:
     if (ip_cap_on)
       count_sign_in_failure(sign_in_ip_failures_, ip, cfg_.sign_in_ip_max_failures, now_unix);
     count_sign_in_failure(sign_in_peer_failures_, peer_key, cfg_.sign_in_max_failures, now_unix);
+    note_err(HostErrKind::sign_in);
     return bytes_of(reply);
+  }
+
+  // P6 D1: every explicit ERR refusal (well-formed verbs the host turns
+  // down) funnels here so the rejected counter counts them in one place.
+  [[nodiscard]] std::vector<std::uint8_t> err_reply(const char* text) {
+    note_err(HostErrKind::rejected);
+    return bytes_of(text);
   }
 
   [[nodiscard]] std::vector<std::uint8_t> handle_text(const std::string& peer_key, std::string_view text,
@@ -622,24 +769,35 @@ private:
     if (text.substr(0, verb_end) == "SIGNIN")
       return handle_sign_in(peer_key,
                             verb_end == std::string_view::npos ? std::string_view{} : text.substr(verb_end + 1));
+    // P6 D3: same exception - a launch ticket's fields exceed the caps.
+    if (text.substr(0, verb_end) == "LAUNCH")
+      return handle_launch(peer_key,
+                           verb_end == std::string_view::npos ? std::string_view{} : text.substr(verb_end + 1));
     const auto tok = tokenize(text);
-    if (tok.empty()) return {};
+    if (tok.empty()) {
+      note_err(HostErrKind::malformed); // whitespace/over-long-token garbage: silence
+      return {};
+    }
     const std::string_view verb = tok[0];
 
     if (verb == "PING") return bytes_of("OK PONG");
 
     if (verb == "JOIN") {
       auto pit = peers_.find(peer_key);
-      if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
+      if (pit == peers_.end() || pit->second.user_id.empty()) return err_reply("ERR sign-in-first");
       Peer& p = pit->second;
-      if (tok.size() < 2 || tok[1].empty() || tok[1].size() > 64) return bytes_of("ERR request-id");
+      if (tok.size() < 2 || tok[1].empty() || tok[1].size() > 64) return err_reply("ERR request-id");
       std::uint32_t version = cfg_.game_version;
-      if (tok.size() >= 3 && (!parse_u32(tok[2], version) || version == 0)) return bytes_of("ERR version");
+      if (tok.size() >= 3 && (!parse_u32(tok[2], version) || version == 0)) return err_reply("ERR version");
 
       // Idempotent: a JOIN from a peer already in a live session re-serves
       // its ticket, and a queued retry re-serves its position.
       if (p.session_id != 0 && sessions_.count(p.session_id) != 0) return join_reply(p);
       if (!p.queued_request_id.empty()) return queued_reply(p, now_sec);
+
+      // P6 D3 (P0-6): seating requires a verified control-plane launch
+      // ticket when the host runs behind one — a SIGNIN alone never seats.
+      if (cfg_.require_launch_ticket && p.launch_session_id.empty()) return bytes_of("ERR launch-ticket");
 
       return join_new(p, peer_key, std::string(tok[1]), version, now_sec);
     }
@@ -647,18 +805,18 @@ private:
     if (verb == "LEAVE") {
       auto pit = peers_.find(peer_key);
       if (pit == peers_.end() || (pit->second.session_id == 0 && pit->second.queued_request_id.empty()))
-        return bytes_of("ERR not-joined");
+        return err_reply("ERR not-joined");
       leave(pit->second, peer_key);
       return bytes_of("OK LEAVE");
     }
 
     if (verb == "RECONNECT") {
       const auto pit = peers_.find(peer_key);
-      if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
-      if (tok.size() < 3) return bytes_of("ERR reconnect");
+      if (pit == peers_.end() || pit->second.user_id.empty()) return err_reply("ERR sign-in-first");
+      if (tok.size() < 3) return err_reply("ERR reconnect");
       std::uint32_t session_id = 0;
       std::uint64_t nonce = 0;
-      if (!parse_u32(tok[1], session_id) || !parse_u64(tok[2], nonce)) return bytes_of("ERR reconnect");
+      if (!parse_u32(tok[1], session_id) || !parse_u64(tok[2], nonce)) return err_reply("ERR reconnect");
       return reconnect(peer_key, session_id, nonce, now_sec);
     }
 
@@ -667,23 +825,23 @@ private:
     // reply, so unsolicited pushes go only to peers that asked.
     if (verb == "WATCH") {
       auto pit = peers_.find(peer_key);
-      if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
+      if (pit == peers_.end() || pit->second.user_id.empty()) return err_reply("ERR sign-in-first");
       pit->second.subscribed = true; // idempotent
       return bytes_of("OK WATCH");
     }
 
-    return bytes_of("ERR unknown-command");
+    return err_reply("ERR unknown-command");
   }
 
   // P3 D1: lobby chat. Accepted messages queue one deep per peer and fan
   // out from the next tick, attributed to the sender's own uid.
   [[nodiscard]] std::vector<std::uint8_t> handle_chat(const std::string& peer_key, std::string_view raw) {
     const auto pit = peers_.find(peer_key);
-    if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR chat not-signed-in");
+    if (pit == peers_.end() || pit->second.user_id.empty()) return err_reply("ERR chat not-signed-in");
     std::string message = chat_sanitize(raw);
-    if (message.empty()) return bytes_of("ERR chat empty");
-    if (message.size() > kMaxChatChars) return bytes_of("ERR chat too-long");
-    if (pending_chat_.count(peer_key) != 0) return bytes_of("ERR chat rate-limited");
+    if (message.empty()) return err_reply("ERR chat empty");
+    if (message.size() > kMaxChatChars) return err_reply("ERR chat too-long");
+    if (pending_chat_.count(peer_key) != 0) return err_reply("ERR chat rate-limited");
     pending_chat_.emplace(peer_key, PendingChat{pit->second.user_id, std::move(message)});
     return bytes_of("OK CHAT");
   }
@@ -729,7 +887,7 @@ private:
 
     if (d.outcome == matchmaker::Matchmaker::Decision::Outcome::allocated_platform) {
       const auto a = registry_.admit(slot_key(d.slot_id), now_sec);
-      if (a != matchmaker::SlotRegistry::Admit::admitted) return bytes_of("ERR busy");
+      if (a != matchmaker::SlotRegistry::Admit::admitted) return err_reply("ERR busy");
       attach(p, peer_key, d.slot_id, version, now_sec);
       return join_reply(p);
     }
@@ -737,7 +895,7 @@ private:
       if (!registry_.begin_wake(slot_key(d.slot_id), now_sec)) {
         // Lost the race: the slot left Cold meanwhile, so join it if it is ready.
         const auto a = registry_.admit(slot_key(d.slot_id), now_sec);
-        if (a != matchmaker::SlotRegistry::Admit::admitted) return bytes_of("ERR busy");
+        if (a != matchmaker::SlotRegistry::Admit::admitted) return err_reply("ERR busy");
         attach(p, peer_key, d.slot_id, version, now_sec);
         return join_reply(p);
       }
@@ -751,7 +909,7 @@ private:
     e.party_size = 1;
     e.enqueue_tick = now_sec;
     const auto q = queue_.enqueue(kRealm, e);
-    if (q == matchmaker::MatchQueue::Enqueue::full) return bytes_of("ERR queue-full");
+    if (q == matchmaker::MatchQueue::Enqueue::full) return err_reply("ERR queue-full");
     p.queued_request_id = std::move(request_id);
     queued_peer_[p.queued_request_id] = peer_key;
     p.version = version;
@@ -775,25 +933,39 @@ private:
 
   // ---- game plane ---------------------------------------------------------
 
+  // P6 D1: the silence path (unauthenticated/malformed peers get no reply)
+  // still counts by class — the snapshot is the only trace it happened.
+  [[nodiscard]] std::vector<std::uint8_t> silence(HostErrKind kind) {
+    note_err(kind);
+    return {};
+  }
+
+  void note_err(HostErrKind kind) { ++err_counts_[static_cast<std::size_t>(kind)]; }
+
+  [[nodiscard]] std::vector<std::uint8_t> frame_err_reply(Peer& p, const char* text) {
+    note_err(HostErrKind::rejected);
+    return frame_reply(p, text);
+  }
+
   [[nodiscard]] std::vector<std::uint8_t> handle_game_frame(const std::string& peer_key,
                                                             const std::uint8_t* data, std::size_t len) {
     auto pit = peers_.find(peer_key);
-    if (pit == peers_.end() || pit->second.frame_key.empty()) return {}; // unauthenticated
+    if (pit == peers_.end() || pit->second.frame_key.empty()) return silence(HostErrKind::unauthenticated);
     Peer& p = pit->second;
-    if (p.session_id == 0) return {};
+    if (p.session_id == 0) return silence(HostErrKind::unauthenticated);
     const auto parsed =
         net::unpack_frame(std::vector<std::uint8_t>(data, data + len), p.frame_key, p.seen_seqs);
-    if (!parsed.ok) return {}; // bad MAC, replay, or malformed: silence
-    if (parsed.header.session_id != p.session_id) return {};
+    if (!parsed.ok) return silence(HostErrKind::unauthenticated); // bad MAC, replay, or malformed: silence
+    if (parsed.header.session_id != p.session_id) return silence(HostErrKind::unauthenticated);
     const std::string_view cmd(reinterpret_cast<const char*>(parsed.payload.data()), parsed.payload.size());
     const auto tok = tokenize(cmd);
-    if (tok.empty()) return {};
+    if (tok.empty()) return silence(HostErrKind::malformed);
 
     if (tok[0] == "INPUT") {
       std::uint32_t field_id = 0;
       std::int64_t value = 0;
       if (tok.size() < 3 || !parse_u32(tok[1], field_id) || !parse_i64(tok[2], value))
-        return frame_reply(p, "ERR input");
+        return frame_err_reply(p, "ERR input");
       // D1 slot ownership: per-player fields (p<k>_*) accept writes only
       // from player slot k, and a client's seat is its authority client id.
       // A cross-slot write is refused here, like any authority violation.
@@ -811,10 +983,10 @@ private:
     }
     if (tok[0] == "STATE") {
       auto sit = sessions_.find(p.session_id);
-      if (sit == sessions_.end()) return {};
+      if (sit == sessions_.end()) return silence(HostErrKind::unauthenticated);
       return frame_reply(p, snapshot_payload(sit->second.game.authority().snapshot_for(p.client_id)));
     }
-    return frame_reply(p, "ERR unknown-command");
+    return frame_err_reply(p, "ERR unknown-command");
   }
 
   [[nodiscard]] authority::ProposalResult propose(const Peer& p, std::uint32_t field_id, std::int64_t value) {
@@ -899,6 +1071,7 @@ private:
       if (client_id == 0) client_id = session->game.authority().add_client();
       if (!p.user_id.empty()) session->user_clients[p.user_id] = client_id;
       cit = session->clients.emplace(peer_key, client_id).first;
+      ++joins_; // P6 D1: a new endpoint took a seat (reconnects included)
     }
     p.client_id = cit->second;
     p.session_id = session->session_id;
@@ -951,6 +1124,7 @@ private:
   void leave(Peer& p, const std::string& peer_key) {
     const std::string user_id = p.user_id;
     if (p.session_id != 0) {
+      ++leaves_; // P6 D1: an endpoint gave its seat up through LEAVE
       bool last_client = true;
       auto sit = sessions_.find(p.session_id);
       if (sit != sessions_.end()) {
@@ -984,7 +1158,7 @@ private:
   [[nodiscard]] std::vector<std::uint8_t> reconnect(const std::string& peer_key, std::uint32_t session_id,
                                                     std::uint64_t nonce, std::uint64_t now_sec) {
     const auto peer_it = peers_.find(peer_key);
-    if (peer_it == peers_.end() || peer_it->second.user_id.empty()) return bytes_of("ERR reconnect");
+    if (peer_it == peers_.end() || peer_it->second.user_id.empty()) return err_reply("ERR reconnect");
     const std::string user = peer_it->second.user_id;
 
     std::uint32_t seat = 0;
@@ -993,10 +1167,10 @@ private:
       const auto uit = sit->second.user_clients.find(user);
       if (uit != sit->second.user_clients.end()) seat = uit->second;
     }
-    if (seat == 0) return bytes_of("ERR reconnect");
+    if (seat == 0) return err_reply("ERR reconnect");
 
     const auto r = reconnect_.reconnect(session_id, nonce, now_sec, seat);
-    if (r.kind != matchmaker::ReconnectFlow::Result::Kind::reconnected) return bytes_of("ERR reconnect");
+    if (r.kind != matchmaker::ReconnectFlow::Result::Kind::reconnected) return err_reply("ERR reconnect");
 
     // Only this user's earlier endpoint loses the session (the client moved
     // devices); other players and their authority clients keep their seats.
@@ -1269,6 +1443,16 @@ private:
   std::map<std::string, SignInFailureEntry> sign_in_ip_failures_;
   PresencePusher* presence_pusher_ = nullptr;
   std::uint64_t last_presence_refresh_sec_ = 0;
+
+  // P6 D1: the cumulative counters stats_snapshot() renders. Joins count
+  // endpoints seated (attach, reconnects included), leaves count LEAVE
+  // departures; disconnects and seat expiry stay visible through the live
+  // sessions/peers/ccu fields instead of double-counting here.
+  std::uint64_t ticks_ = 0;
+  std::uint64_t joins_ = 0;
+  std::uint64_t leaves_ = 0;
+  std::array<std::uint64_t, kHostErrKinds> err_counts_{};
+  std::array<std::uint64_t, kTickHistBuckets> tick_ms_hist_{};
 };
 
 } // namespace poko::host

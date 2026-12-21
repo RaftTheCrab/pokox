@@ -1,9 +1,13 @@
 #include "poko/studio/project_publisher.hpp"
 
+#include "ed25519_verify.h"
 #include "poko/client/control/http_control_client.hpp"
 #include "poko/foundation/json.hpp"
 #include "poko/net/frame.hpp"
+#include "poko_release_anchor.h"
 
+#include <array>
+#include <algorithm>
 #include <string>
 
 namespace poko::studio {

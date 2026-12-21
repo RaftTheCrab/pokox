@@ -3,6 +3,7 @@
 #include "poko/client/chunk_cache.hpp"
 #include "poko/client/control/http_control_client.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -28,7 +29,10 @@ enum class SceneDeliveryError : std::uint8_t {
   none,               // fetched, verified, staged
   invalid_argument,   // empty word or an unset control client
   manifest_not_found, // the game, its live release, or its record is gone (404)
-  invalid_manifest,   // the release record is malformed (bad CID, bad mapping)
+  invalid_manifest,   // the release record is malformed (bad CID, bad mapping,
+                      // missing or non-hex word_key / developer_sig)
+  bad_signature,      // the record's developer_sig fails Ed25519 verification
+                      // against the committed release trust anchor
   chunk_not_found,    // a chunk the record names is not in the store (404)
   chunk_corrupt,      // fetched bytes failed their SHA-256 check
   http_error,         // transport failure or unexpected status
@@ -53,9 +57,15 @@ class SceneDelivery {
   // patcher cache the verified chunks are pinned into; `cache_dir` is the
   // on-disk verified chunk store (re-joins read from it instead of the
   // network, still hash-verifying).
+  //
+  // D4: the record's `developer_sig` is verified against the release trust
+  // anchor BEFORE any chunk is fetched or written. `release_pubkey` injects
+  // a test anchor (32 raw Ed25519 bytes); null — the default — uses the
+  // production anchor committed in third_party/ed25519/poko_release_anchor.h.
   SceneDelivery(const poko::client::control::HttpControlClient& control,
                 poko::client::ChunkCache& cache,
-                std::filesystem::path cache_dir);
+                std::filesystem::path cache_dir,
+                const std::uint8_t* release_pubkey = nullptr);
 
   [[nodiscard]] SceneDeliveryError fetch_and_verify(std::string_view word,
                                                     DeliveredScene& out);
@@ -71,6 +81,7 @@ class SceneDelivery {
   poko::client::ChunkCache* cache_;
   std::filesystem::path chunks_dir_;
   std::filesystem::path mesh_dir_;
+  std::array<std::uint8_t, 32> release_pubkey_{};  // D4 trust anchor
 };
 
 }  // namespace poko::shell

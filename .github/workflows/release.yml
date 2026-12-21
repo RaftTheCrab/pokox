@@ -1,0 +1,141 @@
+# D4 (OD-5) — release cut: build the Windows ZIP in Release mode, attach it
+# to the GitHub release with a SHA256SUMS file.
+#
+# This replaces the hand-run, Debug-built publish-download.ps1 flow. It holds
+# NO private signing key: CI produces the artifact + checksums; the operator
+# signs it off-machine with the minisign-compatible release key
+# (tools/release/sign-release.ps1 — the private key never leaves the
+# operator's laptop).
+#
+# Runs on a pushed `v*` tag (the tag's release receives the artifacts) or a
+# manual dispatch (input release_tag, default: the rolling `demo-win64`
+# release the portal's download base URL points at).
+name: Release cut
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub release to attach the artifacts to (created if missing)'
+        required: false
+        default: 'demo-win64'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-cut-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-release:
+    name: Windows Release ZIP + SHA256SUMS
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      ASSET_NAME: PokoX-Win64.zip
+      # Manual dispatch attaches to the input release; a tag push attaches to
+      # the pushed tag's own release.
+      RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+    steps:
+      - name: Check out PokoX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Same vcpkg baseline discipline as ci.yml's linux-render job.
+      - name: Bootstrap vcpkg at the vcpkg.json baseline
+        shell: bash
+        run: |
+          git clone https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout "$(python3 -c 'import json; print(json.load(open("vcpkg.json"))["builtin-baseline"])')"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+
+      - name: Configure (Release, MSVC, SDL3 via vcpkg)
+        shell: bash
+        run: >-
+          cmake -S . -B build-release -A x64
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_MANIFEST_MODE=ON
+          -DPOKO_WITH_SDL_PLATFORM=ON
+          -DPOKO_IMGUI=OFF
+          -DPOKO_DEBUG=OFF
+          -DPOKO_D3D12=OFF
+
+      - name: Build demo targets
+        shell: bash
+        run: >-
+          cmake --build build-release --config Release --parallel
+          --target pokox_demo_window pokox pokox_host
+
+      - name: Package (CPack ZIP)
+        shell: bash
+        run: |
+          cd build-release
+          cpack -C Release -G ZIP
+
+      # The same content gate the archived hand-run publisher enforced: the
+      # package must carry the launcher, demo window, and demo assets before
+      # anything is published.
+      - name: Content gate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Join-Path "build-release" "$env:ASSET_NAME"
+          if (-not (Test-Path $zip)) { throw "package not found: $zip" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+          try { $names = @($archive.Entries | ForEach-Object { $_.FullName }) } finally { $archive.Dispose() }
+          $required = @(
+            "pokox_demo_window.exe",
+            "Play.bat",
+            "assets/characters/Poko.pmes",
+            "assets/arena_floor.pmes",
+            "assets/goal_pad.pmes",
+            "assets/pillar.pmes",
+            "assets/scenes/arena_demo.pkx",
+            "assets/rules/demo_arena_score.mute"
+          )
+          foreach ($r in $required) {
+            if ($names -notcontains $r) { throw "package content check failed: $zip is missing $r" }
+          }
+
+      - name: Write SHA256SUMS
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Join-Path "build-release" "$env:ASSET_NAME"
+          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$sha  $env:ASSET_NAME" | Out-File -Encoding ascii -NoNewline (Join-Path "build-release" "SHA256SUMS")
+          "SHA256: $sha" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "Set POKOX_WIN64_SHA256=$sha wherever the portal runs; after tools/release/sign-release.ps1, set POKOX_WIN64_SIGNATURE to the printed minisign signature." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: Attach artifacts to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$RELEASE_TAG" \
+                 --repo "$GITHUB_REPOSITORY" \
+                 --title "PokoX $RELEASE_TAG" \
+                 --notes "Windows release package ($ASSET_NAME) with SHA256SUMS. Verify the checksums, then the minisign signature per the download page. Built in Release mode by the release-cut workflow; sign off-machine with tools/release/sign-release.ps1."
+          gh release upload "$RELEASE_TAG" \
+              "build-release/$ASSET_NAME" "build-release/SHA256SUMS" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ASSET_NAME }}
+          path: |
+            build-release/${{ env.ASSET_NAME }}
+            build-release/SHA256SUMS
+          if-no-files-found: error

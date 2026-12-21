@@ -12,6 +12,7 @@ import { createPgModerationSource, type ModerationSource } from './moderation-so
 import { releaseStatusFor, routeSubmission, parseDeclaredReviewSignals, type ReviewDecision } from './review-routing.ts';
 import { signReleaseRecord } from './release-sig.ts';
 import { ExchangeStore, pgExchangeSql, type ExchangeError, type ExchangeSql } from './exchange/exchange-store.ts';
+import { canExecutePokoinsTx } from './exchange/legal-gate.ts';
 
 export interface ControlPlaneConfig {
   port?: number;
@@ -19,6 +20,14 @@ export interface ControlPlaneConfig {
   r2Dir: string;
   d1SchemaDir: string;
   ticketSecret: string;
+  /**
+   * D4 (OD-5): the release-record signing secret (Ed25519 seed material).
+   * Independent of the ticket secret on purpose — one secret's compromise
+   * must not forge release records (and vice versa). Falls back to the
+   * ticket secret (still domain-separated through the seed KDF) only for
+   * tests and dev boots; production sets POKO_RELEASE_SECRET.
+   */
+  releaseSecret?: string;
   /**
    * Injectable clock for the rate-limit windows (unix ms), matching
    * PresenceTtlStore's injected-clock pattern; defaults to the real time.
@@ -286,6 +295,49 @@ function signLaunchTicket(
 }
 
 /**
+ * P6 D3 (P0-2): the boot secret. Production refuses to start without
+ * POKO_TICKET_SECRET — the host's own refusal (server/host/main.cpp) —
+ * instead of silently booting with the committed dev constant. The dev
+ * default exists only behind the explicit POKOX_DEV_MODE=1 flag.
+ */
+export function resolveBootSecret(env: {
+  POKO_TICKET_SECRET?: string | undefined;
+  POKOX_DEV_MODE?: string | undefined;
+}): { ok: true; secret: string; devDefault: boolean } | { ok: false; error: 'missing_secret' } {
+  const secret = (env.POKO_TICKET_SECRET ?? '').trim();
+  if (secret.length > 0) return { ok: true, secret, devDefault: false };
+  if ((env.POKOX_DEV_MODE ?? '').trim() === '1') {
+    return { ok: true, secret: 'dev_local_secret_change_me', devDefault: true };
+  }
+  return { ok: false, error: 'missing_secret' };
+}
+
+/** The account id the /v1/auth/session mint derives from a Firebase subject. */
+export function accountForFirebaseSub(sub: string): string {
+  return `u_${sha256Hex(sub).slice(0, 12)}`;
+}
+
+/**
+ * P6 D3 (P0-3): the wallet read is owner-only. The path may name the caller
+ * either by Firebase subject or by the account id minted from it — a
+ * cross-uid read is refused by the route. The service-token override in the
+ * guard remains the only cross-account path.
+ */
+export function walletOwnerMatch(pathUserId: string, claimsSub: string): boolean {
+  return pathUserId === claimsSub || pathUserId === accountForFirebaseSub(claimsSub);
+}
+
+/**
+ * P6 D3 (P1-2): Postgres TLS is verified by default. The one opt-out is the
+ * explicit libpq `sslmode=disable` statement in the DSN itself (hermetic
+ * test databases); the caller logs the disabled state at boot.
+ */
+export function pgTlsOptions(uri: string): { ssl: { rejectUnauthorized: boolean } | undefined; verificationDisabled: boolean } {
+  if (/sslmode=disable/.test(uri)) return { ssl: undefined, verificationDisabled: true };
+  return { ssl: { rejectUnauthorized: true }, verificationDisabled: false };
+}
+
+/**
  * Exchange refusals map to honest statuses: 400 for malformed orders, 403 for
  * caller-gate refusals (zero writes happened — the gate is read-only), 404 for
  * unknown resources, 409 for domain rejections (zero writes — every check
@@ -333,6 +385,7 @@ export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
     '0003_takedowns.sql',
     '0004_game_display_metadata.sql',
     '0005_asset_manifest.sql',
+    '0006_release_audit_immutable.sql',
   ];
   // Migrations that predate the schema_migrations marker itself: a database
   // created before the marker existed (tables present, marker empty) is
@@ -456,7 +509,10 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         const userId = `u_${sha256Hex(claims.sub).slice(0, 12)}`;
         const exp = nowSec + 1800;
         const payload = `${userId}.${trust}.${exp}`;
-        const sig = createHmac('sha256', cfg.ticketSecret).update(payload).digest('hex').slice(0, 16);
+        // P6 D5 (P1-3): the signature is the FULL HMAC hex. A 16-hex-char
+        // (64-bit) MAC is brute-forceable offline against a known payload,
+        // and no consumer needs the short form.
+        const sig = createHmac('sha256', cfg.ticketSecret).update(payload).digest('hex');
         return json(res, 200, {
           user_id: userId,
           handle,
@@ -642,10 +698,12 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         const releaseStatus = releaseStatusFor(review);
         const goesLive = releaseStatus === 'published';
 
-        // D3: a real signature over word_key + manifest_cid keyed by the
-        // registry-held secret — the plaintext developer id was a tag, not
-        // a signature. Consumers recompute the HMAC and compare.
-        const devSig = signReleaseRecord(cfg.ticketSecret, wordKey, manifestCid);
+        // D4 (OD-5): the release-record signature is a real Ed25519 signature
+        // under the release secret — independent of the ticket secret —
+        // verifiable client-side against the committed trust anchor
+        // (third_party/ed25519/poko_release_anchor.h). registry_sig stays an
+        // HMAC under the ticket secret: it attests the registry's own write.
+        const devSig = signReleaseRecord(cfg.releaseSecret ?? cfg.ticketSecret, wordKey, manifestCid);
         const regSig = createHmac('sha256', cfg.ticketSecret).update(wordKey).digest();
 
         db.exec('BEGIN');
@@ -788,8 +846,12 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         return json(res, 200, { slot_id: slotId, state, ccu });
       }
 
-      // 7. Presence push + query (OD-4 P3 D2). Auth matches the existing
-      // host->worker convention (slots/register): none yet — same gap, noted in the PR.
+      // 7. Presence push + query (OD-4 P3 D2). POST is a service-token write
+      // (the host's pusher); GET is service-token too — the portal's friend
+      // forward is the only consumer (P6 D5, wave row 8: a direct player
+      // token could enumerate arbitrary usernames' presence, and the caller's
+      // Firebase uid lives in a different id space than presence's usernames,
+      // so scoping could not be computed — the route is service-only).
       if (method === 'POST' && path === '/v1/presence') {
         const body = await readJson(req);
         const userId = String(body.user_id ?? '').trim();
@@ -916,6 +978,15 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
       }
 
       // 9. Economy double-entry ledger commit + wallet read
+      //
+      // P6 D3 (P0-4): the trust assumption, explicit — a valid service token
+      // IS the authorization to name accounts and move Pokoins here; this
+      // route exists for trusted callers (the host's play-payout path, the
+      // portal's ledger adapter). Service trust decides WHO may call; the
+      // gates below decide WHAT the economy allows: the same velocity and
+      // P2P rules the player-facing routes run through preflightTrade,
+      // enforced against the ledger itself. Gated, not deleted (locked
+      // decision).
       if (method === 'POST' && path === '/v1/internal/commit') {
         const body = await readJson(req);
         const from = String(body.from_account ?? '').trim();
@@ -926,6 +997,31 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
 
         if (!from || !to || from === to || !Number.isInteger(amount) || amount <= 0 || !idemKey) {
           return json(res, 400, { error: 'invalid_ledger_commit' });
+        }
+        // P6 D3 (P0-4): bounded metadata — an unbounded reason or idem key
+        // is a junk-row and log-injection lever on a trusted route.
+        if (reason.length > 128 || idemKey.length > 128) {
+          return json(res, 400, { error: 'invalid_ledger_commit', field: reason.length > 128 ? 'reason' : 'idem_key' });
+        }
+
+        // The same currency rules the player-facing routes run: a player→
+        // player move is a P2P transfer (blocked — Pokoins move only through
+        // the gated surfaces), and the paying account rides the daily
+        // velocity limit. Counted from the ledger itself, so the rule cannot
+        // drift from what actually posted.
+        const isP2pTransfer = from.startsWith('u_') && to.startsWith('u_');
+        const dayStart = nowSec - (nowSec % 86400);
+        const velocityRow = db
+          .prepare(
+            'SELECT COUNT(DISTINCT tx_id) AS n FROM local_ledger WHERE account_id = ? AND created_at >= ?',
+          )
+          .get(from, dayStart) as { n: number };
+        const currencyReason = canExecutePokoinsTx({
+          isP2pTransfer,
+          userTxCountToday: Number(velocityRow.n),
+        });
+        if (currencyReason) {
+          return json(res, 403, { error: currencyReason });
         }
 
         const existing = db
@@ -954,7 +1050,23 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
 
       const walletMatch = path.match(/^\/v1\/wallet\/([^/]+)$/);
       if (method === 'GET' && walletMatch) {
+        // P6 D3 (P0-3): owner-only for player credentials. Any signed-in
+        // player used to be able to read any account's balance; the path
+        // must name the caller's own subject (or the account id minted from
+        // it). The guard's service-token override — the portal's trusted
+        // forward — remains the one cross-account path.
         const userId = decodeURIComponent(walletMatch[1]);
+        const isServiceCaller = guard.identity === 'service';
+        if (!isServiceCaller) {
+          const claims = firebaseClaims;
+          if (!claims) {
+            // Fail-closed backstop; the seam guard has already answered 401.
+            return json(res, 401, { error: 'unauthorized' });
+          }
+          if (!walletOwnerMatch(userId, claims.sub)) {
+            return json(res, 403, { error: 'wallet_owner_mismatch' });
+          }
+        }
         const row = db
           .prepare('SELECT COALESCE(SUM(delta_pokoins), 0) AS balance FROM local_ledger WHERE account_id = ?')
           .get(userId) as { balance: number };
@@ -1063,6 +1175,14 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         method === 'POST' &&
         (path === '/v1/exchange/list' || path === '/v1/exchange/fill' || path === '/v1/exchange/cancel')
       ) {
+        const body = await readJson(req);
+        // P6 D5 (P2-5): the fill's order id becomes the ledger's idem key —
+        // an unbounded string is junk-key bloat on a money path. Checked
+        // before the store wiring (or its fail-closed 503) so the cap binds
+        // on every deployment.
+        if (path === '/v1/exchange/fill' && String(body.order_id ?? '').trim().length > 64) {
+          return json(res, 400, { error: 'invalid_order' });
+        }
         const store = requireExchange();
         if (!store) return json(res, 503, { error: 'exchange_unavailable' });
         const claims = firebaseClaims;
@@ -1070,7 +1190,6 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
           // Fail-closed backstop; the seam guard has already answered 401.
           return json(res, 401, { error: 'unauthorized' });
         }
-        const body = await readJson(req);
         // The ordered gate (spec D2): verified claim (the guard) -> 18+ via
         // user_legal_state -> G5 device step-up -> velocity. Every refusal
         // here precedes any write: the gate is read-only by construction, so
@@ -1148,6 +1267,15 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
       // D1-f: redacted — the old `detail: String(err)` leaked internals.
       // The error still lands in the server log where ops can see it.
       console.error('control-plane route error:', err);
+      // P6 D5 (P2-2): body-hygiene errors map to their honest statuses — a
+      // caller that sent too many bytes gets 413 and one that sent junk
+      // gets 400; neither is an internal error. Everything else stays 500.
+      if (err instanceof Error && err.message === 'payload_too_large') {
+        return json(res, 413, { error: 'payload_too_large' });
+      }
+      if (err instanceof Error && (err.message === 'expected_json_object' || err.name === 'SyntaxError')) {
+        return json(res, 400, { error: 'invalid_json' });
+      }
       return json(res, 500, { error: 'internal_error' });
     }
   });
@@ -1168,7 +1296,36 @@ if (isEntrypoint) {
   const dataDir = process.env.POKO_DATA_DIR ?? join(process.cwd(), '.poko-local-backend');
   mkdirSync(dataDir, { recursive: true });
   const d1Dir = process.env.POKO_D1_DIR ?? join(process.cwd(), 'backend', 'storage', 'd1', 'schema');
-  const secret = process.env.POKO_TICKET_SECRET ?? 'dev_local_secret_change_me';
+
+  // P6 D3 (P0-2): refuse-to-boot, mirroring the host's own refusal
+  // (server/host/main.cpp). Without POKO_TICKET_SECRET the only boot path
+  // is the explicit dev-mode flag — never a silent committed constant.
+  const boot = resolveBootSecret(process.env);
+  if (!boot.ok) {
+    console.error(
+      'error: no POKO_TICKET_SECRET. Set it to start (or POKOX_DEV_MODE=1 to allow the local dev default).',
+    );
+    process.exit(2);
+  }
+  const secret = boot.secret;
+
+  // D4 (OD-5): the release-record Ed25519 key comes from its own secret.
+  // Without it the release key derives from the ticket secret — the shared
+  // root the spec's P0-1 fix is meant to cut — so say so loudly; only dev
+  // boots are allowed to run that way.
+  const releaseSecret = (process.env.POKO_RELEASE_SECRET ?? '').trim();
+  if (!releaseSecret) {
+    if (process.env.POKOX_DEV_MODE === '1') {
+      console.error(
+        'warning: no POKO_RELEASE_SECRET — release records are signed under the ticket secret (dev mode only)',
+      );
+    } else {
+      console.error(
+        'error: no POKO_RELEASE_SECRET. Set it to start (or POKOX_DEV_MODE=1 for the local dev default).',
+      );
+      process.exit(2);
+    }
+  }
 
   // Exchange wiring (OD-4 P5 D2): pg is imported lazily so a dependency-free
   // local run without POKOX_PG_URI still boots — the exchange routes then
@@ -1176,13 +1333,19 @@ if (isEntrypoint) {
   // silently ignored.
   let exchange: { sql: ExchangeSql } | undefined;
   if (process.env.POKOX_PG_URI) {
+    // P6 D3 (P1-2): TLS is verified by default; only an explicit
+    // sslmode=disable DSN opts out, and that says so at boot.
+    const tls = pgTlsOptions(process.env.POKOX_PG_URI);
+    if (tls.verificationDisabled) {
+      console.error('Postgres TLS certificate verification DISABLED (sslmode=disable in POKOX_PG_URI)');
+    }
     try {
       const pg = (await import('pg')).default;
       const pool = new pg.Pool({
         connectionString: process.env.POKOX_PG_URI,
         max: 2,
         // sslmode=disable (hermetic test databases) opts out — libpq semantics.
-        ssl: /sslmode=disable/.test(process.env.POKOX_PG_URI) ? undefined : { rejectUnauthorized: false },
+        ssl: tls.ssl,
       });
       pool.on('error', () => {});
       exchange = { sql: pgExchangeSql(pool) };
@@ -1197,6 +1360,9 @@ if (isEntrypoint) {
     r2Dir: join(dataDir, 'r2'),
     d1SchemaDir: d1Dir,
     ticketSecret: secret,
+    // D4: the release-record signing key. Dev mode falls back to the ticket
+    // secret; production requires the dedicated POKO_RELEASE_SECRET (above).
+    releaseSecret: releaseSecret || undefined,
     // D4: the ops read path is wired only when a moderation DSN exists;
     // otherwise the routes answer 503 fail-closed. The moderation stores
     // (backend `cases`, portal.moderation_events) share the portal's

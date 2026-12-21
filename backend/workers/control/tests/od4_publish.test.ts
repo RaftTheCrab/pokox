@@ -5,14 +5,14 @@
 // key -> CID) joins the release row and is served by the manifest route —
 // by game_id and by live word.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createControlPlaneServer } from '../src/server.ts';
 import { deriveServiceToken } from '../src/auth.ts';
-import { verifyReleaseSignature } from '../src/release-sig.ts';
+import { releasePublicKeyRaw, verifyReleaseSignature } from '../src/release-sig.ts';
 import { stubGoogleCerts } from './support/firebase_test_tokens.ts';
 
 const SCHEMA_DIR = join(process.cwd(), 'backend', 'storage', 'd1', 'schema');
@@ -21,9 +21,13 @@ async function boot() {
   const restoreCerts = stubGoogleCerts();
   const tempRoot = mkdtempSync(join(tmpdir(), 'poko-od4-d3-'));
   const ticketSecret = 'od4_d3_test_secret';
+  // D4: an ephemeral release secret per boot — key material is generated
+  // locally, never committed; verification uses the derived public key.
+  const releaseSecret = randomBytes(32).toString('hex');
+  const releasePubkey = releasePublicKeyRaw(releaseSecret);
   const serviceHeaders = { 'content-type': 'application/json', 'x-pokox-service-token': deriveServiceToken(ticketSecret) };
   const r2Dir = join(tempRoot, 'r2');
-  const { server, db } = createControlPlaneServer({ r2Dir, d1SchemaDir: SCHEMA_DIR, ticketSecret });
+  const { server, db } = createControlPlaneServer({ r2Dir, d1SchemaDir: SCHEMA_DIR, ticketSecret, releaseSecret });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address();
   assert(addr && typeof addr !== 'string');
@@ -34,7 +38,7 @@ async function boot() {
     rmSync(tempRoot, { recursive: true, force: true });
     restoreCerts();
   };
-  return { baseUrl, db, r2Dir, serviceHeaders, teardown, ticketSecret };
+  return { baseUrl, db, r2Dir, serviceHeaders, teardown, ticketSecret, releaseSecret, releasePubkey };
 }
 
 async function putChunk(baseUrl: string, headers: Record<string, string>, bytes: string | Uint8Array): Promise<string> {
@@ -135,7 +139,7 @@ test('an asset manifest naming a missing or malformed chunk is refused with zero
 });
 
 test('an honest publish stores the release record, and its signature verifies over word_key + manifest_cid', async () => {
-  const { baseUrl, db, serviceHeaders, teardown, ticketSecret } = await boot();
+  const { baseUrl, db, serviceHeaders, teardown, releasePubkey, releaseSecret } = await boot();
   try {
     const bundleCid = await putChunk(baseUrl, serviceHeaders, 'D3_BUNDLE_BYTES_OK');
     const rockCid = await putChunk(baseUrl, serviceHeaders, 'D3_ROCK_PMES');
@@ -171,23 +175,30 @@ test('an honest publish stores the release record, and its signature verifies ov
     assert.equal(byId.status, 200);
     assert.deepEqual((await byId.json()) as unknown, record);
 
-    // The signature verifies over word_key + manifest_cid…
+    // D4: developer_sig is an Ed25519 signature (64 bytes, hex) over
+    // word_key + manifest_cid — verifiable against the public key alone.
     const sig = Buffer.from(record.developer_sig, 'hex');
+    assert.equal(sig.length, 64);
     const wordKey = Buffer.from(record.word_key, 'hex');
-    assert.ok(verifyReleaseSignature(ticketSecret, sig, wordKey, bundleCid));
+    assert.ok(verifyReleaseSignature(releasePubkey, sig, wordKey, bundleCid));
 
-    // …and tampering with either field fails verification.
+    // …and tampering with any signed field fails verification.
     const tamperedKey = Buffer.from(wordKey);
     tamperedKey[0] ^= 0xff;
-    assert.ok(!verifyReleaseSignature(ticketSecret, sig, tamperedKey, bundleCid));
-    assert.ok(!verifyReleaseSignature(ticketSecret, sig, wordKey, 'f'.repeat(64)));
+    assert.ok(!verifyReleaseSignature(releasePubkey, sig, tamperedKey, bundleCid));
+    assert.ok(!verifyReleaseSignature(releasePubkey, sig, wordKey, 'f'.repeat(64)));
+    const tamperedSig = Buffer.from(sig);
+    tamperedSig[0] ^= 0xff;
+    assert.ok(!verifyReleaseSignature(releasePubkey, tamperedSig, wordKey, bundleCid));
 
-    // The release row carries the manifest; a wrong secret never verifies.
+    // The release row carries the manifest; a different release key (a
+    // different POKO_RELEASE_SECRET) never verifies.
     const row = db
       .prepare('SELECT asset_manifest, developer_sig FROM releases WHERE game_id = ?')
       .get('d3-ok') as { asset_manifest: string; developer_sig: Buffer };
     assert.deepEqual(JSON.parse(row.asset_manifest), { rock: rockCid, tree: treeCid });
-    assert.ok(!verifyReleaseSignature('other_secret', sig, wordKey, bundleCid));
+    const otherPubkey = releasePublicKeyRaw(`${releaseSecret} rotated`);
+    assert.ok(!verifyReleaseSignature(otherPubkey, sig, wordKey, bundleCid));
   } finally {
     teardown();
   }
