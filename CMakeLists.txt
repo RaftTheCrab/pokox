@@ -2152,6 +2152,29 @@ add_test(NAME pokox_host_log_e2e
   COMMAND pokox_host_log_e2e $<TARGET_FILE:pokox_host>)
 set_tests_properties(pokox_host_log_e2e PROPERTIES TIMEOUT 60)
 
+# P6 D2: the load bot fleet — N concurrent SessionClients doing join → steady
+# INPUT/SNAP play → leave/reconnect against real pokox_host processes on
+# loopback, reading the D1 stats snapshot's tick histogram from the host logs
+# and asserting the plan targets (p99 tick < 20 ms at 20 CCU/slot, 30 Hz).
+# The ctest entry is the per-PR soak (locked budget: 1 host, 20 bots, 60 s
+# steady — ~2 CI minutes); the multi-process ≥100-session loopback run is the
+# same binary with --hosts P, run once for the RC (backend/tests/load/README.md).
+# Like the two-client e2e, sign-in needs the RSA layer, so the target exists
+# only in a POKO_WITH_OPENSSL build.
+if(POKO_WITH_OPENSSL)
+  add_executable(pokox_load_bots
+    backend/tests/load/bot_fleet.cpp)
+  target_include_directories(pokox_load_bots
+    PRIVATE server/host/tests/e2e server/net/include server/identity/include
+            server/identity/tests)
+  target_link_libraries(pokox_load_bots PRIVATE poko_client_control OpenSSL::Crypto)
+  target_compile_features(pokox_load_bots PRIVATE cxx_std_20)
+  set_target_properties(pokox_load_bots PROPERTIES CXX_EXTENSIONS OFF)
+  add_test(NAME pokox_load_soak
+    COMMAND pokox_load_bots $<TARGET_FILE:pokox_host>)
+  set_tests_properties(pokox_load_soak PROPERTIES TIMEOUT 240)
+endif()
+
 add_executable(pokox_matchmaker_match_queue_test
   server/matchmaker/tests/unit/match_queue_test.cpp)
 target_include_directories(pokox_matchmaker_match_queue_test

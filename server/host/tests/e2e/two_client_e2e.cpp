@@ -14,6 +14,7 @@
 //     COMMAND pokox_two_client_e2e $<TARGET_FILE:pokox_host>)
 #include "poko/client/control/session_client.hpp"
 
+#include "host_process.hpp"
 #include "poko/net/tcp_socket.hpp"
 #include "poko/net/ws_handshake.hpp"
 #include "support/test_tokens.hpp"
@@ -23,20 +24,15 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <random>
 #include <string>
 #include <thread>
 #include <vector>
 
-#if defined(_WIN32)
-#include <windows.h>
-#else
-#include <signal.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
-
 namespace {
+
+using poko::e2e::HostProcess;
+using poko::e2e::pick_free_port;
+using poko::e2e::wait_for_listener;
 
 int errors = 0;
 
@@ -90,122 +86,8 @@ std::string random_hex(std::size_t bytes) {
   return out;
 }
 
-// The spawned host process, owned RAII. stdout/stderr go to a log file so a
-// failed listen or a protocol surprise is diagnosable from the build dir.
-#if defined(_WIN32)
-struct HostProcess {
-  PROCESS_INFORMATION proc_{};
-  HANDLE log_ = nullptr;
-  bool up = false;
-
-  ~HostProcess() { stop(); }
-
-  bool spawn(const std::string& exe, const std::vector<std::string>& args, const std::string& log) {
-    SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
-    log_ = CreateFileA(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inherit,
-                       CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
-    if (log_ == INVALID_HANDLE_VALUE) return false;
-    std::string cmd = "\"" + exe + "\"";
-    for (const auto& a : args) cmd += " \"" + a + "\"";
-    STARTUPINFOA si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdOutput = log_;
-    si.hStdError = log_;
-    return up = CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, TRUE,
-                               CREATE_NO_WINDOW, nullptr, nullptr, &si, &proc_) != 0;
-  }
-
-  bool running() {
-    if (!up) return false;
-    return WaitForSingleObject(proc_.hProcess, 0) == WAIT_TIMEOUT;
-  }
-
-  void stop() {
-    if (up) {
-      TerminateProcess(proc_.hProcess, 0);
-      WaitForSingleObject(proc_.hProcess, 5000);
-      CloseHandle(proc_.hThread);
-      CloseHandle(proc_.hProcess);
-    }
-    if (log_ != nullptr && log_ != INVALID_HANDLE_VALUE) CloseHandle(log_);
-    log_ = nullptr;
-    up = false;
-  }
-};
-#else
-struct HostProcess {
-  pid_t pid_ = -1;
-  bool up = false;
-
-  ~HostProcess() { stop(); }
-
-  bool spawn(const std::string& exe, const std::vector<std::string>& args, const std::string& log) {
-    const pid_t pid = ::fork();
-    if (pid < 0) return false;
-    if (pid == 0) {
-      if (FILE* f = std::fopen(log.c_str(), "w")) {
-        (void)dup2(fileno(f), STDOUT_FILENO);
-        (void)dup2(fileno(f), STDERR_FILENO);
-        std::fclose(f);
-      }
-      std::vector<char*> argv;
-      argv.push_back(const_cast<char*>(exe.c_str()));
-      for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
-      argv.push_back(nullptr);
-      execv(exe.c_str(), argv.data());
-      _exit(127); // only reached when the exec itself failed
-    }
-    pid_ = pid;
-    return up = true;
-  }
-
-  bool running() {
-    if (!up) return false;
-    int status = 0;
-    if (::waitpid(pid_, &status, WNOHANG) == 0) return true;
-    up = false;
-    return false;
-  }
-
-  void stop() {
-    if (up && pid_ > 0) {
-      ::kill(pid_, SIGKILL);
-      int status = 0;
-      ::waitpid(pid_, &status, 0);
-    }
-    pid_ = -1;
-    up = false;
-  }
-};
-#endif
-
-// --ws-port 0 disables the listener, so the test asks the OS for an
-// ephemeral port and hands the real number to the host. The probe releases
-// the port before the spawn; if something else takes it in that window, the
-// caller's retry loop picks a fresh one.
-std::uint16_t pick_free_port() {
-  poko::net::TcpListener probe;
-  probe.listen(0);
-  return probe.local_port();
-}
-
-// Connects a throwaway socket until the host's WebSocket listener accepts,
-// so the first real client never races the bind. Fails early when the host
-// process died (port clash, bad secret).
-bool wait_for_listener(std::uint16_t port, HostProcess& host) {
-  for (int i = 0; i < 100; ++i) {
-    if (!host.running()) return false;
-    try {
-      auto probe = poko::net::tcp_connect("127.0.0.1", port, 200);
-      probe.close();
-      return true;
-    } catch (const std::exception&) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-  }
-  return false;
-}
+// Shared process helpers (spawned pokox_host, ephemeral ports) live in
+// host_process.hpp; this test keeps only its own assertion helpers.
 
 // P3 D1: a minimal raw WebSocket client for the chat exchange. Chat-only
 // peers sign in and WATCH but never JOIN, so they never hold a frame key -
@@ -317,7 +199,7 @@ int main(int argc, char** argv) {
   // keypair. This test is only built under POKO_WITH_OPENSSL.
   const std::string certs_path =
       (std::filesystem::temp_directory_path() /
-       ("pokox_e2e_certs_" + random_hex(8) + ".json")).string();
+       ("pokox_e2e_certs_" + poko::e2e::random_hex(8) + ".json")).string();
   {
     std::ofstream certs(certs_path, std::ios::binary);
     certs << poko::test_tokens::test_certs_json();
@@ -344,7 +226,7 @@ int main(int argc, char** argv) {
     const auto candidate = pick_free_port();
     if (!host.spawn(host_exe,
                     {"--ws-port", std::to_string(candidate), "--port", "0",
-                     "--secret", random_hex(32), "--slots", "2",
+                     "--secret", poko::e2e::random_hex(32), "--slots", "2",
                      "--firebase-project", poko::test_tokens::kTestProject,
                      "--firebase-certs", certs_path},
                     host_log)) {
