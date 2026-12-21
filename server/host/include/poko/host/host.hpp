@@ -55,6 +55,7 @@
 #define POKO_HOST_HOST_HPP
 
 #include "poko/authority/pkb_schema.hpp"
+#include "poko/host/host_stats.hpp"
 #include "poko/host/rule_runner.hpp"
 #include "poko/identity/account_store_selector.hpp"
 #include "poko/identity/sign_in.hpp"
@@ -67,6 +68,7 @@
 #include "poko/net/udp_echo.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
@@ -255,7 +257,10 @@ public:
   [[nodiscard]] std::vector<std::uint8_t> handle_datagram(const std::string& peer_key,
                                                           const std::uint8_t* data, std::size_t len,
                                                           std::uint64_t now_tick) {
-    if (peer_key.empty() || data == nullptr || len == 0 || len > net::kMaxDatagramBytes) return {};
+    if (peer_key.empty() || data == nullptr || len == 0 || len > net::kMaxDatagramBytes) {
+      note_err(HostErrKind::malformed);
+      return {};
+    }
     const auto now_sec = now_tick / std::max<std::uint32_t>(1, cfg_.tick_hz);
     // M34: no expiry sweep here. Expiry is time-driven, not traffic-driven:
     // tick() sweeps once per tick through heartbeat, and admit(),
@@ -271,6 +276,7 @@ public:
   // Advance every live session one authority tick, heartbeat the slots,
   // promote waking slots and drain the queue. Returns the datagrams to send.
   [[nodiscard]] std::vector<Outgoing> tick(std::uint64_t now_tick) {
+    const auto tick_started = std::chrono::steady_clock::now();
     std::vector<Outgoing> out;
     const auto now_sec = now_tick / std::max<std::uint32_t>(1, cfg_.tick_hz);
 
@@ -348,6 +354,8 @@ public:
         queue_presence(user, has_peer ? "online" : "offline", "", 0);
       }
     }
+    ++ticks_;
+    ++tick_ms_hist_[tick_hist_bucket(std::chrono::steady_clock::now() - tick_started)];
     return out;
   }
 
@@ -377,6 +385,23 @@ public:
     return queue_.depth(kRealm, now_tick / std::max<std::uint32_t>(1, cfg_.tick_hz));
   }
   [[nodiscard]] const HostConfig& config() const { return cfg_; }
+
+  // P6 D1: the observability snapshot the periodic log line renders and the
+  // load harness (D2) reads. Cumulative counters plus live state; the tick
+  // histogram counts every completed tick by whole-millisecond duration.
+  [[nodiscard]] HostStats stats_snapshot() const {
+    HostStats s;
+    s.tick_ms_hist = tick_ms_hist_;
+    s.ticks = ticks_;
+    s.joins = joins_;
+    s.leaves = leaves_;
+    s.errors = err_counts_;
+    for (const auto id : slot_ids_)
+      if (id < kMaxStatSlots) s.slot_ccu[id] = slot_players(id);
+    s.sessions = static_cast<std::uint32_t>(sessions_.size());
+    s.peers = static_cast<std::uint32_t>(peers_.size());
+    return s;
+  }
 
   // P3 D1: presence sink injection (main.cpp installs the control-plane
   // pusher; tests install a fake) and read-only introspection.
@@ -551,8 +576,10 @@ private:
       const auto it = map.find(key);
       return it != map.end() && sign_in_locked(it->second, now_unix);
     };
-    if (locked(sign_in_peer_failures_, peer_key) || (ip_cap_on && locked(sign_in_ip_failures_, ip)))
+    if (locked(sign_in_peer_failures_, peer_key) || (ip_cap_on && locked(sign_in_ip_failures_, ip))) {
+      note_err(HostErrKind::sign_in); // counted, but the failure caps are not re-charged during a lockout
       return bytes_of("ERR sign-in"); // generic; never reveals the cap or its reset
+    }
     while (!raw_token.empty() && (raw_token.front() == ' ' || raw_token.front() == '\t' ||
                                   raw_token.front() == '\n' || raw_token.front() == '\r'))
       raw_token.remove_prefix(1);
@@ -601,7 +628,15 @@ private:
     if (ip_cap_on)
       count_sign_in_failure(sign_in_ip_failures_, ip, cfg_.sign_in_ip_max_failures, now_unix);
     count_sign_in_failure(sign_in_peer_failures_, peer_key, cfg_.sign_in_max_failures, now_unix);
+    note_err(HostErrKind::sign_in);
     return bytes_of(reply);
+  }
+
+  // P6 D1: every explicit ERR refusal (well-formed verbs the host turns
+  // down) funnels here so the rejected counter counts them in one place.
+  [[nodiscard]] std::vector<std::uint8_t> err_reply(const char* text) {
+    note_err(HostErrKind::rejected);
+    return bytes_of(text);
   }
 
   [[nodiscard]] std::vector<std::uint8_t> handle_text(const std::string& peer_key, std::string_view text,
@@ -623,18 +658,21 @@ private:
       return handle_sign_in(peer_key,
                             verb_end == std::string_view::npos ? std::string_view{} : text.substr(verb_end + 1));
     const auto tok = tokenize(text);
-    if (tok.empty()) return {};
+    if (tok.empty()) {
+      note_err(HostErrKind::malformed); // whitespace/over-long-token garbage: silence
+      return {};
+    }
     const std::string_view verb = tok[0];
 
     if (verb == "PING") return bytes_of("OK PONG");
 
     if (verb == "JOIN") {
       auto pit = peers_.find(peer_key);
-      if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
+      if (pit == peers_.end() || pit->second.user_id.empty()) return err_reply("ERR sign-in-first");
       Peer& p = pit->second;
-      if (tok.size() < 2 || tok[1].empty() || tok[1].size() > 64) return bytes_of("ERR request-id");
+      if (tok.size() < 2 || tok[1].empty() || tok[1].size() > 64) return err_reply("ERR request-id");
       std::uint32_t version = cfg_.game_version;
-      if (tok.size() >= 3 && (!parse_u32(tok[2], version) || version == 0)) return bytes_of("ERR version");
+      if (tok.size() >= 3 && (!parse_u32(tok[2], version) || version == 0)) return err_reply("ERR version");
 
       // Idempotent: a JOIN from a peer already in a live session re-serves
       // its ticket, and a queued retry re-serves its position.
@@ -647,18 +685,18 @@ private:
     if (verb == "LEAVE") {
       auto pit = peers_.find(peer_key);
       if (pit == peers_.end() || (pit->second.session_id == 0 && pit->second.queued_request_id.empty()))
-        return bytes_of("ERR not-joined");
+        return err_reply("ERR not-joined");
       leave(pit->second, peer_key);
       return bytes_of("OK LEAVE");
     }
 
     if (verb == "RECONNECT") {
       const auto pit = peers_.find(peer_key);
-      if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
-      if (tok.size() < 3) return bytes_of("ERR reconnect");
+      if (pit == peers_.end() || pit->second.user_id.empty()) return err_reply("ERR sign-in-first");
+      if (tok.size() < 3) return err_reply("ERR reconnect");
       std::uint32_t session_id = 0;
       std::uint64_t nonce = 0;
-      if (!parse_u32(tok[1], session_id) || !parse_u64(tok[2], nonce)) return bytes_of("ERR reconnect");
+      if (!parse_u32(tok[1], session_id) || !parse_u64(tok[2], nonce)) return err_reply("ERR reconnect");
       return reconnect(peer_key, session_id, nonce, now_sec);
     }
 
@@ -667,23 +705,23 @@ private:
     // reply, so unsolicited pushes go only to peers that asked.
     if (verb == "WATCH") {
       auto pit = peers_.find(peer_key);
-      if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR sign-in-first");
+      if (pit == peers_.end() || pit->second.user_id.empty()) return err_reply("ERR sign-in-first");
       pit->second.subscribed = true; // idempotent
       return bytes_of("OK WATCH");
     }
 
-    return bytes_of("ERR unknown-command");
+    return err_reply("ERR unknown-command");
   }
 
   // P3 D1: lobby chat. Accepted messages queue one deep per peer and fan
   // out from the next tick, attributed to the sender's own uid.
   [[nodiscard]] std::vector<std::uint8_t> handle_chat(const std::string& peer_key, std::string_view raw) {
     const auto pit = peers_.find(peer_key);
-    if (pit == peers_.end() || pit->second.user_id.empty()) return bytes_of("ERR chat not-signed-in");
+    if (pit == peers_.end() || pit->second.user_id.empty()) return err_reply("ERR chat not-signed-in");
     std::string message = chat_sanitize(raw);
-    if (message.empty()) return bytes_of("ERR chat empty");
-    if (message.size() > kMaxChatChars) return bytes_of("ERR chat too-long");
-    if (pending_chat_.count(peer_key) != 0) return bytes_of("ERR chat rate-limited");
+    if (message.empty()) return err_reply("ERR chat empty");
+    if (message.size() > kMaxChatChars) return err_reply("ERR chat too-long");
+    if (pending_chat_.count(peer_key) != 0) return err_reply("ERR chat rate-limited");
     pending_chat_.emplace(peer_key, PendingChat{pit->second.user_id, std::move(message)});
     return bytes_of("OK CHAT");
   }
@@ -729,7 +767,7 @@ private:
 
     if (d.outcome == matchmaker::Matchmaker::Decision::Outcome::allocated_platform) {
       const auto a = registry_.admit(slot_key(d.slot_id), now_sec);
-      if (a != matchmaker::SlotRegistry::Admit::admitted) return bytes_of("ERR busy");
+      if (a != matchmaker::SlotRegistry::Admit::admitted) return err_reply("ERR busy");
       attach(p, peer_key, d.slot_id, version, now_sec);
       return join_reply(p);
     }
@@ -737,7 +775,7 @@ private:
       if (!registry_.begin_wake(slot_key(d.slot_id), now_sec)) {
         // Lost the race: the slot left Cold meanwhile, so join it if it is ready.
         const auto a = registry_.admit(slot_key(d.slot_id), now_sec);
-        if (a != matchmaker::SlotRegistry::Admit::admitted) return bytes_of("ERR busy");
+        if (a != matchmaker::SlotRegistry::Admit::admitted) return err_reply("ERR busy");
         attach(p, peer_key, d.slot_id, version, now_sec);
         return join_reply(p);
       }
@@ -751,7 +789,7 @@ private:
     e.party_size = 1;
     e.enqueue_tick = now_sec;
     const auto q = queue_.enqueue(kRealm, e);
-    if (q == matchmaker::MatchQueue::Enqueue::full) return bytes_of("ERR queue-full");
+    if (q == matchmaker::MatchQueue::Enqueue::full) return err_reply("ERR queue-full");
     p.queued_request_id = std::move(request_id);
     queued_peer_[p.queued_request_id] = peer_key;
     p.version = version;
@@ -775,25 +813,39 @@ private:
 
   // ---- game plane ---------------------------------------------------------
 
+  // P6 D1: the silence path (unauthenticated/malformed peers get no reply)
+  // still counts by class — the snapshot is the only trace it happened.
+  [[nodiscard]] std::vector<std::uint8_t> silence(HostErrKind kind) {
+    note_err(kind);
+    return {};
+  }
+
+  void note_err(HostErrKind kind) { ++err_counts_[static_cast<std::size_t>(kind)]; }
+
+  [[nodiscard]] std::vector<std::uint8_t> frame_err_reply(Peer& p, const char* text) {
+    note_err(HostErrKind::rejected);
+    return frame_reply(p, text);
+  }
+
   [[nodiscard]] std::vector<std::uint8_t> handle_game_frame(const std::string& peer_key,
                                                             const std::uint8_t* data, std::size_t len) {
     auto pit = peers_.find(peer_key);
-    if (pit == peers_.end() || pit->second.frame_key.empty()) return {}; // unauthenticated
+    if (pit == peers_.end() || pit->second.frame_key.empty()) return silence(HostErrKind::unauthenticated);
     Peer& p = pit->second;
-    if (p.session_id == 0) return {};
+    if (p.session_id == 0) return silence(HostErrKind::unauthenticated);
     const auto parsed =
         net::unpack_frame(std::vector<std::uint8_t>(data, data + len), p.frame_key, p.seen_seqs);
-    if (!parsed.ok) return {}; // bad MAC, replay, or malformed: silence
-    if (parsed.header.session_id != p.session_id) return {};
+    if (!parsed.ok) return silence(HostErrKind::unauthenticated); // bad MAC, replay, or malformed: silence
+    if (parsed.header.session_id != p.session_id) return silence(HostErrKind::unauthenticated);
     const std::string_view cmd(reinterpret_cast<const char*>(parsed.payload.data()), parsed.payload.size());
     const auto tok = tokenize(cmd);
-    if (tok.empty()) return {};
+    if (tok.empty()) return silence(HostErrKind::malformed);
 
     if (tok[0] == "INPUT") {
       std::uint32_t field_id = 0;
       std::int64_t value = 0;
       if (tok.size() < 3 || !parse_u32(tok[1], field_id) || !parse_i64(tok[2], value))
-        return frame_reply(p, "ERR input");
+        return frame_err_reply(p, "ERR input");
       // D1 slot ownership: per-player fields (p<k>_*) accept writes only
       // from player slot k, and a client's seat is its authority client id.
       // A cross-slot write is refused here, like any authority violation.
@@ -811,10 +863,10 @@ private:
     }
     if (tok[0] == "STATE") {
       auto sit = sessions_.find(p.session_id);
-      if (sit == sessions_.end()) return {};
+      if (sit == sessions_.end()) return silence(HostErrKind::unauthenticated);
       return frame_reply(p, snapshot_payload(sit->second.game.authority().snapshot_for(p.client_id)));
     }
-    return frame_reply(p, "ERR unknown-command");
+    return frame_err_reply(p, "ERR unknown-command");
   }
 
   [[nodiscard]] authority::ProposalResult propose(const Peer& p, std::uint32_t field_id, std::int64_t value) {
@@ -899,6 +951,7 @@ private:
       if (client_id == 0) client_id = session->game.authority().add_client();
       if (!p.user_id.empty()) session->user_clients[p.user_id] = client_id;
       cit = session->clients.emplace(peer_key, client_id).first;
+      ++joins_; // P6 D1: a new endpoint took a seat (reconnects included)
     }
     p.client_id = cit->second;
     p.session_id = session->session_id;
@@ -951,6 +1004,7 @@ private:
   void leave(Peer& p, const std::string& peer_key) {
     const std::string user_id = p.user_id;
     if (p.session_id != 0) {
+      ++leaves_; // P6 D1: an endpoint gave its seat up through LEAVE
       bool last_client = true;
       auto sit = sessions_.find(p.session_id);
       if (sit != sessions_.end()) {
@@ -984,7 +1038,7 @@ private:
   [[nodiscard]] std::vector<std::uint8_t> reconnect(const std::string& peer_key, std::uint32_t session_id,
                                                     std::uint64_t nonce, std::uint64_t now_sec) {
     const auto peer_it = peers_.find(peer_key);
-    if (peer_it == peers_.end() || peer_it->second.user_id.empty()) return bytes_of("ERR reconnect");
+    if (peer_it == peers_.end() || peer_it->second.user_id.empty()) return err_reply("ERR reconnect");
     const std::string user = peer_it->second.user_id;
 
     std::uint32_t seat = 0;
@@ -993,10 +1047,10 @@ private:
       const auto uit = sit->second.user_clients.find(user);
       if (uit != sit->second.user_clients.end()) seat = uit->second;
     }
-    if (seat == 0) return bytes_of("ERR reconnect");
+    if (seat == 0) return err_reply("ERR reconnect");
 
     const auto r = reconnect_.reconnect(session_id, nonce, now_sec, seat);
-    if (r.kind != matchmaker::ReconnectFlow::Result::Kind::reconnected) return bytes_of("ERR reconnect");
+    if (r.kind != matchmaker::ReconnectFlow::Result::Kind::reconnected) return err_reply("ERR reconnect");
 
     // Only this user's earlier endpoint loses the session (the client moved
     // devices); other players and their authority clients keep their seats.
@@ -1269,6 +1323,16 @@ private:
   std::map<std::string, SignInFailureEntry> sign_in_ip_failures_;
   PresencePusher* presence_pusher_ = nullptr;
   std::uint64_t last_presence_refresh_sec_ = 0;
+
+  // P6 D1: the cumulative counters stats_snapshot() renders. Joins count
+  // endpoints seated (attach, reconnects included), leaves count LEAVE
+  // departures; disconnects and seat expiry stay visible through the live
+  // sessions/peers/ccu fields instead of double-counting here.
+  std::uint64_t ticks_ = 0;
+  std::uint64_t joins_ = 0;
+  std::uint64_t leaves_ = 0;
+  std::array<std::uint64_t, kHostErrKinds> err_counts_{};
+  std::array<std::uint64_t, kTickHistBuckets> tick_ms_hist_{};
 };
 
 } // namespace poko::host

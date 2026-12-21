@@ -1976,6 +1976,17 @@ endif()
 add_test(NAME pokox_host_test COMMAND pokox_host_test)
 set_tests_properties(pokox_host_test PROPERTIES TIMEOUT 15)
 
+# P6 D1: the rate limiter the host's hot-path log lines obey — budget holds
+# under flood, overflow summarized once per interval roll.
+add_executable(pokox_host_rate_limit_test
+  server/host/tests/unit/rate_limited_log_test.cpp)
+target_include_directories(pokox_host_rate_limit_test
+  PRIVATE server/host/include)
+target_compile_features(pokox_host_rate_limit_test PRIVATE cxx_std_20)
+set_target_properties(pokox_host_rate_limit_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME pokox_host_rate_limit_test COMMAND pokox_host_rate_limit_test)
+set_tests_properties(pokox_host_rate_limit_test PROPERTIES TIMEOUT 15)
+
 # DEMO-03: the WebSocket plane — RFC 6455 handshake helpers, the host-side
 # listener and the client's control-plane session, checked over loopback.
 add_executable(pokox_net_ws_handshake_test server/net/tests/unit/ws_handshake_test.cpp)
@@ -2123,6 +2134,23 @@ if(POKO_WITH_OPENSSL)
     COMMAND pokox_two_client_e2e $<TARGET_FILE:pokox_host>)
   set_tests_properties(pokox_two_client_e2e PROPERTIES TIMEOUT 120)
 endif()
+
+# P6 D1: the host's own logging under load — the per-datagram print is gone,
+# structured lines obey their per-second budget with the overflow summarized,
+# and the periodic snapshot line carries the expected shape. Needs only the
+# host binary and a loopback UDP socket, so it runs in every CI matrix.
+add_executable(pokox_host_log_e2e
+  server/host/tests/e2e/host_log_e2e.cpp)
+target_include_directories(pokox_host_log_e2e
+  PRIVATE server/net/include)
+target_compile_features(pokox_host_log_e2e PRIVATE cxx_std_20)
+set_target_properties(pokox_host_log_e2e PROPERTIES CXX_EXTENSIONS OFF)
+if(WIN32)
+  target_link_libraries(pokox_host_log_e2e PRIVATE ws2_32)
+endif()
+add_test(NAME pokox_host_log_e2e
+  COMMAND pokox_host_log_e2e $<TARGET_FILE:pokox_host>)
+set_tests_properties(pokox_host_log_e2e PROPERTIES TIMEOUT 60)
 
 add_executable(pokox_matchmaker_match_queue_test
   server/matchmaker/tests/unit/match_queue_test.cpp)
