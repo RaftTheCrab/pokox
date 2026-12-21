@@ -161,3 +161,104 @@ jobs:
         run: node --test backend/workers/control/tests/od4_exchange_db.test.ts
         env:
           POKOX_PG_URI: postgres://ubuntu:ubuntu@localhost:5432/app?sslmode=disable
+
+
+  # P6 D6: the Android shell compiles through Gradle + the NDK. Path-filtered
+  # by a git diff so portal-only or engine-only PRs do not pay the Gradle/NDK
+  # minutes; the workflow-file pattern keeps CI changes themselves covered.
+  # Minutes spent here are recorded in the D7 coverage doc.
+  android-changes:
+    name: Detect Android changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - name: Check out PokoX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect changed paths
+        id: filter
+        run: |
+          if git diff --name-only "origin/${{ github.event.pull_request.base.ref }}...HEAD" \
+              | grep -qE '^(client/android/|\.github/workflows/)'; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  android-gradle:
+    name: Android Gradle (arm64 NDK)
+    needs: android-changes
+    if: needs.android-changes.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: client/android
+    steps:
+      - name: Check out PokoX
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      # The runner preinstalls the pinned NDK 27.3.13750724; the SDK CMake
+      # package costs a small first-run download (licenses are pre-accepted on
+      # GitHub runner images).
+      - name: Show toolchain versions
+        run: |
+          echo "NDK: $(ls "$ANDROID_HOME/ndk")"
+          ls "$ANDROID_HOME/cmake" || true
+
+      - name: Build debug APK and run JVM unit tests
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
+
+      - name: Assert the native engine library ships in the APK
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk \
+            | grep -q 'lib/arm64-v8a/libpoko_client.so'
+          echo "libpoko_client.so present in the APK"
+
+      # P6 D6 reproducibility: two builds of the same commit are byte-compared
+      # and the result is recorded in the step summary — identical or the named
+      # blockers — for the RC checklist. Not a gate: a mismatch is recorded,
+      # never silently passed.
+      - name: Two-build reproducibility comparison
+        run: |
+          SHA256_FIRST=$(sha256sum app/build/outputs/apk/debug/app-debug.apk | cut -d' ' -f1)
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/app-debug-build1.apk
+          ./gradlew --no-daemon clean assembleDebug
+          SHA256_SECOND=$(sha256sum app/build/outputs/apk/debug/app-debug.apk | cut -d' ' -f1)
+          {
+            echo "## D6 two-build reproducibility (same commit, clean second build)"
+            echo ""
+            echo "| build | sha256 |"
+            echo "| --- | --- |"
+            echo "| first | $SHA256_FIRST |"
+            echo "| second | $SHA256_SECOND |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SHA256_FIRST" = "$SHA256_SECOND" ]; then
+            echo "REPRODUCIBLE: both builds byte-identical" >> "$GITHUB_STEP_SUMMARY"
+            echo "REPRODUCIBLE=true" >> "$GITHUB_ENV"
+          else
+            echo "NOT byte-identical — see sha256 values above; known sources: NDK linker timestamps, Gradle cache state" >> "$GITHUB_STEP_SUMMARY"
+            echo "REPRODUCIBLE=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Upload both APKs for inspection
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pokox-android-debug-apks
+          path: |
+            /tmp/app-debug-build1.apk
+            client/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
