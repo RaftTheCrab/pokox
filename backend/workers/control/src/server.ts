@@ -34,6 +34,12 @@ export interface ControlPlaneConfig {
    */
   now?: () => number;
   /**
+   * D1 (OD-5): interval between dead-slot sweeps in ms. Defaults to 60 000 —
+   * aligned with the 60 s heartbeat TTL the matchmake SELECT enforces.
+   * Tests inject a short interval (and an injected clock) to drive the
+   * sweeper deterministically.
+   */
+  deadSlotSweepMs?: number;
   /**
    * D4: read-only view over the moderation stores (portal.moderation_events
    * + the backend `cases` table). Unset — the default — means the ops read
@@ -439,6 +445,20 @@ export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
   `);
 }
 
+/**
+ * D1 (OD-5): mark every slot that has not beaten its heart within the 60 s
+ * TTL as 'dead'. Called by the periodic sweeper in createControlPlaneServer;
+ * exported so tests can drive a sweep deterministically. Returns the number
+ * of rows the sweep transitioned.
+ */
+export function sweepDeadSlots(db: DatabaseSync, nowSec: number): number {
+  return db
+    .prepare(
+      `UPDATE slot_registry SET state = 'dead' WHERE state != 'dead' AND (? - heartbeat_at) > 60`,
+    )
+    .run(nowSec).changes;
+}
+
 export function createControlPlaneServer(cfg: ControlPlaneConfig) {
   mkdirSync(cfg.r2Dir, { recursive: true });
   const db = new DatabaseSync(cfg.dbPath ?? ':memory:');
@@ -449,6 +469,16 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
   const nowMs = cfg.now ?? (() => Date.now());
   const ticketHandles = new TicketHandleStore(60, () => Math.floor(nowMs() / 1000));
   const serviceToken = deriveServiceToken(cfg.ticketSecret);
+  // D1 (OD-5): stale slots are reaped on a schedule, not on every matchmake
+  // call — the per-call UPDATE made the 503 no_ready_slot path pay a SQLite
+  // write under load. Correctness never depends on the sweeper running: the
+  // matchmake SELECT's own (now - heartbeat_at) <= 60 filter keeps an
+  // expired-but-unswept slot unselectable until the sweep marks it dead.
+  const deadSlotSweepMs = cfg.deadSlotSweepMs ?? 60_000;
+  const deadSlotSweeper = setInterval(
+    () => sweepDeadSlots(db, Math.floor(nowMs() / 1000)),
+    deadSlotSweepMs,
+  );
   const exchangeStore = cfg.exchange ? new ExchangeStore(cfg.exchange.sql) : null;
   const requireExchange = (): ExchangeStore | null => {
     if (!exchangeStore) {
@@ -880,12 +910,11 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         if (!gameId || !wordKey) {
           return json(res, 400, { error: 'missing_game_or_word_key' });
         }
-        // Heartbeat expiry is enforced at matchmake time: anything that has
-        // not beaten its heart within 60 s is marked dead here, so the
-        // registry never keeps a lost host selectable.
-        db.prepare(
-          `UPDATE slot_registry SET state = 'dead' WHERE state != 'dead' AND (? - heartbeat_at) > 60`,
-        ).run(nowSec);
+        // Heartbeat expiry is enforced by the SELECT's TTL filter itself
+        // (D1, OD-5): anything that has not beaten its heart within 60 s is
+        // unselectable here even while still marked ready — the periodic
+        // dead-slot sweeper is the one that flips stale rows to 'dead' for
+        // other readers. Matchmake performs no writes on the 503 path.
         const slot = db
           .prepare(
             `SELECT slot_id, host_addr, udp_port, ws_port
@@ -1279,6 +1308,8 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
       return json(res, 500, { error: 'internal_error' });
     }
   });
+
+  server.on('close', () => clearInterval(deadSlotSweeper));
 
   return { server, db };
 }
