@@ -26,6 +26,7 @@ import type { IncomingMessage } from 'node:http';
 import { isValidServiceToken, verifyFirebaseAuth } from './auth.ts';
 import type { FirebaseTokenClaims } from './firebase-verify.ts';
 import { RateLimitStore, type RateLimitTier } from './rate-limit.ts';
+import { SUB_IDENTITY_HEADER, type SubIdentityVerifier } from './sub-identity.ts';
 
 export type AuthRequirement = 'service' | 'firebase' | 'public';
 
@@ -134,6 +135,7 @@ export async function enforceRoutePolicy(
     serviceToken: string;
     rateLimits: RateLimitStore;
     nowMs: number;
+    subIdentities: SubIdentityVerifier;
   },
 ): Promise<GuardDecision> {
   const policy = policyFor(method, path);
@@ -158,8 +160,17 @@ export async function enforceRoutePolicy(
     const presentedService = req.headers['x-pokox-service-token'];
     const serviceValue = Array.isArray(presentedService) ? presentedService[0] : presentedService;
     if (isValidServiceToken(serviceValue, ctx.serviceToken)) {
-      const decision = ctx.rateLimits.hit(policy.tier, identityFor('service'), ctx.nowMs);
-      return finishRate(policy, decision, 'service');
+      // OD-5 D3 (T-1): the portal forwards the player identity it already
+      // verified, MACed under the shared secret — a valid one keys the
+      // player's own bucket instead of the literal 'service' bucket 31
+      // concurrent players used to starve each other with. Anything that
+      // fails to verify (missing, malformed, stale, replayed, wrong key)
+      // falls back to that shared bucket — fails closed, never open.
+      const presentedSub = req.headers[SUB_IDENTITY_HEADER];
+      const subValue = Array.isArray(presentedSub) ? presentedSub[0] : presentedSub;
+      const sub = ctx.subIdentities.verify(subValue, ctx.nowMs);
+      const decision = ctx.rateLimits.hit(policy.tier, identityFor(sub ?? 'service'), ctx.nowMs);
+      return finishRate(policy, decision, sub ?? 'service');
     }
     const presented = req.headers.authorization;
     const headerValue = Array.isArray(presented) ? presented[0] : presented;
