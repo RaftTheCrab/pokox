@@ -338,6 +338,21 @@ export function pgTlsOptions(uri: string): { ssl: { rejectUnauthorized: boolean 
 }
 
 /**
+ * OD-5 D2: the exchange pool's max connection count. Unset (or not a positive
+ * integer) keeps today's posture — 2 — so a deployment opts into a wider pool
+ * explicitly; a broken value is logged loudly, never silently ignored.
+ */
+export function pgPoolMax(raw: string | undefined): number {
+  if (raw === undefined || raw === '') return 2;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    console.error(`POKOX_PG_POOL_MAX=${JSON.stringify(raw)} is not a positive integer — falling back to 2`);
+    return 2;
+  }
+  return parsed;
+}
+
+/**
  * Exchange refusals map to honest statuses: 400 for malformed orders, 403 for
  * caller-gate refusals (zero writes happened — the gate is read-only), 404 for
  * unknown resources, 409 for domain rejections (zero writes — every check
@@ -1343,7 +1358,7 @@ if (isEntrypoint) {
       const pg = (await import('pg')).default;
       const pool = new pg.Pool({
         connectionString: process.env.POKOX_PG_URI,
-        max: 2,
+        max: pgPoolMax(process.env.POKOX_PG_POOL_MAX),
         // sslmode=disable (hermetic test databases) opts out — libpq semantics.
         ssl: tls.ssl,
       });

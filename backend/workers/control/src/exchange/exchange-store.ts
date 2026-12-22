@@ -347,48 +347,55 @@ export class ExchangeStore {
   }
 
   /**
-   * The 18+ lookup: user_legal_state (backend tree) reached through the
-   * users.handle = pokox_accounts.user_id bridge. No legal row — including an
-   * account never registered in the backend tree — means never verified as
-   * 18+, so the gate fails closed.
+   * The three post-account gates in one round trip. Each keeps its exact
+   * per-gate predicate — before the OD-5 D2 collapse they cost one pool
+   * checkout apiece, and every checkout queues behind the pool:
+   *   - age tier: user_legal_state (backend tree) reached through the
+   *     users.handle = pokox_accounts.user_id bridge. No legal row — including
+   *     an account never registered in the backend tree — means never verified
+   *     as 18+, so the gate fails closed.
+   *   - device trust (G5 step-up): fail-closed on any doubt, including an
+   *     absent fingerprint.
+   *   - velocity: the caller's distinct ledger transactions today.
    */
-  async ageTier(userId: string): Promise<AgeTier | null> {
-    const res = await this.sql.query<{ age_tier: string }>(
-      `SELECT s.age_tier
-         FROM user_legal_state s
-         JOIN users u ON u.id = s.user_id
-        WHERE u.handle = $1`,
-      [userId],
-    );
-    const tier = res.rows[0]?.age_tier;
-    return tier === 'adult_18_plus' || tier === 'teen_13_17' ? tier : null;
-  }
-
-  /** G5 step-up: a device-trusted caller. Fail-closed on any doubt. */
-  async deviceTrusted(userId: string, fingerprint: string): Promise<boolean> {
-    if (!fingerprint) return false;
-    const res = await this.sql.query<{ trust_level: number; device_ids: string[] | null }>(
-      `SELECT trust_level, device_ids FROM pokox_accounts WHERE user_id = $1`,
-      [userId],
+  private async gateSnapshot(input: {
+    userId: string;
+    ledgerAccount: string;
+    deviceFingerprint: string;
+  }): Promise<{ ageTier: AgeTier | null; deviceTrusted: boolean; dailyTxCount: number }> {
+    const res = await this.sql.query<{
+      age_tier: string | null;
+      trust_level: number | null;
+      device_ids: string[] | null;
+      daily_tx_count: string;
+    }>(
+      `SELECT s.age_tier,
+              a.trust_level,
+              a.device_ids,
+              (SELECT COUNT(DISTINCT tx_id)::text
+                 FROM ledger_entries
+                WHERE account = $2 AND created_at >= date_trunc('day', now())) AS daily_tx_count
+         FROM pokox_accounts a
+         LEFT JOIN users u ON u.handle = a.user_id
+         LEFT JOIN user_legal_state s ON s.user_id = u.id
+        WHERE a.user_id = $1`,
+      [input.userId, input.ledgerAccount],
     );
     const row = res.rows[0];
-    if (!row) return false;
-    return Number(row.trust_level) >= 2 && (row.device_ids ?? []).includes(fingerprint);
-  }
-
-  /** Velocity: the caller's distinct ledger transactions today. */
-  async dailyTxCount(account: string): Promise<number> {
-    const res = await this.sql.query<{ n: string }>(
-      `SELECT COUNT(DISTINCT tx_id)::text AS n
-         FROM ledger_entries
-        WHERE account = $1 AND created_at >= date_trunc('day', now())`,
-      [account],
-    );
-    return Number(res.rows[0]?.n ?? '0');
+    const tier = row?.age_tier;
+    return {
+      ageTier: tier === 'adult_18_plus' || tier === 'teen_13_17' ? tier : null,
+      deviceTrusted:
+        input.deviceFingerprint !== '' &&
+        Number(row?.trust_level) >= 2 &&
+        (row?.device_ids ?? []).includes(input.deviceFingerprint),
+      dailyTxCount: Number(row?.daily_tx_count ?? '0'),
+    };
   }
 
   /** The full pre-trade gate in the spec's order. Returns the caller's
-   * accounts, or the machine reason the route must refuse with. */
+   * accounts, or the machine reason the route must refuse with. Two pool
+   * checkouts: the account resolution, then the three gates together. */
   async preflightTrade(input: {
     firebaseSub: string;
     deviceFingerprint: string;
@@ -396,16 +403,19 @@ export class ExchangeStore {
   }): Promise<ExchangeResult<ResolvedAccount>> {
     const account = await this.resolveAccount(input.firebaseSub);
     if (!account.ok) return account;
-    const gate = await this.ageTier(account.value.userId);
-    const ageReason = canAccessExchange(gate);
+    const gate = await this.gateSnapshot({
+      userId: account.value.userId,
+      ledgerAccount: account.value.account,
+      deviceFingerprint: input.deviceFingerprint,
+    });
+    const ageReason = canAccessExchange(gate.ageTier);
     if (ageReason) return refuse(ageReason);
-    if (!(await this.deviceTrusted(account.value.userId, input.deviceFingerprint))) {
+    if (!gate.deviceTrusted) {
       return refuse('device_trust_required');
     }
-    const txCount = await this.dailyTxCount(account.value.account);
     const currencyReason = canExecutePokoinsTx({
       isP2pTransfer: input.isP2pTransfer ?? false,
-      userTxCountToday: txCount,
+      userTxCountToday: gate.dailyTxCount,
     });
     if (currencyReason) return refuse(currencyReason);
     return account;
