@@ -29,6 +29,11 @@ option(POKO_D3D12 "Enable D3D12 where the Windows SDK is available" OFF)
 option(POKO_DEBUG "Compile debug-only feature paths" OFF)
 option(POKO_SOFT_BODY "Enable visual soft-body and cloth physics" ON)
 option(POKO_WITH_OPENSSL "Client TLS via OpenSSL (Linux; Windows always uses Schannel)" OFF)
+if(POKO_WITH_OPENSSL)
+  # The host's Firebase RSA verify needs libcrypto on Windows too, so resolve
+  # OpenSSL regardless of platform before any target links it.
+  find_package(OpenSSL REQUIRED)
+endif()
 include(CTest)
 
 if(POKO_MUTE_X11_INTERACTION_TESTS AND (NOT BUILD_TESTING OR NOT POKO_WITH_IMGUI_DEMO OR NOT POKO_DEBUG OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux"))
@@ -1951,6 +1956,10 @@ target_link_libraries(pokox_host PRIVATE poko_mute_program poko_mute_semantic po
 if(WIN32)
   # P2: host.hpp pulls the Postgres wire client -> TlsSocket -> Schannel.
   target_link_libraries(pokox_host PRIVATE ws2_32 secur32 crypt32)
+  if(POKO_WITH_OPENSSL)
+    # The host's Firebase RSA verify (OpenSslRsaVerify) needs libcrypto here too.
+    target_link_libraries(pokox_host PRIVATE OpenSSL::SSL OpenSSL::Crypto)
+  endif()
 elseif(POKO_WITH_OPENSSL)
   # P2: the same wire client on Linux needs the OpenSSL link for its TLS
   # transport to Aiven.
@@ -2018,6 +2027,10 @@ if(WIN32)
   # P1 TLS: the Schannel backend of tls_socket.hpp is inline in headers the
   # consumers compile too, so its import libraries travel PUBLIC.
   target_link_libraries(poko_client_control PUBLIC ws2_32 secur32 crypt32)
+  if(POKO_WITH_OPENSSL)
+    # Static consumers inherit the OpenSSL import libraries, so they stay PUBLIC.
+    target_link_libraries(poko_client_control PUBLIC OpenSSL::SSL OpenSSL::Crypto)
+  endif()
 elseif(POKO_WITH_OPENSSL)
   find_package(OpenSSL REQUIRED)
   target_link_libraries(poko_client_control PUBLIC OpenSSL::SSL OpenSSL::Crypto)
