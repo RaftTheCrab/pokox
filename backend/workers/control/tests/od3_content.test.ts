@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createControlPlaneServer, initDatabase } from '../src/server.ts';
+import { createControlPlaneServer, initDatabase, sweepDeadSlots } from '../src/server.ts';
 import { policyFor } from '../src/guard.ts';
 import { deriveServiceToken } from '../src/auth.ts';
 import { makeFirebaseToken, stubGoogleCerts } from './support/firebase_test_tokens.ts';
@@ -268,7 +268,7 @@ test('slots/register rejects an unknown game_id with 400 and stores ccu/state on
   }
 });
 
-test('a heartbeat older than 60s is marked dead and matchmake never selects it (503 has no queued key)', async () => {
+test('a heartbeat older than 60s is never selected (503 has no queued key) and the sweep marks it dead', async () => {
   let now = 1_000_000_000_000;
   const { baseUrl, db, serviceHeaders, teardown } = await boot({ nowMs: () => now });
   try {
@@ -294,8 +294,13 @@ test('a heartbeat older than 60s is marked dead and matchmake never selects it (
     const body = (await mm.json()) as Record<string, unknown>;
     assert.deepEqual(body, { error: 'no_ready_slot' }, 'the 503 must carry only the error — no queued placeholder');
 
+    // D1 (OD-5): matchmake no longer writes — the stale row stays 'ready'
+    // (but unselectable, per the 503 above) until the periodic sweep runs.
     const row = db.prepare('SELECT state FROM slot_registry WHERE slot_id = ?').get('slot_dead') as { state: string };
-    assert.equal(row.state, 'dead', 'expiry must mark the slot dead, not leave it ready');
+    assert.equal(row.state, 'ready', 'matchmake must not write: deferral leaves the stale row ready');
+    sweepDeadSlots(db, Math.floor(now / 1000));
+    const swept = db.prepare('SELECT state FROM slot_registry WHERE slot_id = ?').get('slot_dead') as { state: string };
+    assert.equal(swept.state, 'dead', 'the sweep must mark the expired slot dead, not leave it selectable');
   } finally {
     teardown();
   }
