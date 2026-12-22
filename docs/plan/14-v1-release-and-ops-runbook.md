@@ -47,7 +47,12 @@ Two independent Ed25519 keys; the private halves never live in git or CI:
 ## 3. Android Release Artifact (`app-release.apk` / `.aab`)
 
 1. Build `cd client/android && ./gradlew clean test assembleRelease bundleRelease`.
-2. Sign with release keystore (`client/android/build/signing/` — never committed to git).
+2. Sign with release keystore at `%USERPROFILE%\.poko-release\poko-upload.jks`,
+   wired through the gitignored `client/android/keystore.properties` (or
+   `POKO_RELEASE_*` env vars) — never committed to git. (This plan originally
+   named `client/android/build/signing/`; the implementation, PR #47 / commit
+   `243adc81`, postdates the plan and uses the laptop-held path. See
+   `tools/release/README.md` for the bootstrap, backup, and rotation runbook.)
 3. Run `python tools/android/smoke.py --apk app/build/outputs/apk/release/app-release.apk` and `python tools/android/perf_g16.py` on physical Android 11+ hardware (`G16`: `>= 30 fps`).
 
 ## 4. Linux VPS Host Deploy & Rollback
