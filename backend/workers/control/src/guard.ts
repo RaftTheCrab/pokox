@@ -25,7 +25,8 @@
 import type { IncomingMessage } from 'node:http';
 import { isValidServiceToken, verifyFirebaseAuth } from './auth.ts';
 import type { FirebaseTokenClaims } from './firebase-verify.ts';
-import { RateLimitStore, type RateLimitTier } from './rate-limit.ts';
+import { type RateLimitStoreLike, type RateLimitTier } from './rate-limit.ts';
+import { SUB_IDENTITY_HEADER, type SubIdentityVerifier } from './sub-identity.ts';
 
 export type AuthRequirement = 'service' | 'firebase' | 'public';
 
@@ -132,8 +133,11 @@ export async function enforceRoutePolicy(
   path: string,
   ctx: {
     serviceToken: string;
-    rateLimits: RateLimitStore;
+    // OD-5 D4: the in-memory store or the Valkey-backed one — the guard
+    // awaits either, so the seam below never knows which is wired.
+    rateLimits: RateLimitStoreLike;
     nowMs: number;
+    subIdentities: SubIdentityVerifier;
   },
 ): Promise<GuardDecision> {
   const policy = policyFor(method, path);
@@ -147,7 +151,7 @@ export async function enforceRoutePolicy(
     if (!isValidServiceToken(headerValue, ctx.serviceToken)) {
       return { kind: 'rejected', status: 401, body: { error: 'unauthorized' } };
     }
-    const decision = ctx.rateLimits.hit(policy.tier, identityFor('service'), ctx.nowMs);
+    const decision = await ctx.rateLimits.hit(policy.tier, identityFor('service'), ctx.nowMs);
     return finishRate(policy, decision, 'service');
   }
 
@@ -158,8 +162,17 @@ export async function enforceRoutePolicy(
     const presentedService = req.headers['x-pokox-service-token'];
     const serviceValue = Array.isArray(presentedService) ? presentedService[0] : presentedService;
     if (isValidServiceToken(serviceValue, ctx.serviceToken)) {
-      const decision = ctx.rateLimits.hit(policy.tier, identityFor('service'), ctx.nowMs);
-      return finishRate(policy, decision, 'service');
+      // OD-5 D3 (T-1): the portal forwards the player identity it already
+      // verified, MACed under the shared secret — a valid one keys the
+      // player's own bucket instead of the literal 'service' bucket 31
+      // concurrent players used to starve each other with. Anything that
+      // fails to verify (missing, malformed, stale, replayed, wrong key)
+      // falls back to that shared bucket — fails closed, never open.
+      const presentedSub = req.headers[SUB_IDENTITY_HEADER];
+      const subValue = Array.isArray(presentedSub) ? presentedSub[0] : presentedSub;
+      const sub = ctx.subIdentities.verify(subValue, ctx.nowMs);
+      const decision = await ctx.rateLimits.hit(policy.tier, identityFor(sub ?? 'service'), ctx.nowMs);
+      return finishRate(policy, decision, sub ?? 'service');
     }
     const presented = req.headers.authorization;
     const headerValue = Array.isArray(presented) ? presented[0] : presented;
@@ -171,7 +184,7 @@ export async function enforceRoutePolicy(
         body: { error: auth.status === 401 ? 'unauthorized' : auth.error },
       };
     }
-    const decision = ctx.rateLimits.hit(policy.tier, identityFor(auth.claims.sub), ctx.nowMs);
+    const decision = await ctx.rateLimits.hit(policy.tier, identityFor(auth.claims.sub), ctx.nowMs);
     const finished = finishRate(policy, decision, auth.claims.sub);
     if (finished.kind === 'allowed') finished.claims = auth.claims;
     return finished;
@@ -181,7 +194,7 @@ export async function enforceRoutePolicy(
   // the portal's address for proxied traffic — the accepted player-blind
   // posture for the generous default tier (art_slRvECTJ §2).
   const peer = req.socket.remoteAddress ?? 'unknown';
-  const decision = ctx.rateLimits.hit(policy.tier, identityFor(peer), ctx.nowMs);
+  const decision = await ctx.rateLimits.hit(policy.tier, identityFor(peer), ctx.nowMs);
   return finishRate(policy, decision, peer);
 }
 
