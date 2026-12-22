@@ -49,6 +49,10 @@ committed:
    keystore the release build stays unsigned — it is a local artifact, never a
    distributable.
 
+   Full bootstrap, offline-backup, rotation, and signed-APK cut steps live in
+   the operator runbook: `tools/release/README.md`, section
+   "Android upload keystore" / "Cutting a signed Android APK".
+
 ## Reproducibility
 
 CI builds the same commit twice (clean second build) and byte-compares the
