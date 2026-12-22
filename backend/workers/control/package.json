@@ -2,8 +2,9 @@
   "name": "pokox-control-plane",
   "private": true,
   "type": "module",
-  "description": "The control plane source itself stays dependency-free (node --test with type stripping). This manifest exists for the DB-backed exchange contract tests (OD-4 P5 D2): they import 'pg' lazily and self-skip without POKOX_PG_URI, so the hermetic CI job installs nothing.",
+  "description": "The control-plane source itself stays dependency-free at import time (node --test with type stripping): 'pg' and 'redis' are both imported lazily and self-skip without their env wiring (POKOX_PG_URI / POKOX_VALKEY_URI), so the hermetic CI job installs nothing.",
   "dependencies": {
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "redis": "^5.12.5"
   }
 }

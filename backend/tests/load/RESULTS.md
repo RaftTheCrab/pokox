@@ -95,6 +95,33 @@ by the routes' own production pool posture (`max: 2`):
   flight; post-burst reconciliation (per-tx sums, total, balances cache) is
   clean.
 
+## D2 exchange-path before/after (OD-5 D2, 2026-12-22)
+
+Same machine, same shape as the burst above (Debian 13 container, Postgres
+17.12, Node 22.14, loopback), 100 traders through the real gate chain. The
+D2 changes: `preflightTrade`'s four sequential pool checkouts collapse to two
+(account resolution, then age tier + device trust + daily velocity in one
+query — every gate keeps its exact predicate and refusal reason), and the
+exchange pool's `max` reads `POKOX_PG_POOL_MAX` (default **2** — byte-for-byte
+today's posture when unset; the moderation and portal pools are untouched).
+
+Five interleaved runs per posture to cancel shared-CPU drift; medians:
+
+| Posture | list p50/p95/p99 (ms) | fill p50/p95/p99 (ms) | cancel p50/p95/p99 (ms) | ops/s | 5xx |
+|---|---|---|---|---|---|
+| before: 4 preflight round trips, `max: 2` | 368 / 471 / 482 | 264 / 497 / 513 | 50 / 115 / 127 | 122 | 0 |
+| after: 2 preflight round trips, `max: 2` (default, env unset) | 341 / 439 / 488 | 246 / 461 / 527 | 51 / 87 / 121 | 135 | 0 |
+| after: 2 preflight round trips, `POKOX_PG_POOL_MAX=8` | 338 / 442 / 473 | 272 / 498 / 587 | 52 / 126 / 130 | 128 | 0 |
+
+**Honest reading:** the collapse buys +11% median ops/s and ~7% off list/fill
+p50, 0 × 5xx throughout, conservation clean. The tails barely move because the
+burst is bound by the SERIALIZABLE order transactions (connection hold plus
+the 40001 retry backoff), not by the preflight checkouts — that is exactly why
+the round-trip cut is a real but partial win. Widening the pool to 8 moves
+nothing at this 100-trader scale (128 vs 135 ops/s is inside run noise): the
+env var is deployment posture for larger deployments, not a lever this
+microbenchmark discriminates.
+
 ## Bottlenecks surfaced — and what was done
 
 Nothing below is silently shelved.
@@ -112,13 +139,18 @@ Nothing below is silently shelved.
    double-post; exhaustion still surfaces as the honest refusal. The burst
    above (0 × 5xx, clean conservation) runs against the retry.
 3. **Matchmake writes SQLite on every call** (the dead-slot UPDATE) —
-   **named, not fixed**: measured in the profile (the 503 path still pays
-   it). It is the designed posture for V1 single-process scale; a Valkey-backed
-   slot store stays ticketed (P6 spec scope boundary).
+   **fixed on this release branch by D1** (the deferred sweep: a join no
+   longer writes on the hot path; numbers recorded with D1's PR). The
+   measurement below is the pre-D1 posture, kept for the before/after trail:
+   measured in the profile (the 503 path still pays it). It was the designed
+   posture for V1 single-process scale; a Valkey-backed slot store stays
+   ticketed (P6 spec scope boundary).
 4. **Exchange preflight = 4 sequential Postgres round trips per mutation
-   through a max:2 pool** — **named, not fixed**: the burst's latencies
-   (list p50 275 ms at 150 ops) are pool queueing, the designed V1 posture.
-   Pool sizing is a deployment decision, not a code fix; stays ticketed.
+   through a max:2 pool** — **fixed (D2), with numbers above**: the preflight
+   collapses to 2 checkouts (+11% median ops/s, list p50 368→341 ms, fill
+   p50 264→246 ms), and the pool max reads `POKOX_PG_POOL_MAX` so sizing is a
+   deployment decision in code at last. At the 100-trader burst scale the
+   widened pool is flat (measured, above) — the order transactions bind first.
 
 ## CI job minutes (for the D7 cost doc)
 

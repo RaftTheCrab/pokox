@@ -4,11 +4,14 @@ import { createServer, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { PresenceTtlStore } from './presence-store.ts';
-import { RateLimitStore } from './rate-limit.ts';
+import { RateLimitStore, type RateLimitStoreLike } from './rate-limit.ts';
 import { isValidHandle, isStoredLaunchTicket, TicketHandleStore, type StoredLaunchTicket } from './ticket-handle-store.ts';
 import { deriveServiceToken } from './auth.ts';
 import { enforceRoutePolicy } from './guard.ts';
+import { deriveSubIdentityKey, SubIdentityVerifier } from './sub-identity.ts';
 import { createPgModerationSource, type ModerationSource } from './moderation-source.ts';
+import { createValkeyClient, type ValkeyModuleLike } from '../../../storage/valkey/client/create-valkey-client.ts';
+import { ValkeyRateLimitStore } from '../../../storage/valkey/ratelimit/valkey-rate-limit-store.ts';
 import { releaseStatusFor, routeSubmission, parseDeclaredReviewSignals, type ReviewDecision } from './review-routing.ts';
 import { signReleaseRecord } from './release-sig.ts';
 import { ExchangeStore, pgExchangeSql, type ExchangeError, type ExchangeSql } from './exchange/exchange-store.ts';
@@ -34,6 +37,12 @@ export interface ControlPlaneConfig {
    */
   now?: () => number;
   /**
+   * D1 (OD-5): interval between dead-slot sweeps in ms. Defaults to 60 000 —
+   * aligned with the 60 s heartbeat TTL the matchmake SELECT enforces.
+   * Tests inject a short interval (and an injected clock) to drive the
+   * sweeper deterministically.
+   */
+  deadSlotSweepMs?: number;
   /**
    * D4: read-only view over the moderation stores (portal.moderation_events
    * + the backend `cases` table). Unset — the default — means the ops read
@@ -48,6 +57,14 @@ export interface ControlPlaneConfig {
    * book).
    */
   exchange?: { sql: ExchangeSql };
+  /**
+   * OD-5 D4 (T-2): the rate store behind the /v1/* guard. Unset — the
+   * default — keeps the per-process in-memory store, exactly as before D4;
+   * the entrypoint hands in a Valkey-backed one when POKOX_VALKEY_URI is
+   * set (the row-11 fix). The connection is built by the caller, mirroring
+   * `exchange`.
+   */
+  rateLimits?: RateLimitStoreLike;
 }
 
 interface JsonBody {
@@ -338,6 +355,21 @@ export function pgTlsOptions(uri: string): { ssl: { rejectUnauthorized: boolean 
 }
 
 /**
+ * OD-5 D2: the exchange pool's max connection count. Unset (or not a positive
+ * integer) keeps today's posture — 2 — so a deployment opts into a wider pool
+ * explicitly; a broken value is logged loudly, never silently ignored.
+ */
+export function pgPoolMax(raw: string | undefined): number {
+  if (raw === undefined || raw === '') return 2;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    console.error(`POKOX_PG_POOL_MAX=${JSON.stringify(raw)} is not a positive integer — falling back to 2`);
+    return 2;
+  }
+  return parsed;
+}
+
+/**
  * Exchange refusals map to honest statuses: 400 for malformed orders, 403 for
  * caller-gate refusals (zero writes happened — the gate is read-only), 404 for
  * unknown resources, 409 for domain rejections (zero writes — every check
@@ -439,16 +471,46 @@ export function initDatabase(db: DatabaseSync, d1SchemaDir: string): void {
   `);
 }
 
+/**
+ * D1 (OD-5): mark every slot that has not beaten its heart within the 60 s
+ * TTL as 'dead'. Called by the periodic sweeper in createControlPlaneServer;
+ * exported so tests can drive a sweep deterministically. Returns the number
+ * of rows the sweep transitioned.
+ */
+export function sweepDeadSlots(db: DatabaseSync, nowSec: number): number {
+  return db
+    .prepare(
+      `UPDATE slot_registry SET state = 'dead' WHERE state != 'dead' AND (? - heartbeat_at) > 60`,
+    )
+    .run(nowSec).changes;
+}
+
 export function createControlPlaneServer(cfg: ControlPlaneConfig) {
   mkdirSync(cfg.r2Dir, { recursive: true });
   const db = new DatabaseSync(cfg.dbPath ?? ':memory:');
   initDatabase(db, cfg.d1SchemaDir);
 
   const presence = new PresenceTtlStore();
-  const rateLimits = new RateLimitStore();
+  // OD-5 D4 (T-2): the caller's store (Valkey-backed) when wired; the
+  // per-process in-memory store stays the default — local dev and the
+  // hermetic suite never need a redis dependency.
+  const rateLimits = cfg.rateLimits ?? new RateLimitStore();
   const nowMs = cfg.now ?? (() => Date.now());
   const ticketHandles = new TicketHandleStore(60, () => Math.floor(nowMs() / 1000));
   const serviceToken = deriveServiceToken(cfg.ticketSecret);
+  // OD-5 D3 (T-1): the guard verifies the portal's MACed sub-identity with a
+  // key domain-separated from the service token — same secret, two derivations.
+  const subIdentities = new SubIdentityVerifier(deriveSubIdentityKey(cfg.ticketSecret));
+  // D1 (OD-5): stale slots are reaped on a schedule, not on every matchmake
+  // call — the per-call UPDATE made the 503 no_ready_slot path pay a SQLite
+  // write under load. Correctness never depends on the sweeper running: the
+  // matchmake SELECT's own (now - heartbeat_at) <= 60 filter keeps an
+  // expired-but-unswept slot unselectable until the sweep marks it dead.
+  const deadSlotSweepMs = cfg.deadSlotSweepMs ?? 60_000;
+  const deadSlotSweeper = setInterval(
+    () => sweepDeadSlots(db, Math.floor(nowMs() / 1000)),
+    deadSlotSweepMs,
+  );
   const exchangeStore = cfg.exchange ? new ExchangeStore(cfg.exchange.sql) : null;
   const requireExchange = (): ExchangeStore | null => {
     if (!exchangeStore) {
@@ -474,6 +536,7 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
       serviceToken,
       rateLimits,
       nowMs: nowMs(),
+      subIdentities,
     });
     if (guard.kind === 'rejected') {
       const headers: Record<string, string> = {};
@@ -880,12 +943,11 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
         if (!gameId || !wordKey) {
           return json(res, 400, { error: 'missing_game_or_word_key' });
         }
-        // Heartbeat expiry is enforced at matchmake time: anything that has
-        // not beaten its heart within 60 s is marked dead here, so the
-        // registry never keeps a lost host selectable.
-        db.prepare(
-          `UPDATE slot_registry SET state = 'dead' WHERE state != 'dead' AND (? - heartbeat_at) > 60`,
-        ).run(nowSec);
+        // Heartbeat expiry is enforced by the SELECT's TTL filter itself
+        // (D1, OD-5): anything that has not beaten its heart within 60 s is
+        // unselectable here even while still marked ready — the periodic
+        // dead-slot sweeper is the one that flips stale rows to 'dead' for
+        // other readers. Matchmake performs no writes on the 503 path.
         const slot = db
           .prepare(
             `SELECT slot_id, host_addr, udp_port, ws_port
@@ -1280,6 +1342,8 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
     }
   });
 
+  server.on('close', () => clearInterval(deadSlotSweeper));
+
   return { server, db };
 }
 
@@ -1343,7 +1407,7 @@ if (isEntrypoint) {
       const pg = (await import('pg')).default;
       const pool = new pg.Pool({
         connectionString: process.env.POKOX_PG_URI,
-        max: 2,
+        max: pgPoolMax(process.env.POKOX_PG_POOL_MAX),
         // sslmode=disable (hermetic test databases) opts out — libpq semantics.
         ssl: tls.ssl,
       });
@@ -1351,6 +1415,28 @@ if (isEntrypoint) {
       exchange = { sql: pgExchangeSql(pool) };
     } catch (err) {
       console.error('Exchange disabled: pg unavailable or unusable', err);
+    }
+  }
+
+  // OD-5 D4 (T-2) rate-store wiring: POKOX_VALKEY_URI set → the Valkey-backed
+  // store (the row-11 fix — quota survives a restart); unset → nothing here,
+  // and the server keeps its per-process in-memory store, so a dependency-free
+  // local run boots exactly as before. The redis package is imported lazily
+  // here (this is the only import site; it resolves from the control plane's
+  // node_modules) and handed to the factory, for the same reason pg is. A
+  // connect failure is logged loudly and the server still boots: the store
+  // fails closed (deny with Retry-After), never open — the documented D5
+  // posture.
+  let rateLimits: RateLimitStoreLike | undefined;
+  let closeValkey: (() => Promise<void>) | undefined;
+  if (process.env.POKOX_VALKEY_URI?.trim()) {
+    try {
+      const redisMod = (await import('redis')) as unknown as ValkeyModuleLike;
+      const wired = await createValkeyClient({ uri: process.env.POKOX_VALKEY_URI.trim() }, redisMod);
+      rateLimits = new ValkeyRateLimitStore({ client: wired.client });
+      closeValkey = wired.close;
+    } catch (err) {
+      console.error('Valkey rate store unavailable — rate limiting fails closed (deny with Retry-After)', err);
     }
   }
 
@@ -1369,7 +1455,12 @@ if (isEntrypoint) {
     // Postgres — the dedicated variable wins when both are set.
     moderationSource: createModerationSourceFromEnv(),
     exchange,
+    rateLimits,
   });
+
+  // A process that holds the port holds the connection; close it when the
+  // HTTP server closes so a graceful stop does not hang on the socket.
+  if (closeValkey) server.on('close', () => void closeValkey().catch(() => {}));
 
   server.listen(port, '127.0.0.1', () => {
     console.log(`PokoX Control Plane listening on http://127.0.0.1:${port}`);

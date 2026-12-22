@@ -10,6 +10,7 @@ import {
   isLaunchTicket,
   serviceTokenHeaders,
 } from '@/lib/games/ticket';
+import { forwardedPlayerHeaders } from '@/lib/server/sub-identity';
 import { isValidGameWord } from '@/lib/launcher/protocol';
 
 // OD-3 D3: this route is the Join front door. A signed-in click sends the
@@ -78,7 +79,9 @@ export async function POST(req: Request) {
 
   const mmRes = await fetch(`${baseUrl}/v1/matchmake`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...serviceTokenHeaders() },
+    // OD-5 D3 (T-1): firebase-tier forward — the MACed sub-identity gives the
+    // player their own rate bucket instead of the shared service one.
+    headers: { 'content-type': 'application/json', ...forwardedPlayerHeaders(session) },
     body: JSON.stringify(buildMatchmakeBody(game.game_id, game.word_key)),
     cache: 'no-store',
   });
