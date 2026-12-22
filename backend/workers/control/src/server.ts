@@ -8,6 +8,7 @@ import { RateLimitStore } from './rate-limit.ts';
 import { isValidHandle, isStoredLaunchTicket, TicketHandleStore, type StoredLaunchTicket } from './ticket-handle-store.ts';
 import { deriveServiceToken } from './auth.ts';
 import { enforceRoutePolicy } from './guard.ts';
+import { deriveSubIdentityKey, SubIdentityVerifier } from './sub-identity.ts';
 import { createPgModerationSource, type ModerationSource } from './moderation-source.ts';
 import { releaseStatusFor, routeSubmission, parseDeclaredReviewSignals, type ReviewDecision } from './review-routing.ts';
 import { signReleaseRecord } from './release-sig.ts';
@@ -484,6 +485,9 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
   const nowMs = cfg.now ?? (() => Date.now());
   const ticketHandles = new TicketHandleStore(60, () => Math.floor(nowMs() / 1000));
   const serviceToken = deriveServiceToken(cfg.ticketSecret);
+  // OD-5 D3 (T-1): the guard verifies the portal's MACed sub-identity with a
+  // key domain-separated from the service token — same secret, two derivations.
+  const subIdentities = new SubIdentityVerifier(deriveSubIdentityKey(cfg.ticketSecret));
   // D1 (OD-5): stale slots are reaped on a schedule, not on every matchmake
   // call — the per-call UPDATE made the 503 no_ready_slot path pay a SQLite
   // write under load. Correctness never depends on the sweeper running: the
@@ -519,6 +523,7 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
       serviceToken,
       rateLimits,
       nowMs: nowMs(),
+      subIdentities,
     });
     if (guard.kind === 'rejected') {
       const headers: Record<string, string> = {};
