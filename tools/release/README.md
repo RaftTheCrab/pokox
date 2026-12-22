@@ -41,10 +41,15 @@ machine.
    (gitignored) — or export the same names as environment variables:
 
    ```properties
-   POKO_RELEASE_KEYSTORE_PATH=C:\Users\<you>\.poko-release\poko-upload.jks
+   POKO_RELEASE_KEYSTORE_PATH=C:/Users/<you>/.poko-release/poko-upload.jks
    POKO_RELEASE_KEYSTORE_PASSWORD=<generated random password>
    POKO_RELEASE_KEY_ALIAS=poko
    ```
+
+   Use forward slashes in `POKO_RELEASE_KEYSTORE_PATH`:
+   `java.util.Properties` strips backslashes as escape characters, so a
+   backslash path silently fails the `File(...).exists()` check in
+   `app/build.gradle.kts` and the build emits an unsigned APK with no warning.
 
    `POKO_RELEASE_KEY_PASSWORD` is optional and falls back to the store
    password. The password lives only in the operator-side properties file and
@@ -97,6 +102,12 @@ the release build stays unsigned):
 
    All checks must pass, including `joined session=`. If installation fails
    with a signature mismatch, uninstall the debug build first.
+
+   Troubleshooting: if the build produces `app-release-unsigned.apk` instead
+   of `app-release.apk`, Gradle did not pick up the keystore — check first
+   that `POKO_RELEASE_KEYSTORE_PATH` in `keystore.properties` uses forward
+   slashes (see the bootstrap note above), then the path itself and the
+   property names.
 
 The signed APK is a local operator artifact, exactly like the signed Windows
 ZIP — record the smoke output and fingerprint, commit no bytes.
