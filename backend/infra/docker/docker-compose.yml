@@ -35,6 +35,10 @@ services:
       POKO_TICKET_SECRET: "dev_local_secret_change_me"
       POKO_D1_DIR: "/app/backend/storage/d1/schema"
       POKO_DATA_DIR: "/data"
+      # OD-5 D4 (T-2): the compose redis:7 service is the local-dev pairing
+      # for the Valkey-backed rate store — quota survives a restart locally,
+      # exactly as in a deployment with the variable set.
+      POKOX_VALKEY_URI: "redis://redis:6379"
     ports:
       - "8787:8787"
     volumes:
