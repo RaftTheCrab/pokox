@@ -4,12 +4,14 @@ import { createServer, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { PresenceTtlStore } from './presence-store.ts';
-import { RateLimitStore } from './rate-limit.ts';
+import { RateLimitStore, type RateLimitStoreLike } from './rate-limit.ts';
 import { isValidHandle, isStoredLaunchTicket, TicketHandleStore, type StoredLaunchTicket } from './ticket-handle-store.ts';
 import { deriveServiceToken } from './auth.ts';
 import { enforceRoutePolicy } from './guard.ts';
 import { deriveSubIdentityKey, SubIdentityVerifier } from './sub-identity.ts';
 import { createPgModerationSource, type ModerationSource } from './moderation-source.ts';
+import { createValkeyClient, type ValkeyModuleLike } from '../../../storage/valkey/client/create-valkey-client.ts';
+import { ValkeyRateLimitStore } from '../../../storage/valkey/ratelimit/valkey-rate-limit-store.ts';
 import { releaseStatusFor, routeSubmission, parseDeclaredReviewSignals, type ReviewDecision } from './review-routing.ts';
 import { signReleaseRecord } from './release-sig.ts';
 import { ExchangeStore, pgExchangeSql, type ExchangeError, type ExchangeSql } from './exchange/exchange-store.ts';
@@ -55,6 +57,14 @@ export interface ControlPlaneConfig {
    * book).
    */
   exchange?: { sql: ExchangeSql };
+  /**
+   * OD-5 D4 (T-2): the rate store behind the /v1/* guard. Unset — the
+   * default — keeps the per-process in-memory store, exactly as before D4;
+   * the entrypoint hands in a Valkey-backed one when POKOX_VALKEY_URI is
+   * set (the row-11 fix). The connection is built by the caller, mirroring
+   * `exchange`.
+   */
+  rateLimits?: RateLimitStoreLike;
 }
 
 interface JsonBody {
@@ -481,7 +491,10 @@ export function createControlPlaneServer(cfg: ControlPlaneConfig) {
   initDatabase(db, cfg.d1SchemaDir);
 
   const presence = new PresenceTtlStore();
-  const rateLimits = new RateLimitStore();
+  // OD-5 D4 (T-2): the caller's store (Valkey-backed) when wired; the
+  // per-process in-memory store stays the default — local dev and the
+  // hermetic suite never need a redis dependency.
+  const rateLimits = cfg.rateLimits ?? new RateLimitStore();
   const nowMs = cfg.now ?? (() => Date.now());
   const ticketHandles = new TicketHandleStore(60, () => Math.floor(nowMs() / 1000));
   const serviceToken = deriveServiceToken(cfg.ticketSecret);
@@ -1405,6 +1418,28 @@ if (isEntrypoint) {
     }
   }
 
+  // OD-5 D4 (T-2) rate-store wiring: POKOX_VALKEY_URI set → the Valkey-backed
+  // store (the row-11 fix — quota survives a restart); unset → nothing here,
+  // and the server keeps its per-process in-memory store, so a dependency-free
+  // local run boots exactly as before. The redis package is imported lazily
+  // here (this is the only import site; it resolves from the control plane's
+  // node_modules) and handed to the factory, for the same reason pg is. A
+  // connect failure is logged loudly and the server still boots: the store
+  // fails closed (deny with Retry-After), never open — the documented D5
+  // posture.
+  let rateLimits: RateLimitStoreLike | undefined;
+  let closeValkey: (() => Promise<void>) | undefined;
+  if (process.env.POKOX_VALKEY_URI?.trim()) {
+    try {
+      const redisMod = (await import('redis')) as unknown as ValkeyModuleLike;
+      const wired = await createValkeyClient({ uri: process.env.POKOX_VALKEY_URI.trim() }, redisMod);
+      rateLimits = new ValkeyRateLimitStore({ client: wired.client });
+      closeValkey = wired.close;
+    } catch (err) {
+      console.error('Valkey rate store unavailable — rate limiting fails closed (deny with Retry-After)', err);
+    }
+  }
+
   const { server } = createControlPlaneServer({
     port,
     dbPath: join(dataDir, 'control.sqlite'),
@@ -1420,7 +1455,12 @@ if (isEntrypoint) {
     // Postgres — the dedicated variable wins when both are set.
     moderationSource: createModerationSourceFromEnv(),
     exchange,
+    rateLimits,
   });
+
+  // A process that holds the port holds the connection; close it when the
+  // HTTP server closes so a graceful stop does not hang on the socket.
+  if (closeValkey) server.on('close', () => void closeValkey().catch(() => {}));
 
   server.listen(port, '127.0.0.1', () => {
     console.log(`PokoX Control Plane listening on http://127.0.0.1:${port}`);

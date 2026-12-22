@@ -4,7 +4,10 @@
 // frontend/src/lib/security/rate-limit.ts (PR #28): pure, injectable clock,
 // only admitted requests consume quota. The store is per-process in-memory by
 // design (spec A3) — the same posture as the portal's per-isolate store; the
-// control plane is a single-process SQLite service today.
+// control plane is a single-process SQLite service today. OD-5 D4 (T-2) adds
+// the Valkey-backed alternative (backend/storage/valkey/ratelimit/), selected
+// at boot by POKOX_VALKEY_URI, which closes the row-11 restart-resets-quota
+// finding while leaving the unset case exactly as it was here.
 //
 // Fail-closed: a limiter that cannot answer admits nothing — it answers 429
 // with Retry-After (docs/plan/27 §2.2), never an open door. The clock comes
@@ -13,11 +16,22 @@
 
 export type RateLimitTier = 'auth' | 'match' | 'economy' | 'publish' | 'default';
 
+export type RateLimitDecision = { allowed: boolean; retryAfterSec: number };
+
 export interface RateLimitPolicy {
   /** Maximum admitted requests per window. */
   limit: number;
   /** Window length in seconds. */
   windowSec: number;
+}
+
+/**
+ * What the guard needs from a rate store. Both the in-memory RateLimitStore
+ * (sync) and the Valkey-backed one (OD-5 D4, async — the window lives in
+ * Valkey) satisfy this structurally; the guard awaits either.
+ */
+export interface RateLimitStoreLike {
+  hit(tier: RateLimitTier, identity: string, nowMs: number): RateLimitDecision | Promise<RateLimitDecision>;
 }
 
 /**
