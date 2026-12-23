@@ -186,8 +186,15 @@ function Get-HostProcesses {
 }
 
 function Write-Summary {
-  param([string]$Text)
-  Add-Content -Path $summaryPath -Value $Text
+  # Callers use the pipeline form ("text" | Write-Summary); without
+  # ValueFromPipeline the piped string is silently dropped and the summary
+  # gets an empty line instead of the message. Echo to console as well so an
+  # unattended bridge run captures the verdict even if the file write fails.
+  param([Parameter(ValueFromPipeline = $true)][string]$Text)
+  process {
+    Add-Content -Path $summaryPath -Value $Text
+    Write-Host $Text
+  }
 }
 
 # Start-Process on PS 5.1 joins -ArgumentList with spaces and never quotes,
