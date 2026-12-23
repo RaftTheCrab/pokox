@@ -276,7 +276,12 @@ int main(int argc, char** argv) {
       std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
           .count();
   const std::int64_t token_now = real_now - 60;
-  const std::int64_t token_exp = real_now + steady_seconds + 600;
+  // One hour of TTL headroom over the steady window: this driver's wall
+  // clock and the fleet's game clock can diverge (a frozen or paused venue
+  // stretches wall time past game time - the sandbox run 5 died at wall
+  // 15,027 s with game-elapsed 12,330 when every bot's token hit exp at
+  // once). Headroom is cheap; a synchronized mass sign-in failure is not.
+  const std::int64_t token_exp = real_now + steady_seconds + 3600;
 
   const std::filesystem::path log_dir =
       log_dir_arg.empty()
