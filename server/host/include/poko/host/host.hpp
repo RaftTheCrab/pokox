@@ -852,6 +852,23 @@ private:
   [[nodiscard]] std::vector<std::uint8_t> join_new(Peer& p, const std::string& peer_key,
                                                    std::string&& request_id, std::uint32_t version,
                                                    std::uint64_t now_sec) {
+    // A signed-in user whose seat is held by a dropped endpoint reattaches
+    // directly. The seat is theirs (user_clients anchors it), it is already
+    // counted in the slot's players, and sending them to the queue would
+    // deadlock them behind their own seat: a reconnect that refuses (past
+    // the 30 s window, a reset handshake) falls back to a fresh JOIN, and
+    // the OD-5 burn-in showed that fallback dying on QUEUED forever while
+    // the held seats kept the slot full. attach() hands back the same
+    // authority client, so state resumes exactly as a RECONNECT would.
+    if (!p.user_id.empty()) {
+      for (auto& [id, session] : sessions_) {
+        if (session.version != version) continue;
+        if (session.user_clients.count(p.user_id) == 0) continue;
+        attach(p, peer_key, session.slot_id, version, now_sec);
+        return join_reply(p);
+      }
+    }
+
     allocator_.set_platform_ccu(registry_.platform_ccu(now_sec));
     std::vector<matchmaker::Slot> candidates;
     for (const auto id : slot_ids_) {

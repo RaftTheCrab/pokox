@@ -328,6 +328,45 @@ void test_queue_then_drain() {
   check(host.queue_depth(2) == 0 && host.session_count() == 1, "drained into a live session");
 }
 
+void test_fresh_join_reattaches_a_held_seat() {
+  auto host_up = make_host(1);
+  auto& host = *host_up;
+  // Fill the single slot: 20 players per slot, so the next newcomer queues.
+  std::string first_reply;
+  for (int i = 0; i < 20; ++i) {
+    const std::string peer = "p" + std::to_string(i) + ":1";
+    sign_in_as(host, peer, "user-" + std::to_string(i) + "-fb", 0);
+    const std::string reply = send(host, peer, "JOIN req-" + std::to_string(i), 1);
+    starts_with(reply, "OK JOIN ", "fill player joined");
+    if (i == 0) first_reply = reply;
+  }
+  check(host.slot_players(1) == 20, "slot is full");
+
+  // A brand-new user cannot fit: queued, not seated.
+  sign_in_as(host, "x:1", "newcomer-fb", 0);
+  starts_with(send(host, "x:1", "JOIN req-x", 1), "QUEUED ", "full slot still queues a newcomer");
+
+  // Drop user 7's socket: the endpoint goes, the seat stays (the run-4
+  // state: reconnect refused, seat held, slot reads full).
+  host.peer_disconnected("p7:1");
+  check(host.slot_players(1) == 20, "a dropped endpoint's seat stays held");
+
+  // user-7 signs in on a fresh socket and JOINs: the seat is theirs, so the
+  // host reattaches immediately instead of queueing them behind their own
+  // seat — the fallback-join cascade the OD-5 burn-in caught.
+  sign_in_as(host, "p7:2", "user-7-fb", 0);
+  const std::string rejoin = send(host, "p7:2", "JOIN req-7-rejoin", 1);
+  starts_with(rejoin, "OK JOIN ", "held-seat reattach seats immediately, not QUEUED");
+  eq(words(rejoin)[2], words(first_reply)[2], "reattach lands in the same session");
+  check(host.slot_players(1) == 20, "reattach does not double-admit");
+
+  // The reattached client plays on: same authority client, shared fields.
+  Client c;
+  c.peer = "p7:2";
+  c.adopt_ticket(words(rejoin));
+  eq(c.send_frame(host, c.frame("INPUT 1 42"), 1), "ACK accepted 1", "reattached client plays on");
+}
+
 void test_disconnected_session_expiry_releases_seat() {
   auto host_up = make_host(1);
   auto& host = *host_up;
@@ -1138,6 +1177,7 @@ int main() {
   test_slot_ownership();
   test_leave_and_seat_release();
   test_queue_then_drain();
+  test_fresh_join_reattaches_a_held_seat();
   test_disconnected_session_expiry_releases_seat();
   test_reconnect();
   test_ack_bits();

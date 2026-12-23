@@ -37,9 +37,14 @@ public:
   std::size_t poll(std::uint64_t now_tick, int timeout_ms) {
     if (timeout_ms > 0) wait_once(timeout_ms);
     for (;;) {
+      // At capacity, leave newcomers in the kernel backlog instead of
+      // accepting and discarding them: a discarded socket that already
+      // carries the client's handshake request is closed with unread data,
+      // which the client sees as a handshake reset. Held connections wait
+      // for a reap and complete normally.
+      if (conns_.size() >= max_connections_) break;
       auto accepted = listener_.accept();
       if (!accepted) break;
-      if (conns_.size() >= max_connections_) continue;
       Conn conn;
       conn.sock = std::move(*accepted);
       conn.peer_key = "ws:" + net::tcp_peer_key(conn.sock);
@@ -104,7 +109,10 @@ private:
     fd_set set;
     FD_ZERO(&set);
     net::native_socket max_fd = listener_.native();
-    if (listener_.is_open()) FD_SET(listener_.native(), &set);
+    // At capacity the accept loop would immediately break, so a readable
+    // listener would spin poll() hot. Leave it out of the ready set until a
+    // reap frees a connection.
+    if (conns_.size() < max_connections_ && listener_.is_open()) FD_SET(listener_.native(), &set);
     for (const auto& conn : conns_) {
       if (!conn.sock.is_open()) continue;
       FD_SET(conn.sock.native(), &set);

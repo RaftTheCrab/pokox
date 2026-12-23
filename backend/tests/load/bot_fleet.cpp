@@ -48,6 +48,7 @@ struct Metrics {
   std::vector<long long> input_ms;     // INPUT ACK round trips during steady play
   std::vector<long long> snap_gap_ms;  // gaps between consecutive SNAP payloads
   std::atomic<int> joins_ok{0};
+  std::atomic<int> queued_retries{0};
   std::atomic<int> reconnects_ok{0};
   std::atomic<int> reconnects_failed{0};
   std::atomic<int> errors{0};
@@ -60,6 +61,26 @@ struct Metrics {
 
 long long ms_since(Clock::time_point t0) {
   return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count();
+}
+
+// JOIN with QUEUED treated as a wait, not a failure. The host replies
+// "QUEUED <position> <eta>" when it is at capacity — including when the
+// requesting user's own dropped endpoint still holds a seat. A retry re-
+// serves the same queue position (idempotent by request id), so a short
+// cadence of re-JOINs waits out a draining slot. Bounded: past the
+// deadline the last reply flows to the caller's normal error handling.
+std::string join_with_queue_retry(std::unique_ptr<SessionClient>& client,
+                                  const std::string& request_id, Metrics& metrics,
+                                  int bot_index) {
+  const auto deadline = Clock::now() + std::chrono::seconds(60);
+  std::string reply = client->join(request_id, kJoinTimeoutMs);
+  while (reply.rfind("QUEUED ", 0) == 0 && Clock::now() < deadline) {
+    ++metrics.queued_retries;
+    std::cerr << "bot " << bot_index << " join queued (" << reply << "), retrying\n";
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    reply = client->join(request_id, kJoinTimeoutMs);
+  }
+  return reply;
 }
 
 long long percentile(std::vector<long long> samples, double p) {
@@ -135,7 +156,7 @@ void run_bot(const int bot_index, const std::uint16_t ws_port, const std::int64_
         std::cerr << "bot " << bot_index << " signin got=[" << s << "]\n";
         return false;
       }
-      const std::string j = client->join(request_id);
+      const std::string j = join_with_queue_retry(client, request_id, metrics, bot_index);
       if (j.rfind("OK JOIN ", 0) != 0) {
         ++metrics.errors;
         std::cerr << "bot " << bot_index << " join got=[" << j << "]\n";
@@ -353,7 +374,8 @@ int main(int argc, char** argv) {
             << " joins_per_sec=" << (total_ms > 0 ? metrics.joins_ok.load() * 1000 / total_ms : 0)
             << "\n";
   std::cout << "LOAD reconnects ok=" << metrics.reconnects_ok
-            << " failed=" << metrics.reconnects_failed << "\n";
+            << " failed=" << metrics.reconnects_failed
+            << " queued_retries=" << metrics.queued_retries << "\n";
   std::cout << "LOAD join_ms p50=" << percentile(metrics.join_ms, 0.50)
             << " p95=" << percentile(metrics.join_ms, 0.95)
             << " p99=" << percentile(metrics.join_ms, 0.99) << "\n";
