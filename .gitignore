@@ -131,3 +131,15 @@ desktop.ini
 
 # Local dev control-plane database
 .poko-local-backend/
+
+# Local Obsidian vault and editor state
+.obsidian/
+/PokoX-Obsidian/
+
+# Regenerable code graph and memory caches
+/graphify-out/
+/.engram/
+
+# CPack packaging output
+/_CPack_Packages/
+
