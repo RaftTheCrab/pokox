@@ -111,14 +111,22 @@ long long tick_p99_from_log(const std::string& log_path) {
 
 // One bot's session against one host: the spec's join → steady →
 // reconnect story. Every failure is counted, never thrown past the thread.
-void run_bot(const int bot_index, const std::uint16_t ws_port, const std::int64_t token_now,
-             const std::int64_t token_exp, const int steady_seconds, const int reconnect_budget,
-             Metrics& metrics) {
+void run_bot(const int bot_index, const std::uint16_t ws_port, const int steady_seconds,
+             const int reconnect_budget, Metrics& metrics) {
   // A distinct Firebase sub per bot: the host derives the uid from the token
   // subject, and the load story wants fleet-size identities, not one shared one.
-  const std::string token =
-      poko::test_tokens::make_rsa_token("loadbot-" + std::to_string(bot_index),
-                                        poko::test_tokens::kTestProject, token_now, token_exp);
+  // A fresh token per sign-in, not one minted at fleet start: exp is wall
+  // clock, and a venue whose wall time stretches past game time (frozen
+  // sandbox: run 7 died at wall 18,014 s with game-elapsed 12,270 when every
+  // bot's start-minted token hit exp at once) exhausts any fixed headroom.
+  // A per-sign-in mint bounds each token's exposure to one round trip.
+  const auto make_token = [bot_index] {
+    const auto now =
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+            .count();
+    return poko::test_tokens::make_rsa_token("loadbot-" + std::to_string(bot_index),
+                                             poko::test_tokens::kTestProject, now - 60, now + 3600);
+  };
   const std::string request_id = "load-req-" + std::to_string(bot_index);
   // Values stay inside the demo schema's 16-bit signed fields; the bots
   // share the session's Trusted field 3 (look_yaw) — write acceptance is
@@ -129,7 +137,7 @@ void run_bot(const int bot_index, const std::uint16_t ws_port, const std::int64_
     const auto t0 = Clock::now();
     try {
       client->connect("127.0.0.1", ws_port, kJoinTimeoutMs);
-      const std::string s = client->sign_in(token);
+      const std::string s = client->sign_in(make_token());
       if (s.rfind("OK SIGNIN ", 0) != 0) {
         ++metrics.errors;
         std::cerr << "bot " << bot_index << " signin got=[" << s << "]\n";
@@ -177,7 +185,7 @@ void run_bot(const int bot_index, const std::uint16_t ws_port, const std::int64_
       auto back = std::make_unique<SessionClient>();
       try {
         back->connect("127.0.0.1", ws_port, kJoinTimeoutMs);
-        if (back->sign_in(token).rfind("OK SIGNIN ", 0) == 0 &&
+        if (back->sign_in(make_token()).rfind("OK SIGNIN ", 0) == 0 &&
             back->reconnect(session, nonce).rfind("OK RECONNECT ", 0) == 0) {
           ++metrics.reconnects_ok;
           client = std::move(back); // the recovered ticket and socket travel
@@ -272,16 +280,8 @@ int main(int argc, char** argv) {
     return 3;
   }
 
-  const auto real_now =
-      std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
-          .count();
-  const std::int64_t token_now = real_now - 60;
-  // One hour of TTL headroom over the steady window: this driver's wall
-  // clock and the fleet's game clock can diverge (a frozen or paused venue
-  // stretches wall time past game time - the sandbox run 5 died at wall
-  // 15,027 s with game-elapsed 12,330 when every bot's token hit exp at
-  // once). Headroom is cheap; a synchronized mass sign-in failure is not.
-  const std::int64_t token_exp = real_now + steady_seconds + 3600;
+  // Tokens are minted per sign-in inside run_bot (see make_token there);
+  // nothing at fleet scope needs the wall clock.
 
   const std::filesystem::path log_dir =
       log_dir_arg.empty()
@@ -336,8 +336,8 @@ int main(int argc, char** argv) {
   std::vector<std::thread> fleet;
   fleet.reserve(static_cast<std::size_t>(bots));
   for (int b = 0; b < bots; ++b) {
-    fleet.emplace_back(run_bot, b, ports[static_cast<std::size_t>(b % hosts)], token_now,
-                       token_exp, steady_seconds, reconnects, std::ref(metrics));
+    fleet.emplace_back(run_bot, b, ports[static_cast<std::size_t>(b % hosts)], steady_seconds,
+                       reconnects, std::ref(metrics));
     // Stagger joins so the fleet does not stampede one listener accept queue.
     if (bots > 8) std::this_thread::sleep_for(std::chrono::milliseconds(25));
   }
