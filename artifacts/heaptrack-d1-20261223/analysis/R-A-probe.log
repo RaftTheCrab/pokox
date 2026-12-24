@@ -1,0 +1,4 @@
+PHASE1 join_leave ok=3/3 ms=102
+PHASE2 reconnect gap_ms=5 ok=10000/10000 nonce_unchanged_after_reconnect=0 first_failed_cycle=-1 ms=825782
+PHASE3 steady ok=59/59 seconds=60 worst_propagation_ms=48
+SOAK errors=0 total_ms=886108

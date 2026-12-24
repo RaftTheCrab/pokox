@@ -1,0 +1,9 @@
+LOAD hosts=1 bots=20 steady_seconds=1800 tick_hz=30 slots_per_host=1
+LOAD host_log=/home/user/work/d1/fleet-logs/host_0.log tick_p99_ms=0
+LOAD joins_ok=20/20 joins_per_sec=0
+LOAD reconnects ok=3000 failed=0
+LOAD join_ms p50=139 p95=366 p99=366
+LOAD input_ms p50=2 p95=47 p99=47
+LOAD snap_gap_ms p50=67 p95=72 p99=75
+LOAD errors=0 total_ms=1800513
+LOAD_BOTS_OK bots=20 hosts=1 tick_p99_ms=0 errors=0
