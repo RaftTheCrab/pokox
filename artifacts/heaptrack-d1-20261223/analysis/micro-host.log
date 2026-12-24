@@ -1,0 +1,516 @@
+heaptrack output will be written to "/home/user/work/pokox/artifacts/heaptrack-d1-20261223/micro-host.gz"
+starting application, this might take some time...
+pokox host: game=poko-demo version=1 port=0 tick_hz=30 slots=1 fields=20
+pokox host: account store: in-memory
+pokox host: sign-in: verified Firebase ID tokens (project test-project)
+pokox host: launch tickets: not required (standalone)
+pokox host: sign-in cap: per-peer 5/300s cooldown 900s; per-IP 30/300s
+  field 1: cube_x
+  field 2: cube_y
+  field 3: look_yaw
+  field 4: score
+  field 5: p1_x
+  field 6: p1_z
+  field 7: p1_yaw
+  field 8: p1_score
+  field 9: p2_x
+  field 10: p2_z
+  field 11: p2_yaw
+  field 12: p2_score
+  field 13: p3_x
+  field 14: p3_z
+  field 15: p3_yaw
+  field 16: p3_score
+  field 17: p4_x
+  field 18: p4_z
+  field 19: p4_yaw
+  field 20: p4_score
+pokox host: stats: periodic snapshot every 2s; hot-path log lines rate-limited (64 datagram / 16 ws per interval)
+listening on udp/0
+listening on ws/18787
+stats tick_ms_hist=0:59 ticks=59 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:119 ticks=119 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:179 ticks=179 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:239 ticks=239 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:299 ticks=299 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:360 ticks=360 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:420 ticks=420 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:480 ticks=480 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:540 ticks=540 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:600 ticks=600 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:660 ticks=660 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:720 ticks=720 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:780 ticks=780 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:840 ticks=840 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:900 ticks=900 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:960 ticks=960 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1020 ticks=1020 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1080 ticks=1080 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1140 ticks=1140 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1200 ticks=1200 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1260 ticks=1260 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1320 ticks=1320 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1380 ticks=1380 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1440 ticks=1440 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1500 ticks=1500 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1560 ticks=1560 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1620 ticks=1620 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1680 ticks=1680 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1740 ticks=1740 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1800 ticks=1800 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1860 ticks=1860 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1920 ticks=1920 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:1980 ticks=1980 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2040 ticks=2040 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2100 ticks=2100 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2160 ticks=2160 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2220 ticks=2220 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2280 ticks=2280 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2340 ticks=2340 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2400 ticks=2400 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2460 ticks=2460 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2520 ticks=2520 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2580 ticks=2580 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2640 ticks=2640 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2700 ticks=2700 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2760 ticks=2760 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2820 ticks=2820 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2880 ticks=2880 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:2940 ticks=2940 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3000 ticks=3000 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3060 ticks=3060 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3120 ticks=3120 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3180 ticks=3180 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3240 ticks=3240 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3300 ticks=3300 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3360 ticks=3360 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3420 ticks=3420 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3480 ticks=3480 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3540 ticks=3540 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3600 ticks=3600 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3660 ticks=3660 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3720 ticks=3720 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3780 ticks=3780 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3840 ticks=3840 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3900 ticks=3900 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:3960 ticks=3960 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4020 ticks=4020 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4080 ticks=4080 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4140 ticks=4140 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4200 ticks=4200 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4260 ticks=4260 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4320 ticks=4320 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4380 ticks=4380 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4440 ticks=4440 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4500 ticks=4500 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4560 ticks=4560 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4620 ticks=4620 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4680 ticks=4680 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4740 ticks=4740 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4800 ticks=4800 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4860 ticks=4860 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4920 ticks=4920 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:4980 ticks=4980 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5040 ticks=5040 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5100 ticks=5100 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5160 ticks=5160 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5220 ticks=5220 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5280 ticks=5280 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5340 ticks=5340 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5400 ticks=5400 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5460 ticks=5460 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5520 ticks=5520 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5580 ticks=5580 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5640 ticks=5640 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5700 ticks=5700 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5760 ticks=5760 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5820 ticks=5820 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5880 ticks=5880 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:5940 ticks=5940 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6000 ticks=6000 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6060 ticks=6060 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6120 ticks=6120 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6180 ticks=6180 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6240 ticks=6240 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6300 ticks=6300 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6360 ticks=6360 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6420 ticks=6420 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6480 ticks=6480 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6540 ticks=6540 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6600 ticks=6600 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6660 ticks=6660 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6720 ticks=6720 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6780 ticks=6780 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6840 ticks=6840 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6900 ticks=6900 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:6960 ticks=6960 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7020 ticks=7020 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7080 ticks=7080 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7140 ticks=7140 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7200 ticks=7200 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7260 ticks=7260 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7320 ticks=7320 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7380 ticks=7380 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7440 ticks=7440 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7500 ticks=7500 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7560 ticks=7560 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7620 ticks=7620 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7680 ticks=7680 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7740 ticks=7740 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7800 ticks=7800 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7860 ticks=7860 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7920 ticks=7920 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:7980 ticks=7980 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8040 ticks=8040 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8097 ticks=8097 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8157 ticks=8157 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8217 ticks=8217 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8277 ticks=8277 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8337 ticks=8337 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8397 ticks=8397 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8457 ticks=8457 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8517 ticks=8517 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8577 ticks=8577 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8637 ticks=8637 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8697 ticks=8697 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8757 ticks=8757 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8817 ticks=8817 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8877 ticks=8877 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8937 ticks=8937 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:8997 ticks=8997 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:9057 ticks=9057 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:9117 ticks=9117 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:9177 ticks=9177 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:9237 ticks=9237 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:9297 ticks=9297 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:9357 ticks=9357 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:9417 ticks=9417 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:9477 ticks=9477 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+stats tick_ms_hist=0:9537 ticks=9537 joins=0 leaves=0 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=- sessions=0 peers=0
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 19 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 20 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+stats tick_ms_hist=0:9596 ticks=9596 joins=25 leaves=3 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:2 sessions=1 peers=2
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 20 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 20 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+stats tick_ms_hist=0:9656 ticks=9656 joins=49 leaves=3 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:2 sessions=1 peers=2
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 21 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 21 poll line(s) over budget
+ws: 1 payload(s)
+stats tick_ms_hist=0:9716 ticks=9716 joins=73 leaves=3 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:2 sessions=1 peers=1
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 21 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 20 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+stats tick_ms_hist=0:9775,1:1 ticks=9776 joins=98 leaves=3 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:2 sessions=1 peers=2
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 20 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 20 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+stats tick_ms_hist=0:9835,1:1 ticks=9836 joins=122 leaves=3 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:2 sessions=1 peers=2
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 20 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 20 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+stats tick_ms_hist=0:9895,1:1 ticks=9896 joins=146 leaves=3 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:2 sessions=1 peers=2
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 22 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 20 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+stats tick_ms_hist=0:9955,1:1 ticks=9956 joins=170 leaves=3 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:2 sessions=1 peers=2
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 21 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 20 poll line(s) over budget
+ws: 1 payload(s)
+ws: 1 payload(s)
+stats tick_ms_hist=0:10015,1:1 ticks=10016 joins=195 leaves=3 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:2 sessions=1 peers=2
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: 1 payload(s)
+ws: dropped 17 poll line(s) over budget
+ws: 1 payload(s)
+stats tick_ms_hist=0:10075,1:1 ticks=10076 joins=205 leaves=3 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:2 sessions=1 peers=2
+ws: 1 payload(s)
+stats tick_ms_hist=0:10135,1:1 ticks=10136 joins=205 leaves=3 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:2 sessions=1 peers=2
+ws: 1 payload(s)
+ws: 1 payload(s)
+stats tick_ms_hist=0:10195,1:1 ticks=10196 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10255,1:1 ticks=10256 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10315,1:1 ticks=10316 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10375,1:1 ticks=10376 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10435,1:1 ticks=10436 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10495,1:1 ticks=10496 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10555,1:1 ticks=10556 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10615,1:1 ticks=10616 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10675,1:1 ticks=10676 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10735,1:1 ticks=10736 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10795,1:1 ticks=10796 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10855,1:1 ticks=10856 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10915,1:1 ticks=10916 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:10975,1:1 ticks=10976 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:11035,1:1 ticks=11036 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+stats tick_ms_hist=0:11095,1:1 ticks=11096 joins=205 leaves=5 err_malformed=0 err_unauthenticated=0 err_sign_in=0 err_rejected=0 ccu=1:1 sessions=0 peers=0
+shutting down
+heaptrack stats:
+	allocations:          	95323
+	leaked allocations:   	1
+	temporary allocations:	2827
+Heaptrack finished! Now run the following to investigate the data:
+
+  heaptrack --analyze "/home/user/work/pokox/artifacts/heaptrack-d1-20261223/micro-host.gz"

@@ -1,0 +1,14 @@
+=== run R-A start 23:35:07 reconnects=10000 steady=60 arena1=no
+host_pid=4312
+probe_exit=0
+--- profile files:
+-rw-r--r-- 1 user user 866803 Dec 24 00:00 R-A-host.gz
+--- host log tail:
+
+  heaptrack --analyze "/home/user/work/pokox/artifacts/heaptrack-d1-20261223/R-A-host.gz"
+--- probe log:
+PHASE1 join_leave ok=3/3 ms=102
+PHASE2 reconnect gap_ms=5 ok=10000/10000 nonce_unchanged_after_reconnect=0 first_failed_cycle=-1 ms=825782
+PHASE3 steady ok=59/59 seconds=60 worst_propagation_ms=48
+SOAK errors=0 total_ms=886108
+=== run R-A done 00:00:18
