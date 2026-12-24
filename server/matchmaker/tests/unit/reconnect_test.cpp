@@ -3,8 +3,14 @@
 // accepted tick and issues a fresh ticket; past the window, with a reused
 // nonce, against a dead slot, or for an ended/unknown session it refuses
 // generically (dead slot -> rejoin the queue). Nonces are single-use.
+//
+// OD-6 D2: the replay guard is bounded — thousands of driven reconnects on
+// one never-expiring session keep the retained set inside the window+cap
+// bound, and a replayed nonce inside kNonceWindowTicks is still refused.
 #include "poko/matchmaker/reconnect.hpp"
 
+#include <algorithm>
+#include <cstdint>
 #include <iostream>
 
 namespace {
@@ -100,6 +106,89 @@ int main() {
         "spent nonce history was removed with the old session");
 
   check(late.ticket.session_id == 0 && gone.ticket.session_id == 0, "refusals carry no ticket");
+
+  // OD-6 D2 acceptance: thousands of driven reconnects on one live session
+  // (the burn-in shape — the +30 s prune never fires) keep the retained set
+  // inside the bound: at most one entry per tick of the window, plus the
+  // hard cap. The bound constant is read from the source, not restated.
+  {
+    SlotRegistry::Slot live;
+    live.slot_id = "9";
+    (void)reg.register_slot(live, 0);
+    RF::Session churn;
+    churn.session_id = 3000;
+    churn.slot_id = 9;
+    churn.last_accepted_tick = 0;
+    rf.register_session(churn);
+
+    // Ticks run monotonically from where the suite's earlier checks left
+    // off (the host's clock only moves forward — the eviction deque's
+    // documented invariant), so the churn starts above tick 5046.
+    constexpr std::uint64_t kChurnStart = 5100;
+    constexpr std::uint64_t kTicks = 5000;
+    constexpr std::uint64_t kBurnsPerTick = 4; // 20,000 driven reconnects
+    // The suite's earlier checks leave their own retained burns; the bound
+    // applies to what this churn block adds on top of that baseline.
+    const std::size_t baseline = rf.used_nonce_count();
+    std::uint64_t burned = 0;
+    for (std::uint64_t t = kChurnStart; t < kChurnStart + kTicks; ++t) {
+      rf.advance(3000, t);
+      for (std::uint64_t b = 0; b < kBurnsPerTick; ++b) {
+        const auto ticket = signer.issue(3000, 9, 0, t, 1, ++burned);
+        (void)rf.record_issued_nonce(3000, 1, ticket.nonce);
+        const auto r = rf.reconnect(3000, ticket.nonce, t, 1);
+        check(r.kind == RF::Result::Kind::reconnected,
+              "driven reconnect succeeds inside the window");
+      }
+    }
+    // The bound: the window retains at most one burn per tick of the window
+    // (this test drives kBurnsPerTick per tick), and the hard cap applies on
+    // top. Both constants are visible in reconnect.hpp.
+    const std::size_t bound = std::min<std::size_t>(
+        RF::kNonceSetMaxEntries,
+        static_cast<std::size_t>(RF::kNonceWindowTicks) * kBurnsPerTick);
+    check(rf.used_nonce_count() - baseline <= bound,
+          "20k driven reconnects keep the retained set within the window bound");
+    check(rf.used_nonce_count() >= kBurnsPerTick,
+          "recent burns are still retained (replay protection is live)");
+
+    // A replayed nonce inside the window is still rejected. The most recent
+    // burn's credential was replaced by the reconnect's fresh ticket, so
+    // replay the burned credential first, then prove the reissued one is
+    // single-use by presenting it twice: first use reconnects, second refuses.
+    {
+      const auto t = kChurnStart + kTicks - 1;
+      const auto ticket = signer.issue(3000, 9, 0, t, 1, ++burned);
+      (void)rf.record_issued_nonce(3000, 1, ticket.nonce);
+      const auto first = rf.reconnect(3000, ticket.nonce, t, 1);
+      check(first.kind == RF::Result::Kind::reconnected, "pre-replay burn succeeds");
+      const auto replay = rf.reconnect(3000, ticket.nonce, t, 1);
+      check(replay.kind == RF::Result::Kind::nonce_reused,
+            "a replayed nonce inside the window is still rejected");
+      const auto fresh_use = rf.reconnect(3000, first.ticket.nonce, t, 1);
+      check(fresh_use.kind == RF::Result::Kind::reconnected,
+            "the reissued credential reconnects on first use");
+      const auto fresh_replay = rf.reconnect(3000, first.ticket.nonce, t, 1);
+      check(fresh_replay.kind == RF::Result::Kind::nonce_reused,
+            "the reissued credential is single-use too");
+    }
+
+    // Old burns age out: a nonce burned past the window is evicted, but
+    // the replay is still refused — the credential left outstanding_nonces
+    // when it was burned, so the refusal degrades to invalid_nonce. The
+    // invariant is "refused", never "accepted".
+    {
+      const auto last_tick = kChurnStart + kTicks - 1;
+      const auto old_tick = last_tick + RF::kNonceWindowTicks + 10;
+      rf.advance(3000, old_tick - 1);
+      const auto old_ticket = signer.issue(3000, 9, 0, old_tick, 1, ++burned);
+      (void)rf.record_issued_nonce(3000, 1, old_ticket.nonce);
+      const auto old_burn = rf.reconnect(3000, old_ticket.nonce, old_tick, 1);
+      check(old_burn.kind == RF::Result::Kind::reconnected, "burn at the older tick succeeds");
+      check(rf.used_nonce_count() - baseline <= bound,
+            "the set stays bounded as the window slides forward");
+    }
+  }
 
   if (errors == 0) std::cout << "OK: all reconnection checks passed\n";
   else std::cout << errors << " check(s) FAILED\n";

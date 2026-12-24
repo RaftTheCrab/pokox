@@ -802,6 +802,53 @@ void test_stats_snapshot() {
   const auto idle = poko::host::HostStats{}.render_to_text();
   check(idle.find("tick_ms_hist=-") != std::string::npos, "an empty histogram renders as '-'");
   check(idle.find("ccu=-") != std::string::npos, "empty CCU renders as '-'");
+
+  // OD-6 D3: the retained replay-guard size rides the snapshot and the line.
+  // The fresh host has burned no nonces; the render carries the field either
+  // way so the soak driver can watch it plateau.
+  check(fresh.used_nonces == 0, "a fresh host retains no used nonces");
+  check(fresh.render_to_text().find("used_nonces=0") != std::string::npos,
+        "render_to_text carries the used_nonces field");
+  // The allocator totals are present in the line shape (glibc reports real
+  // values; other platforms report zeros — the field is always rendered).
+  check(fresh.render_to_text().find("mem_in_use=") != std::string::npos,
+        "render_to_text carries the mem_in_use field");
+  check(fresh.render_to_text().find("mem_arena=") != std::string::npos,
+        "render_to_text carries the mem_arena field");
+
+  // The count moves with real churn, not just the fresh-host zero: refused
+  // reconnects retain nothing, a successful one burns exactly one entry.
+  {
+    sign_in_as(host, "n:1", "nonce-fb", 0);
+    const auto w = words(send(host, "n:1", "JOIN req-n", 1));
+    host.peer_disconnected("n:1");
+    // A different signed-in user has no seat in the session: refused before
+    // the nonce is even examined, nothing retained.
+    sign_in_as(host, "m:1", "mallory-fb", 1);
+    eq(send(host, "m:1", "RECONNECT " + w[2] + " " + w[5], 2), "ERR reconnect",
+       "another user cannot present the credential");
+    check(host.stats_snapshot().used_nonces == 0,
+          "a refused reconnect retains nothing");
+    // The seat holder presenting a never-issued value: refused as invalid,
+    // and invalid attacker-chosen values are never retained.
+    const auto forged = std::to_string(std::stoull(w[5]) ^ 1ULL);
+    eq(send(host, "m:1", "RECONNECT " + w[2] + " " + forged, 3), "ERR reconnect",
+       "never-issued nonce refused");
+    check(host.stats_snapshot().used_nonces == 0,
+          "an invalid nonce is never retained");
+    // The real holder presents the real credential: one burn, count 1.
+    sign_in_as(host, "n:2", "nonce-fb", 4);
+    starts_with(send(host, "n:2", "RECONNECT " + w[2] + " " + w[5], 5), "OK RECONNECT ",
+                "the holder's reconnect succeeds");
+    check(host.stats_snapshot().used_nonces == 1,
+          "one successful reconnect burns exactly one retained nonce");
+    // The burned credential is single-use: the replay refuses and retains
+    // nothing new.
+    eq(send(host, "n:2", "RECONNECT " + w[2] + " " + w[5], 6), "ERR reconnect",
+       "the burned nonce replays as refused");
+    check(host.stats_snapshot().used_nonces == 1,
+          "a replayed nonce adds no second entry");
+  }
 }
 
 // OD-1 D1 acceptance: every unverified credential is refused with a generic

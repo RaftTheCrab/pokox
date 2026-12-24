@@ -52,6 +52,12 @@ struct HostStats {
   std::array<std::uint32_t, kMaxStatSlots> slot_ccu{};
   std::uint32_t sessions = 0;
   std::uint32_t peers = 0;
+  // OD-6 D3: the retained replay-guard size (ReconnectFlow::used_nonces_)
+  // and the allocator's in-use/arena totals, so every burn-in can separate
+  // retained-set growth from allocator drift without a profiler attached.
+  std::uint64_t used_nonces = 0;
+  std::uint64_t mem_in_use = 0;  // glibc mallinfo2 uordblks (0 when unavailable)
+  std::uint64_t mem_arena = 0;   // glibc mallinfo2 arena (0 when unavailable)
 
   // One structured line, no trailing newline: "stats" key=value fields, the
   // histogram and ccu lists emitting only their nonzero buckets ("-" when
@@ -83,6 +89,9 @@ struct HostStats {
     if (!any) out.push_back('-');
     out += " sessions=" + std::to_string(sessions);
     out += " peers=" + std::to_string(peers);
+    out += " used_nonces=" + std::to_string(used_nonces);
+    out += " mem_in_use=" + std::to_string(mem_in_use);
+    out += " mem_arena=" + std::to_string(mem_arena);
     return out;
   }
 };

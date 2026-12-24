@@ -22,11 +22,14 @@
 #include "poko/matchmaker/allocator.hpp"   // TicketSigner
 #include "poko/matchmaker/slot_registry.hpp"
 
+#include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace poko::matchmaker {
@@ -34,6 +37,25 @@ namespace poko::matchmaker {
 class ReconnectFlow {
 public:
   static constexpr std::uint64_t kReconnectWindowTicks = 30; // "Within 30 s"
+
+  // OD-6 D2: the replay guard is a sliding window, not erase-on-session-end —
+  // a session that stays live (the burn-in shape: all bots share one
+  // slot-session) must not grow the set without bound. Every burn evicts
+  // entries older than kNonceWindowTicks, and a hard entry cap bounds
+  // rates that out-run the window. The window covers the longest replay
+  // exposure — ticket validity (kValidityTicks = 30) plus the +30 s session
+  // prune window — with 2x margin. Past the window a replayed nonce is
+  // still refused (it left outstanding_nonces when burned, so it fails the
+  // outstanding check as invalid_nonce), so eviction never turns a refusal
+  // into an acceptance; only the refusal's classification degrades.
+  // Steady-state size is rate x window: at the run-6 churn (~3 reconnects/s
+  // per host) that is ~360 nodes (~17 KB) instead of 40,000 (~2.2 MB) and
+  // growing. The cap binds only above ~546 burns/s sustained (65536/120),
+  // far past the legitimate ceiling of kMaxPlayersPerSlot burns per tick;
+  // worst-case retained memory is ~65536 x 48 B set nodes plus the burn-order
+  // deque, ~4.7 MB, flat.
+  static constexpr std::uint64_t kNonceWindowTicks = 120;
+  static constexpr std::size_t kNonceSetMaxEntries = 65536;
 
   struct Session {
     std::uint32_t session_id = 0;
@@ -79,6 +101,8 @@ public:
     it->second.outstanding_nonces[client_id] = nonce;
     return true;
   }
+
+  [[nodiscard]] std::size_t used_nonce_count() const { return used_nonces_.size(); }
 
   [[nodiscard]] const Session* session(std::uint32_t session_id) const {
     auto it = sessions_.find(session_id);
@@ -128,8 +152,13 @@ public:
 
     // A valid presented credential is single-use even when the window or
     // slot check fails. Invalid attacker-chosen values are never retained.
+    // OD-6 D2: the burn stamps the caller's tick (the same clock the
+    // reconnect window and prune already run on) and one eviction pass
+    // keeps the set inside the window and the hard cap.
     s.outstanding_nonces.erase(outstanding);
     used_nonces_.insert(key);
+    used_nonce_order_.emplace_back(key, now_tick);
+    evict_used_nonces(now_tick);
 
     if (now_tick > s.last_accepted_tick + kReconnectWindowTicks) {
       r.kind = Result::Kind::window_closed;
@@ -177,12 +206,40 @@ private:
   void erase_used_nonces(std::uint32_t session_id) {
     auto it = used_nonces_.lower_bound(NonceKey{session_id, 0});
     while (it != used_nonces_.end() && it->session_id == session_id) it = used_nonces_.erase(it);
+    // Drop the matching burn-order entries too: a stale deque entry must not
+    // evict a fresh burn of the same key (session ids are reused). Prune is
+    // rare — session expiry only — so the O(n) pass costs nothing steady-state.
+    used_nonce_order_.erase(std::remove_if(used_nonce_order_.begin(), used_nonce_order_.end(),
+                                           [session_id](const auto& entry) {
+                                             return entry.first.session_id == session_id;
+                                           }),
+                            used_nonce_order_.end());
+  }
+
+  // OD-6 D2: one pass per burn, no timer. The deque is in burn order and the
+  // caller's tick is monotonic, so the front is always the oldest entry:
+  // first everything at or before the window cutoff pops, then — only when
+  // the set is at the hard cap — the oldest survivors pop regardless of age.
+  // Entries already erased from the set by a session prune surface here as
+  // stale fronts and are simply popped.
+  void evict_used_nonces(std::uint64_t now_tick) {
+    const std::uint64_t cutoff = now_tick >= kNonceWindowTicks ? now_tick - kNonceWindowTicks : 0;
+    while (!used_nonce_order_.empty()) {
+      const bool expired = used_nonce_order_.front().second <= cutoff;
+      if (!expired && used_nonces_.size() < kNonceSetMaxEntries) break;
+      (void)used_nonces_.erase(used_nonce_order_.front().first);
+      used_nonce_order_.pop_front();
+    }
   }
 
   SlotRegistry& registry_;
   const TicketSigner& signer_;
   std::map<std::uint32_t, Session> sessions_;
   std::set<NonceKey> used_nonces_;
+  // Burn order (key, burned-at tick) behind used_nonces_: FIFO eviction
+  // without scanning the set. Holds at most the live entries plus a bounded
+  // residue of pruned ones that surface and pop on later evictions.
+  std::deque<std::pair<NonceKey, std::uint64_t>> used_nonce_order_;
 };
 
 } // namespace poko::matchmaker

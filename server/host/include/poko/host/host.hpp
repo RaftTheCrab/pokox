@@ -82,6 +82,9 @@
 #include <deque>
 #include <functional>
 #include <limits>
+#if defined(__GLIBC__)
+#include <malloc.h> // OD-6 D3: mallinfo2 for the periodic summary line
+#endif
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -391,6 +394,9 @@ public:
   // Introspection for the banner, monitoring and the unit test.
   [[nodiscard]] std::size_t session_count() const { return sessions_.size(); }
   [[nodiscard]] std::size_t peer_count() const { return peers_.size(); }
+  // OD-6 D3: the retained replay-guard size, so a burn-in can watch the
+  // nonce set plateau instead of inferring it from RSS alone.
+  [[nodiscard]] std::size_t used_nonce_count() const { return reconnect_.used_nonce_count(); }
   // OD-2 D2 test observability: live SIGNIN failure buckets (peer-level plus
   // IP-level) — the pruning invariant asserts this stays bounded.
   [[nodiscard]] std::size_t sign_in_failure_buckets() const {
@@ -429,6 +435,15 @@ public:
       if (id < kMaxStatSlots) s.slot_ccu[id] = slot_players(id);
     s.sessions = static_cast<std::uint32_t>(sessions_.size());
     s.peers = static_cast<std::uint32_t>(peers_.size());
+    // OD-6 D3: retained replay-guard size plus allocator totals. mallinfo2 is
+    // glibc-only (glibc >= 2.33); other platforms report zeros and the line
+    // still parses — the soak driver's num() treats a missing field as 0.
+    s.used_nonces = reconnect_.used_nonce_count();
+#if defined(__GLIBC__)
+    const struct mallinfo2 mi = mallinfo2();
+    s.mem_in_use = mi.uordblks;
+    s.mem_arena = mi.arena;
+#endif
     return s;
   }
 
