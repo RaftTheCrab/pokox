@@ -1,0 +1,10 @@
+{
+  "name": "pokox-control-plane",
+  "private": true,
+  "type": "module",
+  "description": "The control-plane source itself stays dependency-free at import time (node --test with type stripping): 'pg' and 'redis' are both imported lazily and self-skip without their env wiring (POKOX_PG_URI / POKOX_VALKEY_URI), so the hermetic CI job installs nothing.",
+  "dependencies": {
+    "pg": "^8.23.1",
+    "redis": "^5.12.5"
+  }
+}

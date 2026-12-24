@@ -1,0 +1,108 @@
+  frame = sampler.sample(state, release);
+    CHECK(!frame.held("jump") && frame.released("jump"));
+    CHECK(!frame.held("confirm") && frame.released("confirm"));
+    CHECK(!frame.pressed("jump") && !frame.pressed("confirm"));
+
+    const std::vector<InputEvent> negative{pad_button(0, true), pad_axis(0, -30000), wheel(-1)};
+    apply_events(state, negative);
+    frame = sampler.sample(state, negative);
+    CHECK(frame.held("jump") && frame.pressed("jump") && frame.value("jump") == 1);
+    CHECK(frame.held("left") && frame.pressed("left") && frame.value("left") == 30000);
+    CHECK(!frame.held("right") && !frame.held("wheel_up"));
+
+    frame = sampler.sample(state, {});
+    CHECK(frame.held("jump") && !frame.pressed("jump"));
+    CHECK(frame.held("left") && !frame.pressed("left") && frame.value("left") == 30000);
+
+    const std::vector<InputEvent> positive{pad_axis(0, 30000), wheel(2)};
+    apply_events(state, positive);
+    frame = sampler.sample(state, positive);
+    CHECK(frame.released("left") && !frame.held("left"));
+    CHECK(frame.held("right") && frame.pressed("right") && frame.value("right") == 30000);
+    CHECK(frame.held("wheel_up") && frame.pressed("wheel_up") && frame.value("wheel_up") == 2);
+
+    const std::vector<InputEvent> wheel_down{wheel(-1)};
+    apply_events(state, wheel_down);
+    frame = sampler.sample(state, wheel_down);
+    CHECK(!frame.held("wheel_up") && frame.released("wheel_up"));
+    CHECK(frame.held("right") && !frame.pressed("right"));
+
+    ActionMap remapped;
+    CHECK(remapped.define_action("jump") == ActionError::ok);
+    CHECK(remapped.add_binding("jump", kb(66)) == ActionError::ok);
+    ActionSampler remapped_sampler(remapped);
+    InputState fresh;
+    const std::vector<InputEvent> old_key{key(65, true)};
+    apply_events(fresh, old_key);
+    const auto changed = remapped_sampler.sample(fresh, old_key);
+    CHECK(!changed.held("jump"));
+    CHECK(remapped.replace_binding("jump", 0, kb(65)) == ActionError::ok);
+    ActionSampler rebound_sampler(remapped);
+    CHECK(rebound_sampler.sample(fresh, old_key).held("jump"));
+  }
+  {  // record/replay: decoded bindings produce identical action hashes per tick
+    using poko::loop::FixedStepLoop;
+    const auto map = game_map();
+    const auto encoded = map.encode();
+    auto decoded = ActionMap::decode(encoded);
+    auto* restored = std::get_if<ActionMap>(&decoded);
+    CHECK(restored != nullptr);
+    if (restored == nullptr) return 1;
+
+    InputTimeline timeline;
+    InputState live;
+    ActionSampler live_sampler(map);
+    std::vector<std::uint64_t> live_hashes;
+    FixedStepLoop clock;
+    std::uint64_t tick = 0;
+    const std::array<double, 12> deltas{0.02, 0.03, 0.05, 0.016, 0.034, 0.05,
+                                         5.0,  0.05, 0.01, 0.04,  0.05, 0.05};
+    for (const double dt : deltas) {
+      const auto steps = clock.advance(dt);
+      for (std::uint32_t s = 0; s < steps; ++s) {
+        ++tick;
+        std::vector<InputEvent> events;
+        if (tick == 1) events.push_back(key(65, true));
+        if (tick == 2) events.push_back(pad_axis(0, 25000));
+        if (tick == 3) events.push_back(wheel(1));
+        if (tick == 4) events.push_back(touch(0, true, 10, 20));
+        if (tick == 5) events.push_back(InputEvent{InputKind::focus_lost});
+        if (tick == 7) events.push_back(InputEvent{InputKind::focus_gained});
+        if (tick == 8) events.push_back(key(65, true));
+        if (tick == 9) events.push_back(mouse_button(1, true));
+        if (tick == 10) events.push_back(key(65, false));
+        for (const auto& e : events) CHECK(timeline.append(tick, e));
+        apply_events(live, events);
+        live_hashes.push_back(live_sampler.sample(live, events).hash());
+      }
+    }
+    CHECK(live_hashes.size() == 13);
+
+    FixedStepLoop replay_clock;
+    InputState replayed;
+    ActionSampler replay_sampler(*restored);
+    InputReplay replay(timeline);
+    tick = 0;
+    std::size_t index = 0;
+    for (const double dt : deltas) {
+      const auto steps = replay_clock.advance(dt);
+      for (std::uint32_t s = 0; s < steps; ++s) {
+        ++tick;
+        std::span<const InputEvent> events;
+        if (!timeline.at(tick).empty()) {
+          std::uint64_t replay_tick = 0;
+          CHECK(replay.next(replay_tick, events));
+          CHECK(replay_tick == tick);
+          apply_events(replayed, events);
+        }
+        CHECK(replay_sampler.sample(replayed, events).hash() == live_hashes[index++]);
+      }
+    }
+    CHECK(index == live_hashes.size() && replay.done());
+    CHECK(replayed.hash() == live.hash());
+  }
+
+  if (failures) { std::fprintf(stderr, "%d action map check(s) failed\n", failures); return 1; }
+  std::puts("PASS: named actions, rebinding, conflicts, persistence and per-tick replay");
+  return 0;
+}

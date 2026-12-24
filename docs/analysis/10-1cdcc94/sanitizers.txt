@@ -1,0 +1,251 @@
+=== DISTINCT SANITIZER FINDINGS ===
+
+=== SANITIZER CONFIGURE TAIL ===
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Found Python3: /usr/bin/python3.12 (found suitable version "3.12.3", minimum required is "3.9") found components: Interpreter
+-- Configuring done (1.9s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/runner/work/pokox/pokox/build
+
+=== SANITIZER BUILD TAIL ===
+utable poko_mute_parser_dump
+[493/595] Linking CXX executable poko_mute_statement_test
+[494/595] Linking CXX executable poko_mute_statement_dump
+[495/595] Linking CXX executable poko_mute_declaration_test
+[496/595] Linking CXX executable poko_mute_declaration_dump
+[497/595] Linking CXX executable poko_mute_semantic_test
+[498/595] Linking CXX executable poko_mute_semantic_dump
+[499/595] Linking CXX executable poko_mute_determinism_test
+[500/595] Linking CXX executable poko_mute_ssa_test
+[501/595] Linking CXX executable poko_mute_emit_test
+[502/595] Linking CXX executable poko_mute_lower_test
+[503/595] Linking CXX executable poko_mute_fold_test
+[504/595] Linking CXX executable poko_mute_optimize_test
+[505/595] Linking CXX executable poko_mute_package_test
+[506/595] Linking CXX executable poko_mute_values_test
+[507/595] Linking CXX executable poko_mute_scheduler_test
+[508/595] Linking CXX executable poko_mute_stress_test
+[509/595] Linking CXX executable poko_mute_hostcall_test
+[510/595] Linking CXX executable poko_mute_input_test
+[511/595] Linking CXX executable poko_mute_capability_test
+[512/595] Linking CXX executable poko_mute_action_test
+[513/595] Linking CXX executable poko_mute_device_test
+[514/595] Linking CXX executable poko_mute_debugger_test
+[515/595] Linking CXX executable poko_mute_limits_test
+[516/595] Linking CXX executable poko_mute_diff_test
+[517/595] Linking CXX executable poko_mute_lexer_test
+[518/595] Linking CXX executable poko_mute_bench_test
+[519/595] Linking CXX executable poko_mute_lexer_contract_test
+[520/595] Linking CXX executable poko_mute_lexer_dump
+[521/595] Linking CXX executable pokox_flag_imgui_0
+[522/595] Linking CXX executable pokox_flag_imgui_1
+[523/595] Linking CXX executable poko_mute_g1_replay_probe
+[524/595] Linking CXX executable pokox_flag_d3d12_0
+[525/595] Linking CXX executable pokox_flag_d3d12_1
+[526/595] Linking CXX executable pokox_flag_debug_0
+[527/595] Linking CXX executable pokox_flag_debug_1
+[528/595] Linking CXX executable pokox_flag_soft_body_0
+[529/595] Linking CXX executable pokox_flag_soft_body_1
+[530/595] Linking CXX executable pokox_identity_sign_in_test
+[531/595] Linking CXX executable pokox_identity_device_binding_test
+[532/595] Linking CXX executable pokox_identity_velocity_test
+[533/595] Linking CXX executable pokox_net_udp_echo_test
+[534/595] Linking CXX executable pokox_net_bit_buffer_test
+[535/595] Linking CXX executable pokox_net_frame_test
+[536/595] Linking CXX executable pokox_identity_step_up_test
+[537/595] Linking CXX executable pokox_net_delta_test
+[538/595] Linking CXX executable pokox_net_cube_sync_test
+[539/595] Linking CXX executable pokox_net_xor_fec_test
+[540/595] Linking CXX executable pokox_net_ws_transport_test
+[541/595] Linking CXX executable pokox_net_jitter_buffer_test
+[542/595] Linking CXX executable pokox_net_crypto_aead_test
+[543/595] Linking CXX executable pokox_authority_session_test
+[544/595] Linking CXX executable pokox_identity_worker_auth_test
+[545/595] Linking CXX executable pokox_identity_revocation_gate_test
+[546/595] Linking CXX executable pokox_api_admin_kill_switch_test
+[547/595] Linking CXX executable pokox_api_admin_key_rotation_test
+[548/595] Linking CXX executable pokox_red_team_suite
+[549/595] Linking CXX executable pokox_authority_pkb_schema_test
+[550/595] Linking CXX executable pokox_authority_rule_evaluator_test
+[551/595] Linking CXX executable pokox_authority_projection_gate_test
+[552/595] Linking CXX executable pokox_authority_replay_ring_test
+[553/595] Linking CXX executable pokox_matchmaker_allocator_test
+[554/595] Linking CXX executable pokox_host
+[555/595] Linking CXX executable pokox_host_test
+[556/595] Linking CXX executable pokox_net_ws_handshake_test
+[557/595] Linking CXX executable pokox_ws_client
+[558/595] Linking CXX executable pokox_client_control_test
+[559/595] Linking CXX executable pokox_matchmaker_match_queue_test
+[560/595] Linking CXX executable pokox_client_reconnect_test
+[561/595] Linking CXX executable pokox_matchmaker_slot_registry_test
+[562/595] Linking CXX executable pokox_matchmaker_wake_lock_test
+[563/595] Linking CXX executable pokox_matchmaker_reconnect_test
+[564/595] Linking CXX executable pokox_matchmaker_byo_registration_test
+[565/595] Linking CXX executable pokox_android_jni_handle_test
+[566/595] Linking CXX executable pokox_matchmaker_party_book_test
+[567/595] Linking CXX executable pokox_android_compose_surface_test
+[568/595] Linking CXX executable pokox_android_lifecycle_test
+[569/595] Linking CXX executable pokox_studio_min
+[570/595] Linking CXX executable pokox_studio_min_test
+[571/595] Linking CXX executable pokox_ui_document_test
+[572/595] Linking CXX executable pokox_ui_layout_test
+[573/595] Linking CXX executable pokox_ui_canvas_test
+[574/595] Linking CXX executable pokox_ui_editor_test
+[575/595] Linking CXX executable pokox_ui_binding_test
+[576/595] Linking CXX executable pokox_ui_preview_test
+[577/595] Linking CXX executable pokox_ui_events_test
+[578/595] Linking CXX executable pokox_ui_hot_reload_test
+[579/595] Linking CXX executable pokox_ui_binary_test
+[580/595] Linking CXX executable pokox_ui_theme_test
+[581/595] Linking CXX executable pokox_bakery_screens_test
+[582/595] Linking CXX executable pokox_ui_strings_test
+[583/595] Linking CXX executable pokox_ui_a11y_test
+[584/595] Linking CXX executable pokox_ui_rtl_test
+[585/595] Linking CXX executable pokox_ui_extract_test
+[586/595] Linking CXX executable pokox_ui_l10n_test
+[587/595] Linking CXX executable pokox_ui_focus_test
+[588/595] Linking CXX executable pokox_ui_font_fallback_test
+[589/595] Linking CXX executable pokox_ui_cues_test
+[590/595] Linking CXX executable pokox_ui_input_settings_test
+[591/595] Linking CXX executable pokox_ui_uia_test
+[592/595] Linking CXX executable pokox_client_scene_startup_test
+[593/595] Linking CXX executable pokox_client_world_projection_test
+[594/595] Linking CXX executable poko_client_demo_determinism
+[595/595] Linking CXX executable pokox_demo_loop_test
+
+=== SANITIZER TEST TAIL ===
+pokox_identity_device_binding_test .......   Passed    0.02 sec
+        Start 132: pokox_identity_step_up_test
+132/192 Test #132: pokox_identity_step_up_test ..............   Passed    0.07 sec
+        Start 133: pokox_identity_velocity_test
+133/192 Test #133: pokox_identity_velocity_test .............   Passed    0.01 sec
+        Start 134: pokox_net_udp_echo_test
+134/192 Test #134: pokox_net_udp_echo_test ..................   Passed    0.07 sec
+        Start 135: pokox_net_bit_buffer_test
+135/192 Test #135: pokox_net_bit_buffer_test ................   Passed    0.01 sec
+        Start 136: pokox_net_frame_test
+136/192 Test #136: pokox_net_frame_test .....................   Passed    0.02 sec
+        Start 137: pokox_net_delta_test
+137/192 Test #137: pokox_net_delta_test .....................   Passed    0.01 sec
+        Start 138: pokox_net_cube_sync_test
+138/192 Test #138: pokox_net_cube_sync_test .................   Passed    0.02 sec
+        Start 139: pokox_net_xor_fec_test
+139/192 Test #139: pokox_net_xor_fec_test ...................   Passed    0.01 sec
+        Start 140: pokox_net_ws_transport_test
+140/192 Test #140: pokox_net_ws_transport_test ..............   Passed    0.01 sec
+        Start 141: pokox_net_jitter_buffer_test
+141/192 Test #141: pokox_net_jitter_buffer_test .............   Passed    0.01 sec
+        Start 142: pokox_net_crypto_aead_test
+142/192 Test #142: pokox_net_crypto_aead_test ...............   Passed    0.01 sec
+        Start 143: pokox_authority_session_test
+143/192 Test #143: pokox_authority_session_test .............   Passed    0.01 sec
+        Start 144: pokox_identity_worker_auth_test
+144/192 Test #144: pokox_identity_worker_auth_test ..........   Passed    0.02 sec
+        Start 145: pokox_identity_revocation_gate_test
+145/192 Test #145: pokox_identity_revocation_gate_test ......   Passed    0.02 sec
+        Start 146: pokox_api_admin_kill_switch_test
+146/192 Test #146: pokox_api_admin_kill_switch_test .........   Passed    0.01 sec
+        Start 147: pokox_api_admin_key_rotation_test
+147/192 Test #147: pokox_api_admin_key_rotation_test ........   Passed    0.01 sec
+        Start 148: pokox_red_team_suite
+148/192 Test #148: pokox_red_team_suite .....................   Passed    0.02 sec
+        Start 149: pokox_authority_pkb_schema_test
+149/192 Test #149: pokox_authority_pkb_schema_test ..........   Passed    0.01 sec
+        Start 150: pokox_authority_rule_evaluator_test
+150/192 Test #150: pokox_authority_rule_evaluator_test ......   Passed    0.02 sec
+        Start 151: pokox_authority_projection_gate_test
+151/192 Test #151: pokox_authority_projection_gate_test .....   Passed    0.01 sec
+        Start 152: pokox_authority_replay_ring_test
+152/192 Test #152: pokox_authority_replay_ring_test .........   Passed    0.02 sec
+        Start 153: pokox_matchmaker_allocator_test
+153/192 Test #153: pokox_matchmaker_allocator_test ..........   Passed    0.01 sec
+        Start 154: pokox_host_test
+154/192 Test #154: pokox_host_test ..........................   Passed    0.03 sec
+        Start 155: pokox_net_ws_handshake_test
+155/192 Test #155: pokox_net_ws_handshake_test ..............   Passed    0.04 sec
+        Start 156: pokox_client_control_test
+156/192 Test #156: pokox_client_control_test ................   Passed    0.62 sec
+        Start 157: pokox_client_reconnect_test
+157/192 Test #157: pokox_client_reconnect_test ..............   Passed    0.66 sec
+        Start 158: pokox_matchmaker_match_queue_test
+158/192 Test #158: pokox_matchmaker_match_queue_test ........   Passed    0.12 sec
+        Start 159: pokox_matchmaker_slot_registry_test
+159/192 Test #159: pokox_matchmaker_slot_registry_test ......   Passed    0.01 sec
+        Start 160: pokox_matchmaker_wake_lock_test
+160/192 Test #160: pokox_matchmaker_wake_lock_test ..........   Passed    0.01 sec
+        Start 161: pokox_matchmaker_byo_registration_test
+161/192 Test #161: pokox_matchmaker_byo_registration_test ...   Passed    0.02 sec
+        Start 162: pokox_matchmaker_reconnect_test
+162/192 Test #162: pokox_matchmaker_reconnect_test ..........   Passed    0.01 sec
+        Start 163: pokox_matchmaker_party_book_test
+163/192 Test #163: pokox_matchmaker_party_book_test .........   Passed    0.01 sec
+        Start 164: pokox_android_jni_handle_test
+164/192 Test #164: pokox_android_jni_handle_test ............   Passed    0.01 sec
+        Start 165: pokox_android_compose_surface_test
+165/192 Test #165: pokox_android_compose_surface_test .......   Passed    0.01 sec
+        Start 166: pokox_android_lifecycle_test
+166/192 Test #166: pokox_android_lifecycle_test .............   Passed    0.01 sec
+        Start 167: pokox_studio_min_test
+167/192 Test #167: pokox_studio_min_test ....................   Passed    0.02 sec
+        Start 168: pokox_ui_document_test
+168/192 Test #168: pokox_ui_document_test ...................   Passed    0.01 sec
+        Start 169: pokox_ui_layout_test
+169/192 Test #169: pokox_ui_layout_test .....................   Passed    0.05 sec
+        Start 170: pokox_ui_canvas_test
+170/192 Test #170: pokox_ui_canvas_test .....................   Passed    0.01 sec
+        Start 171: pokox_ui_editor_test
+171/192 Test #171: pokox_ui_editor_test .....................   Passed    0.03 sec
+        Start 172: pokox_ui_binding_test
+172/192 Test #172: pokox_ui_binding_test ....................   Passed    0.02 sec
+        Start 173: pokox_ui_events_test
+173/192 Test #173: pokox_ui_events_test .....................   Passed    0.02 sec
+        Start 174: pokox_ui_preview_test
+174/192 Test #174: pokox_ui_preview_test ....................   Passed    0.02 sec
+        Start 175: pokox_ui_hot_reload_test
+175/192 Test #175: pokox_ui_hot_reload_test .................   Passed    0.02 sec
+        Start 176: pokox_ui_binary_test
+176/192 Test #176: pokox_ui_binary_test .....................   Passed    0.03 sec
+        Start 177: pokox_bakery_screens_test
+177/192 Test #177: pokox_bakery_screens_test ................   Passed    0.02 sec
+        Start 178: pokox_ui_theme_test
+178/192 Test #178: pokox_ui_theme_test ......................   Passed    0.44 sec
+        Start 179: pokox_ui_strings_test
+179/192 Test #179: pokox_ui_strings_test ....................   Passed    0.01 sec
+        Start 180: pokox_ui_a11y_test
+180/192 Test #180: pokox_ui_a11y_test .......................   Passed    0.02 sec
+        Start 181: pokox_ui_rtl_test
+181/192 Test #181: pokox_ui_rtl_test ........................   Passed    0.02 sec
+        Start 182: pokox_ui_extract_test
+182/192 Test #182: pokox_ui_extract_test ....................   Passed    0.02 sec
+        Start 183: pokox_ui_l10n_test
+183/192 Test #183: pokox_ui_l10n_test .......................   Passed    0.02 sec
+        Start 184: pokox_ui_focus_test
+184/192 Test #184: pokox_ui_focus_test ......................   Passed    0.02 sec
+        Start 185: pokox_ui_font_fallback_test
+185/192 Test #185: pokox_ui_font_fallback_test ..............   Passed    0.01 sec
+        Start 186: pokox_ui_cues_test
+186/192 Test #186: pokox_ui_cues_test .......................   Passed    0.01 sec
+        Start 187: pokox_ui_input_settings_test
+187/192 Test #187: pokox_ui_input_settings_test .............   Passed    0.02 sec
+        Start 188: pokox_ui_uia_test
+188/192 Test #188: pokox_ui_uia_test ........................   Passed    0.02 sec
+        Start 189: pokox_client_scene_startup_test
+189/192 Test #189: pokox_client_scene_startup_test ..........   Passed    0.01 sec
+        Start 190: pokox_client_world_projection_test
+190/192 Test #190: pokox_client_world_projection_test .......   Passed    0.02 sec
+        Start 191: pokox_demo_loop_test
+191/192 Test #191: pokox_demo_loop_test .....................   Passed    0.84 sec
+        Start 192: pokox_client_demo_determinism
+192/192 Test #192: pokox_client_demo_determinism ............   Passed    1.36 sec
+
+100% tests passed, 0 tests failed out of 192
+
+Total Test time (real) = 100.32 sec

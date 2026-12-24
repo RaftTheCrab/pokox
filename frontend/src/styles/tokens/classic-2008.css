@@ -1,0 +1,18 @@
+:root {
+  /* Classic 2008 PokoX Desktop Shell Palette */
+  --poko-bg-canvas: #dce4f0;
+  --poko-bg-panel: #eef2f8;
+  --poko-bg-header-top: #5b8bd6;
+  --poko-bg-header-bot: #2c5aa0;
+  --poko-bevel-light: #ffffff;
+  --poko-bevel-dark: #8c9bb0;
+  --poko-accent-primary: #2d6cdf;
+  --poko-accent-hover: #1e57c2;
+  --poko-text-primary: #141c29;
+  --poko-text-muted: #4b5a70;
+  --poko-status-ok: #1f8f4e;
+  --poko-status-warn: #c77800;
+  --poko-status-err: #c22b2b;
+  --poko-radius-sm: 4px;
+  --poko-radius-md: 6px;
+}

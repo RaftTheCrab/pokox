@@ -1,0 +1,105 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: poko
+      POSTGRES_PASSWORD: poko_dev_password
+      POSTGRES_DB: pokox
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../../storage/postgres/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U poko -d pokox"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - data_net
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - data_net
+
+  # NOTE: control-plane-1 and control-plane-2 share rate-limit state via
+  # Valkey/Redis (POKOX_VALKEY_URI). For production multi-node writes, migrate
+  # games/releases/slot_registry/local_ledger/chunks off local SQLite+disk to
+  # shared Postgres + object storage (R2/S3).
+  # In production, keep postgres/redis off public host ports (VPC-only).
+  control-plane-1: &control-plane-base
+    image: node:24-alpine
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    working_dir: /app
+    command: ["node", "backend/workers/control/src/server.ts"]
+    environment:
+      PORT: "8787"
+      BIND_HOST: "0.0.0.0"
+      POKOX_TRUST_PROXY: "1"
+      POKOX_SECURITY_LOG: "1"
+      POKO_TICKET_SECRET: "dev_local_secret_change_me"
+      POKO_RELEASE_SECRET: "dev_local_release_secret_change_me"
+      POKOX_DEV_MODE: "1"
+      POKO_D1_DIR: "/app/backend/storage/d1/schema"
+      POKO_DATA_DIR: "/data"
+      # Shared Valkey/Redis rate store so quotas stay consistent across replicas.
+      POKOX_VALKEY_URI: "redis://redis:6379"
+    volumes:
+      - ../../../:/app:ro
+      - ctrldata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8787/health >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - edge_net
+      - data_net
+
+  control-plane-2:
+    <<: *control-plane-base
+
+  lb:
+    image: nginx:1.27-alpine
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      control-plane-1:
+        condition: service_healthy
+      control-plane-2:
+        condition: service_healthy
+    networks:
+      - edge_net
+
+networks:
+  edge_net:
+  data_net:
+    internal: true
+
+volumes:
+  pgdata:
+  ctrldata:

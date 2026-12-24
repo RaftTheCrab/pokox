@@ -1,0 +1,64 @@
+import type { Metadata } from 'next';
+import { Plus_Jakarta_Sans, Space_Grotesk } from 'next/font/google';
+import '@/styles/globals.css';
+import '@/styles/sidebar-od2.css';
+import '@/styles/header-search.css';
+import '@/styles/avatar-editor.css';
+import '@/styles/legal-accordion.css';
+import { Navbar } from '@/components/layout/Navbar';
+import { SidebarNav } from '@/components/layout/SidebarNav';
+import { Footer } from '@/components/layout/Footer';
+import { ChatWidget } from '@/components/layout/ChatWidget';
+import { SessionProvider } from '@/components/auth/SessionProvider';
+
+const fontBody = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-body',
+  display: 'swap',
+});
+
+const fontDisplay = Space_Grotesk({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-display',
+  display: 'swap',
+});
+
+export const metadata: Metadata = {
+  title: {
+    default: 'PokoX',
+    template: '%s - PokoX',
+  },
+  description: 'PokoX 3D game platform and Poko Studio for Windows and Android.',
+  icons: {
+    icon: '/images/branding/pokox-logo.svg',
+    shortcut: '/images/branding/pokox-logo.svg',
+    apple: '/images/branding/pokox-logo.svg',
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html
+      lang="en"
+      data-theme="dark"
+      className={`${fontBody.variable} ${fontDisplay.variable}`}
+      suppressHydrationWarning
+    >
+      <body style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
+        <SessionProvider>
+          <Navbar />
+          <SidebarNav />
+          <div className="poko-shell-main" style={{ flex: '1 0 auto' }}>{children}</div>
+          <Footer />
+          <ChatWidget />
+        </SessionProvider>
+      </body>
+    </html>
+  );
+}

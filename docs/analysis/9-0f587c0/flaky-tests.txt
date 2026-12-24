@@ -1,0 +1,110 @@
+=== STRICT-WARNINGS CTEST (random order, repeat until-fail x3) ===
+98% tests passed, 3 tests failed out of 192
+
+Failed or timed out:
+none
+
+Tail:
+ .......................   Passed    0.17 sec
+        Start  97: mute_optbench_unit
+177/192 Test  #97: mute_optbench_unit .......................   Passed    0.17 sec
+        Start  88: mute_scheduler_unit
+      Test  #88: mute_scheduler_unit ......................   Passed    0.00 sec
+        Start  88: mute_scheduler_unit
+      Test  #88: mute_scheduler_unit ......................   Passed    0.00 sec
+        Start  88: mute_scheduler_unit
+178/192 Test  #88: mute_scheduler_unit ......................   Passed    0.00 sec
+        Start 139: pokox_net_xor_fec_test
+      Test #139: pokox_net_xor_fec_test ...................   Passed    0.00 sec
+        Start 139: pokox_net_xor_fec_test
+      Test #139: pokox_net_xor_fec_test ...................   Passed    0.00 sec
+        Start 139: pokox_net_xor_fec_test
+179/192 Test #139: pokox_net_xor_fec_test ...................   Passed    0.00 sec
+        Start 138: pokox_net_cube_sync_test
+      Test #138: pokox_net_cube_sync_test .................   Passed    0.00 sec
+        Start 138: pokox_net_cube_sync_test
+      Test #138: pokox_net_cube_sync_test .................   Passed    0.00 sec
+        Start 138: pokox_net_cube_sync_test
+180/192 Test #138: pokox_net_cube_sync_test .................   Passed    0.00 sec
+        Start  31: pokox_asset_store_test
+      Test  #31: pokox_asset_store_test ...................   Passed    0.04 sec
+        Start  31: pokox_asset_store_test
+      Test  #31: pokox_asset_store_test ...................   Passed    0.04 sec
+        Start  31: pokox_asset_store_test
+181/192 Test  #31: pokox_asset_store_test ...................   Passed    0.04 sec
+        Start 136: pokox_net_frame_test
+      Test #136: pokox_net_frame_test .....................   Passed    0.00 sec
+        Start 136: pokox_net_frame_test
+      Test #136: pokox_net_frame_test .....................   Passed    0.00 sec
+        Start 136: pokox_net_frame_test
+182/192 Test #136: pokox_net_frame_test .....................   Passed    0.00 sec
+        Start 185: pokox_ui_font_fallback_test
+      Test #185: pokox_ui_font_fallback_test ..............   Passed    0.00 sec
+        Start 185: pokox_ui_font_fallback_test
+      Test #185: pokox_ui_font_fallback_test ..............   Passed    0.00 sec
+        Start 185: pokox_ui_font_fallback_test
+183/192 Test #185: pokox_ui_font_fallback_test ..............   Passed    0.00 sec
+        Start 155: pokox_net_ws_handshake_test
+      Test #155: pokox_net_ws_handshake_test ..............   Passed    0.01 sec
+        Start 155: pokox_net_ws_handshake_test
+      Test #155: pokox_net_ws_handshake_test ..............   Passed    0.01 sec
+        Start 155: pokox_net_ws_handshake_test
+184/192 Test #155: pokox_net_ws_handshake_test ..............   Passed    0.01 sec
+        Start 173: pokox_ui_events_test
+      Test #173: pokox_ui_events_test .....................   Passed    0.00 sec
+        Start 173: pokox_ui_events_test
+      Test #173: pokox_ui_events_test .....................   Passed    0.00 sec
+        Start 173: pokox_ui_events_test
+185/192 Test #173: pokox_ui_events_test .....................   Passed    0.00 sec
+        Start  75: mute_parser_unit
+      Test  #75: mute_parser_unit .........................   Passed    0.47 sec
+        Start  75: mute_parser_unit
+      Test  #75: mute_parser_unit .........................   Passed    0.47 sec
+        Start  75: mute_parser_unit
+186/192 Test  #75: mute_parser_unit .........................   Passed    0.47 sec
+        Start 172: pokox_ui_binding_test
+      Test #172: pokox_ui_binding_test ....................   Passed    0.00 sec
+        Start 172: pokox_ui_binding_test
+      Test #172: pokox_ui_binding_test ....................   Passed    0.00 sec
+        Start 172: pokox_ui_binding_test
+187/192 Test #172: pokox_ui_binding_test ....................   Passed    0.00 sec
+        Start  26: pokox_solver_test
+      Test  #26: pokox_solver_test ........................   Passed    0.00 sec
+        Start  26: pokox_solver_test
+      Test  #26: pokox_solver_test ........................   Passed    0.00 sec
+        Start  26: pokox_solver_test
+188/192 Test  #26: pokox_solver_test ........................   Passed    0.00 sec
+        Start 108: mute_statement_golden
+      Test #108: mute_statement_golden ....................   Passed    1.43 sec
+        Start 108: mute_statement_golden
+      Test #108: mute_statement_golden ....................   Passed    1.43 sec
+        Start 108: mute_statement_golden
+189/192 Test #108: mute_statement_golden ....................   Passed    1.44 sec
+        Start  33: pokox_pokomesh_test
+      Test  #33: pokox_pokomesh_test ......................   Passed    0.02 sec
+        Start  33: pokox_pokomesh_test
+      Test  #33: pokox_pokomesh_test ......................   Passed    0.02 sec
+        Start  33: pokox_pokomesh_test
+190/192 Test  #33: pokox_pokomesh_test ......................   Passed    0.02 sec
+        Start  91: mute_input_unit
+      Test  #91: mute_input_unit ..........................   Passed    0.01 sec
+        Start  91: mute_input_unit
+      Test  #91: mute_input_unit ..........................   Passed    0.01 sec
+        Start  91: mute_input_unit
+191/192 Test  #91: mute_input_unit ..........................   Passed    0.01 sec
+        Start 192: pokox_client_demo_determinism
+      Test #192: pokox_client_demo_determinism ............   Passed    0.89 sec
+        Start 192: pokox_client_demo_determinism
+      Test #192: pokox_client_demo_determinism ............   Passed    0.89 sec
+        Start 192: pokox_client_demo_determinism
+192/192 Test #192: pokox_client_demo_determinism ............   Passed    0.89 sec
+
+98% tests passed, 3 tests failed out of 192
+
+Total Test time (real) = 184.92 sec
+
+The following tests FAILED:
+	 12 - pokox_config_logging_guard_ownership (Not Run)
+	 13 - pokox_config_logging_guard_allocation (Not Run)
+	 14 - pokox_config_logging_guard_reporting (Not Run)
+Errors while running CTest

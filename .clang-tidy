@@ -1,0 +1,38 @@
+---
+# Discovery configuration for the IDN-55 analysis workflow.
+# Nothing here fails a build: WarningsAsErrors is empty so one run reports
+# every finding instead of stopping at the first.
+Checks: >
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  concurrency-*,
+  misc-*,
+  performance-*,
+  portability-*,
+  readability-const-return-type,
+  readability-delete-null-pointer,
+  readability-misleading-indentation,
+  readability-redundant-control-flow,
+  readability-redundant-smartptr-get,
+  readability-redundant-string-cstr,
+  readability-simplify-boolean-expr,
+  readability-static-definition-in-anonymous-namespace,
+  readability-string-compare,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -cert-dcl21-cpp,
+  -cert-err58-cpp,
+  -misc-include-cleaner,
+  -misc-no-recursion,
+  -misc-non-private-member-variables-in-classes,
+  -misc-use-anonymous-namespace,
+  -readability-function-cognitive-complexity
+
+# Project headers only. mute/third_party holds the pinned musl math kernels
+# and must never be reported: it is listed as mute/src and mute/include
+# rather than mute so upstream files cannot match.
+HeaderFilterRegex: '.*/(engine|server|client|studio|backend|tools|fuzz|mute/src|mute/include)/.*\.(hpp|h|inc)$'
+
+WarningsAsErrors: ''
+FormatStyle: none

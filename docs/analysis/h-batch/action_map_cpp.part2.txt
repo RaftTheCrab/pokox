@@ -1,0 +1,161 @@
+ for (std::uint32_t i = 0; i < count; ++i) {
+    const std::uint8_t name_len = get8(bytes, at);
+    if (name_len == 0 || name_len > max_name_bytes) return ActionError::invalid_name;
+    std::string name;
+    name.reserve(name_len);
+    for (std::uint8_t j = 0; j < name_len; ++j) {
+      const std::uint8_t c = get8(bytes, at);
+      if (c == 0) return ActionError::invalid_name;
+      name.push_back(static_cast<char>(c));
+    }
+    const std::uint8_t binding_count = get8(bytes, at);
+    if (binding_count > max_bindings_per_action) return ActionError::too_many_bindings;
+    std::array<Binding, ActionMap::max_bindings_per_action> parsed{};
+    for (std::uint8_t j = 0; j < binding_count; ++j) {
+      parsed[j].device = static_cast<BindingDevice>(get8(bytes, at));
+      parsed[j].code = get16(bytes, at);
+      parsed[j].threshold = static_cast<std::int32_t>(get32(bytes, at));
+      if (validate_binding(parsed[j]) != ActionError::ok) return ActionError::invalid_binding;
+    }
+    if (const auto err = out.define_action(name); err != ActionError::ok) return err;
+    if (const auto err = out.set_bindings(name,
+        std::span<const Binding>(parsed.data(), binding_count)); err != ActionError::ok) return err;
+  }
+  if (at != bytes.size()) return ActionError::trailing_bytes;
+  return out;
+}
+
+namespace {
+struct BindingRead { bool held{false}; std::int32_t value{0}; };
+
+BindingRead read_digital(bool down) noexcept {
+  return {down, down ? 1 : 0};
+}
+
+BindingRead read_binding(const Binding& binding, const InputState& state,
+                         std::span<const InputEvent> events) noexcept {
+  switch (binding.device) {
+    case BindingDevice::keyboard:
+      return read_digital(state.key_down(binding.code));
+    case BindingDevice::mouse_button:
+      return read_digital(state.button_down(binding.code));
+    case BindingDevice::gamepad_button:
+      return read_digital(state.gamepad_button_down(binding.code));
+    case BindingDevice::touch:
+      return read_digital(state.touch_down(binding.code));
+    case BindingDevice::mouse_wheel: {
+      std::int64_t delta = 0;
+      for (const auto& event : events)
+        if (event.kind == InputKind::mouse_wheel) delta += event.wheel;
+      const int dir = sign_of(binding.threshold);
+      if ((dir > 0 && delta > 0) || (dir < 0 && delta < 0))
+        return {true, clamp_i32(dir > 0 ? delta : -delta)};
+      return {};
+    }
+    case BindingDevice::gamepad_axis: {
+      const auto axis = static_cast<std::int64_t>(state.gamepad_axis_value(binding.code));
+      const auto threshold = static_cast<std::int64_t>(binding.threshold);
+      if (threshold > 0 && axis >= threshold) return {true, clamp_i32(axis)};
+      if (threshold < 0 && axis <= threshold) return {true, clamp_i32(-axis)};
+      return {};
+    }
+    default:
+      return {};
+  }
+}
+}  // namespace
+
+const ActionSample* ActionFrame::find(std::string_view name) const noexcept {
+  // MUT H18: samples_ is indexed by position in the map this frame was
+  // sampled from. If that map has been edited since, those positions name
+  // different actions, and samples_ can be longer than actions_, which
+  // reads past the end of the span. A stale frame reports nothing.
+  if (map_ == nullptr || map_->revision() != revision_) return nullptr;
+  const auto defs = map_->actions();
+  if (defs.size() != samples_.size()) return nullptr;
+  for (std::size_t i = 0; i < samples_.size(); ++i)
+    if (defs[i].name == name) return &samples_[i];
+  return nullptr;
+}
+
+bool ActionFrame::held(std::string_view name) const noexcept {
+  const auto* sample = find(name);
+  return sample != nullptr && sample->held;
+}
+bool ActionFrame::pressed(std::string_view name) const noexcept {
+  const auto* sample = find(name);
+  return sample != nullptr && sample->pressed;
+}
+bool ActionFrame::released(std::string_view name) const noexcept {
+  const auto* sample = find(name);
+  return sample != nullptr && sample->released;
+}
+std::int32_t ActionFrame::value(std::string_view name) const noexcept {
+  const auto* sample = find(name);
+  return sample != nullptr ? sample->value : 0;
+}
+
+std::uint64_t ActionFrame::hash() const noexcept {
+  if (map_ == nullptr || map_->revision() != revision_) return 0;
+  const auto defs = map_->actions();
+  if (defs.size() != samples_.size()) return 0;
+  std::vector<std::uint8_t> bytes;
+  bytes.reserve(4 + samples_.size() * (1 + ActionMap::max_name_bytes + 6));
+  put32(bytes, static_cast<std::uint32_t>(samples_.size()));
+  for (std::size_t i = 0; i < samples_.size(); ++i) {
+    const auto& action = defs[i];
+    put8(bytes, static_cast<std::uint8_t>(action.name.size()));
+    for (const char c : action.name) put8(bytes, static_cast<std::uint8_t>(c));
+    const auto& sample = samples_[i];
+    put8(bytes, static_cast<std::uint8_t>((sample.held ? 1 : 0) |
+                                          (sample.pressed ? 2 : 0) |
+                                          (sample.released ? 4 : 0)));
+    put32(bytes, static_cast<std::uint32_t>(sample.value));
+  }
+  return xxhash64(bytes);
+}
+
+ActionFrame ActionSampler::sample(const InputState& state,
+                                  std::span<const InputEvent> events) noexcept {
+  const auto count = map_.action_count();
+  // MUT H18: removing one action and defining another keeps the count
+  // while shifting every index after the removal, so a size check alone
+  // would compare this tick's held bit against a different action's
+  // previous bit and fabricate pressed/released edges.
+  if (previous_.size() != count || revision_ != map_.revision()) {
+    previous_.assign(count, 0);
+    revision_ = map_.revision();
+  }
+  ActionFrame frame;
+  frame.map_ = &map_;
+  frame.revision_ = revision_;
+  frame.samples_.resize(count);
+  std::vector<std::uint8_t> current(count, 0);
+  for (std::size_t i = 0; i < count; ++i) {
+    auto& sample = frame.samples_[i];
+    for (const auto& binding : map_.actions()[i].bindings) {
+      const auto reading = read_binding(binding, state, events);
+      if (!reading.held) continue;
+      sample.held = true;
+      sample.value = reading.value;
+      break;  // first matching binding in declaration order wins
+    }
+    sample.pressed = sample.held && previous_[i] == 0;
+    sample.released = !sample.held && previous_[i] != 0;
+    current[i] = sample.held ? 1 : 0;
+  }
+  previous_.swap(current);
+  return frame;
+}
+
+std::string_view name(ActionError error) noexcept {
+  constexpr std::array<std::string_view, 14> names{
+    "ok", "invalid_name", "duplicate_action", "too_many_actions",
+    "too_many_bindings", "invalid_binding", "duplicate_binding",
+    "action_not_found", "binding_not_found", "invalid_format",
+    "unsupported_version", "truncated", "size_limit", "trailing_bytes"};
+  const auto i = static_cast<std::size_t>(error);
+  return i < names.size() ? names[i] : std::string_view{};
+}
+
+}  // namespace poko::mute

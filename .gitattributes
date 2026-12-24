@@ -1,0 +1,12 @@
+# Exact-byte fixtures and pinned UCD input must not be rewritten on checkout.
+/mute/tests/fixtures/golden/*.mute -text
+/mute/tests/fixtures/golden/*.tokens text eol=lf
+/mute/data/unicode/DerivedCoreProperties-15.1.0.txt -text
+/mute/tests/fixtures/golden/*.expr -text
+/mute/tests/fixtures/golden/*.ast text eol=lf
+/mute/tests/fixtures/golden/*.value text eol=lf
+# MUT-55 lock fixtures and the pinned generated XID table are byte-compared
+# by tests reading in binary mode; CRLF on checkout breaks them (surfaced by
+# the P6 D7 MSVC job, docs/plan/33-ci-coverage-and-cost.md).
+/mute/tests/fixtures/mut55_sample/** -text
+/mute/src/lexer/unicode_xid.hpp -text

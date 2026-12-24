@@ -1,0 +1,177 @@
+// DEMO-01: one runnable server host over the finished server libraries.
+//
+// server/host wraps the four server modules into a single in-process game
+// server, the way the Worker process will (spec 07):
+//
+//   identity   (IDN-01)     sign-in: verified Firebase uid -> PokoX account
+//   matchmaker (BAK-09..14) slot registry, allocator + HMAC tickets,
+//                           queue, reconnection gate
+//   authority  (BAK-02/05)  one PkbAuthority per session: proposals, policy
+//                           enforcement, committed snapshots, spec-05 hash
+//   net        (NET-01/03)  UDP datagrams, HMAC frames (the transport loop
+//                           itself lives in main.cpp; this header is the
+//                           protocol state machine so the unit test can
+//                           drive it without a socket)
+//
+// Wire protocol (demo transport; TLS termination at the VPS is DEMO-02):
+//
+//   Control plane — plain ASCII datagrams, one verb per datagram:
+//     SIGNIN <firebase_uid>
+//       -> "OK SIGNIN <user_id>" | "ERR <reason>"
+//     JOIN <request_id> [version]
+//       -> "OK JOIN <session> <slot> <version> <nonce> <mac_hex> <tick>"
+//        | "WAKING <slot>" | "QUEUED <position> <eta>" | "ERR <reason>"
+//     LEAVE             -> "OK LEAVE" | "ERR not-joined"
+//     RECONNECT <session> <nonce>
+//       -> "OK RECONNECT <session> <slot> <version> <nonce> <mac_hex> <resume>"
+//        | "ERR reconnect"
+//     PING              -> "OK PONG"
+//
+//   Game plane — NET-03 frames (first byte 0x15), HMAC key = the ticket MAC
+//   from the JOIN/RECONNECT reply (16 bytes). Off-path injection needs the
+//   MAC; an eavesdropper on the plaintext datagram sees everything, which
+//   is exactly what TLS at the VPS covers in the deployed demo. Payload
+//   verbs:
+//     INPUT <field_id> <value>  -> "ACK <accepted|discarded> <field_id>"
+//     STATE                     -> "SNAP ..."
+//   Every committed tick the host broadcasts one SNAP frame per client:
+//     "SNAP <tick> <hash_hex> <n> <id>=<value> ..." (ascending field id)
+//
+// All verbs take server-assigned time (the caller's now_tick), so the unit
+// test is deterministic. Untrusted input is bounded: verbs/args are length-
+// capped and parsed with overflow-checked loops, and every malformed
+// datagram answers "ERR" (or silence for unauthenticated frames) — never a
+// crash.
+#ifndef POKO_HOST_HOST_HPP
+#define POKO_HOST_HOST_HPP
+
+#include "poko/authority/pkb_schema.hpp"
+#include "poko/identity/sign_in.hpp"
+#include "poko/matchmaker/allocator.hpp"
+#include "poko/matchmaker/match_queue.hpp"
+#include "poko/matchmaker/reconnect.hpp"
+#include "poko/matchmaker/slot_registry.hpp"
+#include "poko/net/frame.hpp"
+#include "poko/net/udp_echo.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <deque>
+#include <limits>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace poko::host {
+
+// The demo scene .pkB (spec 05 text form), used when no --schema is given.
+// Field ids are declaration order starting at 1.
+inline constexpr std::string_view kDemoSchemaText =
+    "# DEMO-01 demo scene (Dec 22 milestone)\n"
+    "game poko-demo\n"
+    "seed 7\n"
+    "field cube_x int Validated bits=16 signed=true initial=0\n"
+    "field cube_y int Validated bits=16 signed=true initial=0\n"
+    "field look_yaw int Trusted bits=16 signed=true initial=0\n"
+    "field score int ServerOwned bits=32 initial=0\n";
+
+inline constexpr const char* kRealm = "demo"; // one realm for the demo host
+
+struct HostConfig {
+  std::uint32_t tick_hz = 30;       // authority ticks per second
+  std::uint32_t game_version = 1;   // the one version this host serves
+  std::uint32_t platform_slots = 1; // registered at start (cap: 3 per game)
+  std::string ticket_secret;        // required; fail closed when empty
+  authority::PkbSchema schema;
+};
+
+struct Outgoing {
+  std::string peer_key; // "host:port", as passed to handle_datagram
+  std::vector<std::uint8_t> bytes;
+};
+
+class HostServer {
+public:
+  explicit HostServer(HostConfig config, std::uint64_t first_session_id = 1)
+      : cfg_(std::move(config)),
+        signer_(cfg_.ticket_secret),
+        reconnect_(registry_, signer_),
+        allocator_(/*latency_weight=*/1.0, /*load_penalty=*/1.0, /*platform_ccu_now=*/0),
+        next_session_id_(first_session_id) {}
+
+  // Register one platform slot (Ready — this host is the slot process).
+  // Numeric ids are 1-based; the registry caps platform slots at 3 per game.
+  [[nodiscard]] bool add_slot(std::uint32_t numeric_id, std::uint64_t now_tick) {
+    matchmaker::SlotRegistry::Slot s;
+    s.slot_id = slot_key(numeric_id);
+    s.game_id = cfg_.schema.game_id;
+    s.source = matchmaker::SlotRegistry::Source::platform;
+    s.state = matchmaker::SlotRegistry::State::ready;
+    s.region = "local";
+    s.last_heartbeat_tick = now_tick;
+    const auto r = registry_.register_slot(s, now_tick);
+    if (r != matchmaker::SlotRegistry::Register::registered) return false;
+    slot_ids_.push_back(numeric_id);
+    return true;
+  }
+
+  // One datagram from peer_key ("host:port"). Returns the reply datagram,
+  // or an empty vector for silence (unauthenticated/rejected frames).
+  [[nodiscard]] std::vector<std::uint8_t> handle_datagram(const std::string& peer_key,
+                                                          const std::uint8_t* data, std::size_t len,
+                                                          std::uint64_t now_tick) {
+    if (peer_key.empty() || data == nullptr || len == 0 || len > net::kMaxDatagramBytes) return {};
+    const auto now_sec = now_tick / std::max<std::uint32_t>(1, cfg_.tick_hz);
+    registry_.expire(now_sec);
+    if (static_cast<std::size_t>(data[0]) ==
+        (static_cast<std::size_t>(net::kFrameVersion) << 4 | net::kFrameMagic)) {
+      return handle_game_frame(peer_key, data, len);
+    }
+    return handle_text(peer_key, std::string_view(reinterpret_cast<const char*>(data), len), now_sec);
+  }
+
+  // Advance every live session one authority tick, heartbeat the slots,
+  // promote waking slots and drain the queue. Returns the datagrams to send.
+  [[nodiscard]] std::vector<Outgoing> tick(std::uint64_t now_tick) {
+    std::vector<Outgoing> out;
+    const auto now_sec = now_tick / std::max<std::uint32_t>(1, cfg_.tick_hz);
+
+    // This process is the slot: it heartbeats itself, and a wake it began
+    // is instantaneous (promote Waking -> Ready on the next tick).
+    for (auto it = slot_ids_.begin(); it != slot_ids_.end();) {
+      const auto id = *it;
+      if (!registry_.heartbeat(slot_key(id), slot_players(id), now_sec)) {
+        it = slot_ids_.erase(it);  // registry dropped the slot: stop advertising it
+        continue;
+      }
+      const auto* s = registry_.find(slot_key(id));
+      if (s && s->state == matchmaker::SlotRegistry::State::waking)
+        (void)registry_.wake_ready(slot_key(id), now_sec);  // false = left Waking meanwhile
+      ++it;
+    }
+
+    [[maybe_unused]] const auto pruned_reconnect_sessions = reconnect_.prune(now_sec);
+    drain_queue(out, now_sec);
+
+    for (auto& [id, session] : sessions_) {
+      if (session.clients.empty()) continue;
+      const authority::Snapshot snap = session.game.authority().tick();
+      reconnect_.advance(id, now_sec);
+      const auto payload = snapshot_payload(snap);
+      for (const auto& [peer_key, client_id] : session.clients) {
+        (void)client_id;
+        auto pit = peers_.find(peer_key);
+        if (pit == peers_.end()) continue;
+        out.push_back({peer_key, make_frame(pit->second, id, payload)});
+      }
+    }
+    return out;
+  }
+
+  // Introspection for the banner, monitoring and the unit test.
+  [[nodiscard]] std::size_t session_count() const { return sessions_.size(); }
+  [[nodiscard]] std::size_t peer_count() const { return peers_.size(); }
+  [[nodiscard]] std::size_t session_clients(std::uint32_t session_id) const {
+    const auto it = sessions_.find(session_id);

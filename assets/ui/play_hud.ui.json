@@ -1,0 +1,56 @@
+{
+  "id": "hudRoot",
+  "type": "Panel",
+  "layout": { "anchor": "Stretch", "width": "fill", "height": "fill" },
+  "style": { "theme": "color.transparent" },
+  "children": [
+    {
+      "id": "hud.timer.panel",
+      "type": "Panel",
+      "layout": { "anchor": "Top", "width": 148, "height": 52, "offset": { "y": 14 } },
+      "style": { "theme": "color.panel", "bevel": true, "padding": 0 },
+      "text": "1:00",
+      "font": "Inter SemiBold"
+    },
+    {
+      "id": "hud.score.panel",
+      "type": "Panel",
+      "layout": { "anchor": "TopLeft", "width": 236, "height": 52, "offset": { "x": 14, "y": 14 } },
+      "style": { "theme": "color.panel", "bevel": true, "padding": 0 },
+      "text": "0 - 0",
+      "font": "Inter SemiBold"
+    },
+    {
+      "id": "hud.health",
+      "type": "ProgressBar",
+      "layout": { "anchor": "TopLeft", "width": 236, "height": 12, "offset": { "x": 14, "y": 74 } },
+      "style": { "theme": "color.accent" },
+      "bind": "player.health"
+    },
+    {
+      "id": "hud.health.label",
+      "type": "Label",
+      "layout": { "anchor": "TopLeft", "width": 236, "height": 18, "offset": { "x": 14, "y": 90 } },
+      "style": { "theme": "color.text.disabled", "padding": 0 },
+      "text": "HEALTH",
+      "font": "Inter Regular"
+    },
+    {
+      "id": "hud.best",
+      "type": "Label",
+      "layout": { "anchor": "TopRight", "width": 236, "height": 18, "offset": { "x": 14, "y": 78 } },
+      "style": { "theme": "color.gold", "padding": 0 },
+      "text": "BEST 0",
+      "font": "Inter Regular"
+    },
+    {
+      "id": "hud.pause",
+      "type": "BevelButton",
+      "layout": { "anchor": "TopRight", "width": 52, "height": 52, "offset": { "x": 14, "y": 14 } },
+      "style": { "bevel": true },
+      "text": "II",
+      "font": "Inter SemiBold",
+      "events": { "onClick": "pause" }
+    }
+  ]
+}

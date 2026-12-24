@@ -1,0 +1,51 @@
+# Third-Party Software Notices and Licenses
+
+This file lists third-party open-source libraries, runtime components, and fonts incorporated into **Project Poko** (**PokoX**, **Poko Studio**, **Poko Mod**, and the **Mute** runtime), as referenced in Section 3 of the End User License Agreement (`docs/legal/EULA.md`).
+
+To the extent any open-source license below conflicts with the PokoX EULA or `LICENSE`, the applicable open-source license controls with respect to that component.
+
+---
+
+## 1. Engine, Windowing, Audio & Compression Libraries
+
+- **SDL3** — Simple DirectMedia Layer
+  - License: **zlib License**
+  - Upstream: https://libsdl.org/
+- **DiligentCore** — Diligent Engine Core Graphics Abstraction
+  - License: **Apache License 2.0**
+  - Upstream: https://github.com/DiligentGraphics/DiligentCore
+- **Dear ImGui** — Bloat-free Graphical User Interface for C++
+  - License: **MIT License**
+  - Upstream: https://github.com/ocornut/imgui
+- **egui / eframe** — Native Windows Shell Chrome (`poko_shell` via Rust C ABI)
+  - License: **MIT License OR Apache License 2.0**
+  - Upstream: https://github.com/emilk/egui
+- **spdlog** — Fast C++ Logging Library
+  - License: **MIT License**
+  - Upstream: https://github.com/gabime/spdlog
+- **Catch2** — C++ Test Framework (test targets only)
+  - License: **Boost Software License 1.0 (BSL-1.0)**
+  - Upstream: https://github.com/catchorg/Catch2
+- **Basis Universal** — GPU Texture Codec
+  - License: **Apache License 2.0**
+  - Upstream: https://github.com/BinomialLLC/basis_universal
+- **Opus** — Interactive Speech and Audio Codec
+  - License: **BSD-3-Clause License**
+  - Upstream: https://opus-codec.org/
+- **musl math** (`mute/third_party/musl_math`) — Deterministic Math Routines
+  - License: **MIT License**
+  - Upstream: https://musl.libc.org/
+- **Unicode 15.1 UCD** — `XID_Start` / `XID_Continue` Identifier Tables for Mute
+  - License: **Unicode License Agreement (Data Files and Software)**
+  - Upstream: https://www.unicode.org/license.txt
+
+---
+
+## 2. Bundled Fonts
+
+- **Noto Sans**
+  - License: **SIL Open Font License 1.1 (OFL-1.1)**
+- **DejaVu Sans Mono**
+  - License: **Bitstream Vera / DejaVu Fonts License**
+
+*(Proprietary system fonts such as Segoe UI and Tahoma are **not** bundled with the Software.)*

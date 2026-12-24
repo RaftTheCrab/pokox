@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <g transform="rotate(-7 32 32)">
+    <rect x="4" y="4" width="56" height="56" rx="13" fill="#FF4545" />
+    <path
+      d="M21 15h13.2c6.7 0 11.3 4.1 11.3 10.5 0 6.4-4.6 10.6-11.3 10.6h-5.4V49H21V15Zm7.8 6.8v7.5h4.9c2.4 0 3.9-1.4 3.9-3.75 0-2.35-1.5-3.75-3.9-3.75h-4.9Z"
+      fill="#FFFFFF"
+    />
+  </g>
+</svg>
