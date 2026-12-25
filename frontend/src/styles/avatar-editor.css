@@ -1,0 +1,29 @@
+/* Avatar Editor 3D viewport & responsive split */
+
+@keyframes poko-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.poko-avatar-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(340px, 44%) minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: start;
+}
+
+.poko-avatar-stage {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--poko-border-muted);
+  background: radial-gradient(ellipse at 50% 35%, #242938 0%, #16181f 68%, #121215 100%);
+}
+
+@media (max-width: 900px) {
+  .poko-avatar-editor-grid {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+}

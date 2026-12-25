@@ -1,0 +1,145 @@
+/* Expanding scoped search bar & flat header controls */
+
+.poko-header-search-wrap {
+  flex: 1 1 220px;
+  max-width: 400px;
+  margin: 0 auto;
+  min-width: 0;
+  position: relative;
+  transition: max-width 180ms ease;
+}
+
+.poko-header-search-wrap.focused {
+  max-width: 520px;
+}
+
+.poko-header-search {
+  width: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.poko-header-search .poko-icon-img {
+  position: absolute;
+  left: 0.65rem;
+  opacity: 0.65;
+}
+
+.poko-header-search input {
+  width: 100%;
+  height: 28px;
+  padding: 0 0.85rem 0 2rem;
+  border-radius: 8px;
+  border: 1px solid var(--poko-border);
+  background: rgba(208, 217, 251, 0.08);
+  color: var(--poko-text);
+  font-size: 0.875rem;
+  outline: none;
+  transition: border-color 100ms linear, background-color 100ms linear;
+}
+
+.poko-header-search input:focus {
+  border-color: var(--poko-border-hover);
+  background: rgba(208, 217, 251, 0.12);
+}
+
+.poko-search-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: var(--poko-surface-hover);
+  border: 1px solid var(--poko-border-muted);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  padding: 0.35rem;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.poko-search-heading {
+  padding: 0.35rem 0.6rem 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--poko-text-dim);
+}
+
+.poko-search-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.48rem 0.65rem;
+  border-radius: var(--poko-radius-sm);
+  font-size: 0.8rem;
+  color: var(--poko-text);
+  transition: background-color 100ms ease;
+}
+
+.poko-search-option:hover {
+  background: var(--poko-surface-hover);
+}
+
+.poko-search-query {
+  font-weight: 700;
+  color: var(--poko-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.poko-search-scope {
+  margin-left: auto;
+  font-size: 0.74rem;
+  color: var(--poko-text-muted);
+  white-space: nowrap;
+}
+
+.poko-header-user-btn {
+  height: 28px;
+  padding: 0 0.45rem 0 0.2rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--poko-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease;
+}
+
+.poko-header-user-btn:hover {
+  background: var(--poko-btn-secondary);
+}
+
+.poko-header-currency {
+  height: 28px;
+  padding: 0 0.45rem;
+  border: none;
+  border-radius: var(--poko-radius-sm);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--poko-text);
+  transition: background-color 120ms ease;
+}
+
+.poko-header-currency:hover {
+  background: var(--poko-btn-secondary);
+}
+
+@media (max-width: 640px) {
+  .poko-header-search-wrap {
+    display: none;
+  }
+}

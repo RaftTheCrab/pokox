@@ -1,0 +1,100 @@
+  static std::vector<std::string_view> tokenize(std::string_view s) {
+    std::vector<std::string_view> out;
+    std::size_t i = 0;
+    while (i < s.size() && out.size() < 8) {
+      while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) ++i;
+      const std::size_t start = i;
+      while (i < s.size() && s[i] != ' ' && s[i] != '\t' && s[i] != '\n' && s[i] != '\r') ++i;
+      if (i > start) {
+        if (i - start > 128) return {}; // over-long token: treat as garbage
+        out.push_back(s.substr(start, i - start));
+      }
+    }
+    return out;
+  }
+
+  static bool parse_u32(std::string_view s, std::uint32_t& out) {
+    if (s.empty() || s.size() > 10) return false;
+    std::uint64_t v = 0;
+    for (const char c : s) {
+      if (c < '0' || c > '9') return false;
+      v = v * 10 + static_cast<std::uint64_t>(c - '0');
+      if (v > 0xFFFFFFFFULL) return false;
+    }
+    out = static_cast<std::uint32_t>(v);
+    return true;
+  }
+
+  static bool parse_u64(std::string_view s, std::uint64_t& out) {
+    if (s.empty() || s.size() > 20) return false;
+    std::uint64_t v = 0;
+    for (const char c : s) {
+      if (c < '0' || c > '9') return false;
+      const std::uint64_t d = static_cast<std::uint64_t>(c - '0');
+      if (v > (0xFFFFFFFFFFFFFFFFULL - d) / 10) return false;
+      v = v * 10 + d;
+    }
+    out = v;
+    return true;
+  }
+
+  static bool parse_i64(std::string_view s, std::int64_t& out) {
+    bool negative = false;
+    if (!s.empty() && (s[0] == '-' || s[0] == '+')) {
+      negative = s[0] == '-';
+      s.remove_prefix(1);
+    }
+    std::uint64_t v = 0;
+    if (!parse_u64(s, v)) return false;
+    if (negative) {
+      if (v > 0x8000000000000000ULL) return false;
+      out = v == 0x8000000000000000ULL ? (std::numeric_limits<std::int64_t>::min)()
+                                       : -static_cast<std::int64_t>(v);
+    } else {
+      if (v > 0x7FFFFFFFFFFFFFFFULL) return false;
+      out = static_cast<std::int64_t>(v);
+    }
+    return true;
+  }
+
+  static std::vector<std::uint8_t> bytes_of(std::string_view s) { return {s.begin(), s.end()}; }
+
+  static std::string to_hex(const std::vector<std::uint8_t>& bytes) {
+    static const char* kHex = "0123456789abcdef";
+    std::string out;
+    out.reserve(bytes.size() * 2);
+    for (const auto b : bytes) {
+      out.push_back(kHex[b >> 4]);
+      out.push_back(kHex[b & 0xF]);
+    }
+    return out;
+  }
+
+  static std::string to_hex_u64(std::uint64_t v) {
+    static const char* kHex = "0123456789abcdef";
+    std::string out(16, '0');
+    for (int i = 15; i >= 0; --i) {
+      out[static_cast<std::size_t>(i)] = kHex[v & 0xF];
+      v >>= 4;
+    }
+    return out;
+  }
+
+  HostConfig cfg_;
+  matchmaker::SlotRegistry registry_;
+  matchmaker::MatchQueue queue_;
+  matchmaker::TicketSigner signer_;
+  matchmaker::ReconnectFlow reconnect_;
+  matchmaker::Matchmaker allocator_;
+  identity::InMemoryAccountStore accounts_;
+  identity::SignInService sign_in_{accounts_};
+  std::vector<std::uint32_t> slot_ids_;
+  std::uint64_t next_session_id_;
+  std::map<std::string, Peer> peers_;
+  std::map<std::string, std::string> queued_peer_; // request id -> peer key
+  std::map<std::uint32_t, HostSession> sessions_;
+};
+
+} // namespace poko::host
+
+#endif

@@ -1,0 +1,23 @@
+[package]
+name = "poko_shell"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+egui = "0.35.0"
+
+[dev-dependencies]
+eframe = "0.35.0"
+
+[features]
+# The preview example is a manual harness that calls the C++ scene host
+# (poko_scene_*), so it cannot link standalone. Gate it so `cargo test`
+# builds and runs the crate's tests instead of failing on that link.
+preview = []
+
+[[example]]
+name = "preview"
+required-features = ["preview"]

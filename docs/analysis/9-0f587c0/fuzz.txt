@@ -1,0 +1,207 @@
+-- The CXX compiler identification is Clang 18.1.3
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/clang++-18 - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (4.8s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/runner/work/pokox/pokox/build
+[13/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/vm/debugger.cpp.o
+[14/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/vm/hostcall.cpp.o
+[15/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/state/state.cpp.o
+[16/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/program/program.cpp.o
+[17/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/pkb/pkb_draft.cpp.o
+[18/27] Building CXX object CMakeFiles/poko_mute_program.dir/mute/src/state/state_snapshot.cpp.o
+[19/27] Building CXX object CMakeFiles/poko_resource.dir/engine/resource/src/gltf_import.cpp.o
+FAILED: [code=1] CMakeFiles/poko_resource.dir/engine/resource/src/gltf_import.cpp.o 
+/usr/bin/clang++-18  -I/home/runner/work/pokox/pokox/engine/resource/include -I/home/runner/work/pokox/pokox/engine/foundation/include -fsanitize=address,undefined,fuzzer-no-link -fno-omit-frame-pointer -g -O2 -g -DNDEBUG -std=c++20 -MD -MT CMakeFiles/poko_resource.dir/engine/resource/src/gltf_import.cpp.o -MF CMakeFiles/poko_resource.dir/engine/resource/src/gltf_import.cpp.o.d -o CMakeFiles/poko_resource.dir/engine/resource/src/gltf_import.cpp.o -c /home/runner/work/pokox/pokox/engine/resource/src/gltf_import.cpp
+In file included from /home/runner/work/pokox/pokox/engine/resource/src/gltf_import.cpp:1:
+In file included from /home/runner/work/pokox/pokox/engine/resource/include/poko/resource/gltf_import.hpp:3:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/memory:65:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/allocator.h:46:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/x86_64-linux-gnu/c++/14/bits/c++allocator.h:33:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/new_allocator.h:36:
+In file included from /usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/move.h:37:
+/usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/type_traits:1049:21: error: static assertion failed due to requirement 'std::__is_complete_or_unbounded(std::__type_identity<std::pair<std::basic_string<char, std::char_traits<char>, std::allocator<char>>, poko::json::Value>>{})': template argument must be a complete class or an unbounded array
+ 1049 |       static_assert(std::__is_complete_or_unbounded(__type_identity<_Tp>{}),
+      |                     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/stl_construct.h:188:21: note: in instantiation of template class 'std::is_destructible<std::pair<std::basic_string<char>, poko::json::Value>>' requested here
+  188 |       static_assert(is_destructible<_Value_type>::value,
+      |                     ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/alloc_traits.h:944:12: note: in instantiation of function template specialization 'std::_Destroy<std::pair<std::basic_string<char>, poko::json::Value> *>' requested here
+  944 |       std::_Destroy(__first, __last);
+      |            ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/stl_vector.h:735:7: note: in instantiation of function template specialization 'std::_Destroy<std::pair<std::basic_string<char>, poko::json::Value> *, std::pair<std::basic_string<char>, poko::json::Value>>' requested here
+  735 |         std::_Destroy(this->_M_impl._M_start, this->_M_impl._M_finish,
+      |              ^
+/home/runner/work/pokox/pokox/engine/foundation/include/poko/foundation/json.hpp:17:8: note: in instantiation of member function 'std::vector<std::pair<std::basic_string<char>, poko::json::Value>>::~vector' requested here
+   17 | struct Value {
+      |        ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/stl_construct.h:88:15: note: in implicit destructor for 'poko::json::Value' first required here
+   88 |         __location->~_Tp();
+      |                      ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/stl_construct.h:149:12: note: (skipping 11 contexts in backtrace; use -ftemplate-backtrace-limit=0 to see all)
+  149 |       std::destroy_at(__pointer);
+      |            ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/stl_pair.h:344:16: note: in instantiation of template class 'std::__not_<std::__and_<std::__is_implicitly_default_constructible<std::basic_string<char>>, std::__is_implicitly_default_constructible<poko::json::Value>>>' requested here
+  344 |       explicit(__not_<__and_<__is_implicitly_default_constructible<_T1>,
+      |                ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/stl_vector.h:369:35: note: in instantiation of template class 'std::pair<std::basic_string<char>, poko::json::Value>' requested here
+  369 |                       _M_impl._M_end_of_storage - _M_impl._M_start);
+      |                                                 ^
+/usr/bin/../lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/bits/stl_vector.h:531:7: note: in instantiation of member function 'std::_Vector_base<std::pair<std::basic_string<char>, poko::json::Value>, std::allocator<std::pair<std::basic_string<char>, poko::json::Value>>>::~_Vector_base' requested here
+  531 |       vector() = default;
+      |       ^
+/home/runner/work/pokox/pokox/engine/foundation/include/poko/foundation/json.hpp:17:8: note: in defaulted default constructor for 'std::vector<std::pair<std::basic_string<char>, poko::json::Value>>' first required here
+   17 | struct Value {
+      |        ^
+/home/runner/work/pokox/pokox/engine/resource/src/gltf_import.cpp:549:8: note: in implicit default constructor for 'poko::json::Value' first required here
+  549 |   Json root;
+      |        ^
+1 error generated.
+[20/27] Building CXX object CMakeFiles/poko_resource.dir/engine/resource/src/ktx2.cpp.o
+[21/27] Building CXX object CMakeFiles/poko_resource.dir/engine/resource/src/asset_store.cpp.o
+[22/27] Building CXX object CMakeFiles/poko_resource.dir/engine/resource/src/pokomesh.cpp.o
+[23/27] Linking CXX static library libpoko_mute_program.a
+[24/27] Building CXX object CMakeFiles/poko_cbor.dir/engine/foundation/src/cbor.cpp.o
+[25/27] Linking CXX static library libpoko_cbor.a
+ninja: build stopped: cannot make progress due to previous errors.
+=== libraries available ===
+build/libpoko_mute_parser.a
+build/libpoko_mute_evaluator.a
+build/libpoko_cbor.a
+build/libpoko_mute_lexer.a
+build/libpoko_mute_program.a
+
+=== fuzz_bytecode ===
+"\012\000" # Uses: 179624
+"mod" # Uses: 178673
+"jmp_long" # Uses: 174233
+"ret" # Uses: 177211
+"call_host" # Uses: 170338
+"br_true" # Uses: 173810
+"sub" # Uses: 177624
+"div" # Uses: 177777
+"\012\000\000\000" # Uses: 175793
+"\000\000P`\000\017iT" # Uses: 173181
+"halt" # Uses: 176509
+"li" # Uses: 177969
+"\377\011" # Uses: 177751
+", " # Uses: 177443
+"\362\377\377\377" # Uses: 175655
+"br_true_long" # Uses: 156635
+"br_false_long" # Uses: 154037
+"\376\377\377\346" # Uses: 174687
+"\001\000" # Uses: 177343
+"\377\377\377\377" # Uses: 174682
+"add" # Uses: 174604
+"\001\012" # Uses: 174953
+"\001\000\000\000" # Uses: 172087
+"\371\002\0001" # Uses: 169816
+"mov" # Uses: 168729
+"neg" # Uses: 167305
+"mul" # Uses: 165012
+":\246" # Uses: 159390
+"\026\000\000\000\000\000\000\000" # Uses: 108253
+"\001\000\000\000\000\000\000\000" # Uses: 108126
+"r2r" # Uses: 101886
+"\002\000\000\000" # Uses: 96951
+"\003\000\000\000" # Uses: 88441
+###### End of recommended dictionary. ######
+Done 74437499 runs in 241 second(s)
+stat::number_of_executed_units: 74437499
+stat::average_exec_per_sec:     308869
+stat::new_units_added:          805
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              539
+=== fuzz_cbor ===
+"\377\377\377\377\377\377\003\350" # Uses: 9388
+"\035\000\000\000" # Uses: 9505
+"\317\230\000\000pP\000\000" # Uses: 9312
+"\010\000" # Uses: 9468
+"\200\004\032\000PQ\000\000" # Uses: 9315
+"\000\000\000\031" # Uses: 9439
+"\377\377\377\377\377\377\377+" # Uses: 9233
+"\377\377\377\033" # Uses: 9305
+"\001\007" # Uses: 9231
+"\000\000Q0\000\004\257\365" # Uses: 8869
+"@*\004\000\020Q\000\000" # Uses: 8937
+"\000\036" # Uses: 9217
+"!\000" # Uses: 8918
+"\001\000\000 " # Uses: 8842
+"\000\017" # Uses: 8740
+"\000\030" # Uses: 8666
+"\201FR\000\020Q\000\000" # Uses: 8543
+"\232\000\000\000\000\000\000\000" # Uses: 8234
+"\007\000\000\000" # Uses: 8412
+"\217\027\007\000@P\000\000" # Uses: 8138
+"\000\000\000\021" # Uses: 7423
+"\020\000\000\000" # Uses: 7208
+"\377\377\377\377\377\377\377\250" # Uses: 6942
+"\036\000" # Uses: 6913
+"\377\377P\000\000\0035\326" # Uses: 5851
+"\027\000" # Uses: 5221
+"#e\003\000\340P\000\000" # Uses: 4175
+"\011\000" # Uses: 3130
+"\377\377\377\006" # Uses: 2959
+"\000\377\377\377\377\377\377\377" # Uses: 2809
+"\325\252\020\000 P\000\000" # Uses: 2603
+"\001\000Pp\000\000@z" # Uses: 566
+"\017\000" # Uses: 35
+###### End of recommended dictionary. ######
+Done 7711430 runs in 241 second(s)
+stat::number_of_executed_units: 7711430
+stat::average_exec_per_sec:     31997
+stat::new_units_added:          2461
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              1025
+=== fuzz_lexer ===
+"\001\012" # Uses: 1220
+"\000\000\000." # Uses: 1144
+"\001\000" # Uses: 1047
+"\316\377\377\377" # Uses: 1064
+".10" # Uses: 1046
+"\000\000\000\000\000\000\000\002" # Uses: 998
+"[\000" # Uses: 1061
+">>" # Uses: 999
+"0=" # Uses: 1011
+"\027\012/" # Uses: 877
+"\001\000\000/" # Uses: 799
+".Y" # Uses: 816
+"\377\377\377\377\377\377\377\377" # Uses: 794
+"\014\000\000\000" # Uses: 741
+"\000*" # Uses: 689
+"3i" # Uses: 723
+"&&" # Uses: 680
+"-=" # Uses: 657
+"+e" # Uses: 544
+"\001\252" # Uses: 553
+"\001\000U\215\020\251\373\030" # Uses: 499
+"\016\000\000\000" # Uses: 422
+"\000\000U\215\020\252\017\350" # Uses: 384
+"hgg" # Uses: 354
+".%" # Uses: 272
+".im" # Uses: 252
+"0/" # Uses: 249
+"T\000\000\000" # Uses: 204
+".\000" # Uses: 127
+"0b" # Uses: 103
+"= " # Uses: 95
+"0}" # Uses: 31
+"0x" # Uses: 14
+###### End of recommended dictionary. ######
+Done 2081371 runs in 241 second(s)
+stat::number_of_executed_units: 2081371
+stat::average_exec_per_sec:     8636
+stat::new_units_added:          3595
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              515
+=== fuzz_pokomesh ===
+/usr/bin/ld: /tmp/fuzz_pokomesh-719af4.o: in function `LLVMFuzzerTestOneInput':
+/home/runner/work/pokox/pokox/fuzz/fuzz_pokomesh.cpp:5:(.text.LLVMFuzzerTestOneInput[LLVMFuzzerTestOneInput]+0xbf): undefined reference to `poko::resource::parse_pokomesh(unsigned char const*, unsigned long, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)'
+clang++-18: error: linker command failed with exit code 1 (use -v to see invocation)
+LINK/COMPILE FAILED for fuzz_pokomesh

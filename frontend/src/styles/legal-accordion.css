@@ -1,0 +1,116 @@
+/* Legal & Documentation layout + collapsible numbered accordions */
+
+.poko-legal-grid {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.poko-legal-grid > * {
+  min-width: 0;
+}
+
+.poko-doc-article {
+  padding: 1.5rem 1.75rem;
+  max-width: 920px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.poko-legal-nav {
+  position: sticky;
+  top: calc(var(--poko-header-h) + 16px);
+}
+
+.legal-accordion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.legal-accordion {
+  border: 1px solid var(--poko-border-muted);
+  border-radius: var(--poko-radius-md);
+  background: var(--poko-surface-elevated);
+  overflow: hidden;
+}
+
+.legal-accordion-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.68rem 0.85rem;
+  border: none;
+  background: transparent;
+  color: var(--poko-text);
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 700;
+  transition: background-color 120ms ease;
+}
+
+.legal-accordion-trigger:hover {
+  background: var(--poko-surface-hover);
+}
+
+.legal-accordion-badge {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--poko-green);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.legal-accordion-body {
+  padding: 0.2rem 1rem 0.85rem 2.7rem;
+  border-top: 1px solid var(--poko-border-muted);
+  background: var(--poko-surface);
+  font-size: 0.84rem;
+}
+
+@media (max-width: 768px) {
+  .poko-legal-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .poko-doc-article {
+    padding: 1.1rem 0.95rem;
+  }
+
+  .poko-legal-nav {
+    position: static;
+    width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 0.35rem;
+  }
+
+  .poko-legal-nav .settings-nav-item {
+    width: auto;
+    white-space: nowrap;
+    border-left: none;
+    border-bottom: 2px solid transparent;
+    border-radius: var(--poko-radius-sm) var(--poko-radius-sm) 0 0;
+    padding: 0.45rem 0.7rem;
+  }
+
+  .poko-legal-nav .settings-nav-item.active {
+    border-left-color: transparent;
+    border-bottom-color: var(--poko-blue);
+  }
+}
+
+@media (max-width: 640px) {
+  .legal-accordion-body {
+    padding: 0.3rem 0.85rem 0.85rem;
+  }
+}

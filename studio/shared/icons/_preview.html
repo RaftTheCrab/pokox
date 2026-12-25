@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Poko Studio icons: contact sheet</title>
+<style>
+  body{margin:0;font:13px/1.4 system-ui,sans-serif;color:#2A2140}
+  .half{padding:28px 32px}
+  .light{background:#F4F3FA}
+  .dark{background:#1B1726;color:#E9E6F7}
+  h1{font-size:15px;margin:0 0 18px;letter-spacing:.02em;text-transform:uppercase;opacity:.7}
+  .grid{display:grid;grid-template-columns:repeat(6,minmax(140px,1fr));gap:18px}
+  .cell{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 8px;border-radius:12px;background:rgba(255,255,255,.55)}
+  .dark .cell{background:rgba(255,255,255,.05)}
+  .row{display:flex;align-items:flex-end;gap:14px}
+  img{display:block;image-rendering:auto}
+  .lbl{font-size:11px;opacity:.75;text-align:center}
+  .bar{display:flex;gap:4px;padding:6px;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(42,33,64,.15);margin-top:22px;width:max-content}
+  .dark .bar{background:#27223A}
+  .bar img{width:20px;height:20px;padding:5px;border-radius:6px}
+  .bar img:hover{background:rgba(255,138,61,.18)}
+</style>
+</head>
+<body>
+<script>
+const icons=[
+ ["navigation/icon-project-tree.svg","Project tree"],
+ ["navigation/icon-viewport.svg","Viewport"],
+ ["navigation/icon-inspector.svg","Inspector"],
+ ["navigation/icon-timeline.svg","Timeline"],
+ ["navigation/icon-console.svg","Console"],
+ ["navigation/icon-trust-inspector.svg","Trust inspector"],
+ ["navigation/icon-replay-debugger.svg","Replay debugger"],
+ ["action/icon-ui-maker.svg","UI maker"],
+ ["action/icon-nine-slice.svg","9-slice editor"],
+ ["action/icon-mute-script.svg","Mute script"],
+ ["action/icon-package-pkx.svg","Package .pkx"],
+ ["action/icon-publish-preflight.svg","Publish preflight"]
+];
+function half(cls,title){
+  let h=`<section class="half ${cls}"><h1>${title}</h1><div class="grid">`;
+  for(const [src,name] of icons){
+    h+=`<div class="cell"><div class="row">`+
+       [16,24,48].map(s=>`<img src="${src}" width="${s}" height="${s}" alt="${name} ${s}px">`).join("")+
+       `</div><div class="lbl">${name}</div></div>`;
+  }
+  h+=`</div><div class="bar">`+icons.map(([src,name])=>`<img src="${src}" alt="${name}" title="${name}">`).join("")+`</div></section>`;
+  return h;
+}
+document.write(half("light","Light theme")+half("dark","Dark theme"));
+</script>
+</body>
+</html>

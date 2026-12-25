@@ -1,0 +1,112 @@
+name: Security Gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  control-plane-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install frontend types for control-plane tsc
+        working-directory: frontend
+        run: npm ci
+      - name: Audit control-plane production dependencies
+        working-directory: backend/workers/control
+        run: npm audit --omit=dev
+      - name: Typecheck control-plane source
+        run: ./frontend/node_modules/.bin/tsc -p backend/workers/control/tsconfig.json --noEmit
+      - name: Run control-plane security and pentest suites
+        run: >
+          node --test
+          backend/workers/control/tests/d3_security.test.ts
+          backend/workers/control/tests/d5_pentest_wave.test.ts
+          backend/workers/control/tests/surface_policy.test.ts
+          backend/workers/control/tests/auth_rate_limit.test.ts
+          backend/workers/control/tests/od3_content.test.ts
+          backend/workers/control/tests/valkey_rate_limit.test.ts
+
+  frontend-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Audit frontend production dependencies
+        working-directory: frontend
+        run: npm audit --omit=dev
+      - name: Typecheck frontend
+        working-directory: frontend
+        run: npm run typecheck
+      - name: Run frontend unit tests
+        working-directory: frontend
+        run: npm run test:unit
+
+  live-store-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: poko
+          POSTGRES_PASSWORD: poko_ci_password
+          POSTGRES_DB: pokox
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U poko -d pokox"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      POKOX_PG_URI: postgresql://poko:poko_ci_password@127.0.0.1:5432/pokox?sslmode=disable
+      POKOX_VALKEY_URI: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install control-plane dependencies
+        working-directory: backend/workers/control
+        run: npm ci
+      - name: Apply backend Postgres migrations
+        # migrate.sh (BAK-01) rather than a raw psql loop: it records each
+        # applied filename in schema_migrations. The live exchange/burst tests
+        # re-run the same migration set through that table's bookkeeping — a
+        # bare psql loop re-applies them and dies on "relation users already
+        # exists".
+        run: backend/storage/postgres/migrate.sh
+        env:
+          DB_URL: postgresql://poko:poko_ci_password@127.0.0.1:5432/pokox
+      - name: Run live Valkey tests
+        run: >
+          node --test
+          backend/workers/control/tests/valkey_rate_limit.test.ts
+          backend/workers/control/tests/valkey_server_boot.test.ts
+      - name: Run live Exchange DB & burst tests
+        run: >
+          node --test
+          backend/workers/control/tests/od4_exchange_db.test.ts
+          backend/tests/load/exchange_burst.test.ts
+

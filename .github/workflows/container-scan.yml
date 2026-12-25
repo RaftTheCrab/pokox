@@ -1,0 +1,36 @@
+name: Container Security Scan
+
+on:
+  pull_request:
+    paths:
+      - 'backend/infra/docker/**'
+      - '.github/workflows/container-scan.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy-config-and-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan Docker Compose and Nginx config with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: backend/infra/docker
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - name: Scan runtime base images (Node 24 Alpine & Nginx 1.27 Alpine)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: node:24-alpine
+          severity: CRITICAL
+          exit-code: '0'
+      - name: Scan Nginx base image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: nginx:1.27-alpine
+          severity: CRITICAL
+          exit-code: '0'

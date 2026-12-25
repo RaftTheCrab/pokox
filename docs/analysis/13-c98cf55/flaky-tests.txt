@@ -1,0 +1,108 @@
+=== STRICT-WARNINGS CTEST (random order, repeat until-fail x3) ===
+100% tests passed, 0 tests failed out of 192
+
+Failed or timed out:
+none
+
+Tail:
+  0.00 sec
+        Start 133: pokox_identity_velocity_test
+      Test #133: pokox_identity_velocity_test .............   Passed    0.00 sec
+        Start 133: pokox_identity_velocity_test
+      Test #133: pokox_identity_velocity_test .............   Passed    0.00 sec
+        Start 133: pokox_identity_velocity_test
+177/192 Test #133: pokox_identity_velocity_test .............   Passed    0.00 sec
+        Start 169: pokox_ui_layout_test
+      Test #169: pokox_ui_layout_test .....................   Passed    0.02 sec
+        Start 169: pokox_ui_layout_test
+      Test #169: pokox_ui_layout_test .....................   Passed    0.02 sec
+        Start 169: pokox_ui_layout_test
+178/192 Test #169: pokox_ui_layout_test .....................   Passed    0.02 sec
+        Start  10: pokox_cbor_schema_test
+      Test  #10: pokox_cbor_schema_test ...................   Passed    0.00 sec
+        Start  10: pokox_cbor_schema_test
+      Test  #10: pokox_cbor_schema_test ...................   Passed    0.00 sec
+        Start  10: pokox_cbor_schema_test
+179/192 Test  #10: pokox_cbor_schema_test ...................   Passed    0.00 sec
+        Start  52: pokox_fallback_demo_opengl
+      Test  #52: pokox_fallback_demo_opengl ...............   Passed    0.00 sec
+        Start  52: pokox_fallback_demo_opengl
+      Test  #52: pokox_fallback_demo_opengl ...............   Passed    0.00 sec
+        Start  52: pokox_fallback_demo_opengl
+180/192 Test  #52: pokox_fallback_demo_opengl ...............   Passed    0.00 sec
+        Start   3: pokox_framegraph_tests
+      Test   #3: pokox_framegraph_tests ...................   Passed    0.00 sec
+        Start   3: pokox_framegraph_tests
+      Test   #3: pokox_framegraph_tests ...................   Passed    0.00 sec
+        Start   3: pokox_framegraph_tests
+181/192 Test   #3: pokox_framegraph_tests ...................   Passed    0.00 sec
+        Start  24: pokox_sap_broadphase_test
+      Test  #24: pokox_sap_broadphase_test ................   Passed    0.01 sec
+        Start  24: pokox_sap_broadphase_test
+      Test  #24: pokox_sap_broadphase_test ................   Passed    0.01 sec
+        Start  24: pokox_sap_broadphase_test
+182/192 Test  #24: pokox_sap_broadphase_test ................   Passed    0.01 sec
+        Start 192: pokox_client_demo_determinism
+      Test #192: pokox_client_demo_determinism ............   Passed    0.58 sec
+        Start 192: pokox_client_demo_determinism
+      Test #192: pokox_client_demo_determinism ............   Passed    0.58 sec
+        Start 192: pokox_client_demo_determinism
+183/192 Test #192: pokox_client_demo_determinism ............   Passed    0.58 sec
+        Start  84: mute_optimize_unit
+      Test  #84: mute_optimize_unit .......................   Passed    0.00 sec
+        Start  84: mute_optimize_unit
+      Test  #84: mute_optimize_unit .......................   Passed    0.00 sec
+        Start  84: mute_optimize_unit
+184/192 Test  #84: mute_optimize_unit .......................   Passed    0.00 sec
+        Start  66: mute_build_cli
+      Test  #66: mute_build_cli ...........................   Passed    0.00 sec
+        Start  66: mute_build_cli
+      Test  #66: mute_build_cli ...........................   Passed    0.00 sec
+        Start  66: mute_build_cli
+185/192 Test  #66: mute_build_cli ...........................   Passed    0.00 sec
+        Start  51: pokox_fallback_demo_vulkan
+      Test  #51: pokox_fallback_demo_vulkan ...............   Passed    0.00 sec
+        Start  51: pokox_fallback_demo_vulkan
+      Test  #51: pokox_fallback_demo_vulkan ...............   Passed    0.00 sec
+        Start  51: pokox_fallback_demo_vulkan
+186/192 Test  #51: pokox_fallback_demo_vulkan ...............   Passed    0.00 sec
+        Start 177: pokox_bakery_screens_test
+      Test #177: pokox_bakery_screens_test ................   Passed    0.00 sec
+        Start 177: pokox_bakery_screens_test
+      Test #177: pokox_bakery_screens_test ................   Passed    0.00 sec
+        Start 177: pokox_bakery_screens_test
+187/192 Test #177: pokox_bakery_screens_test ................   Passed    0.00 sec
+        Start 127: pokox_flag_debug_1
+      Test #127: pokox_flag_debug_1 .......................   Passed    0.00 sec
+        Start 127: pokox_flag_debug_1
+      Test #127: pokox_flag_debug_1 .......................   Passed    0.00 sec
+        Start 127: pokox_flag_debug_1
+188/192 Test #127: pokox_flag_debug_1 .......................   Passed    0.00 sec
+        Start  93: mute_device_unit
+      Test  #93: mute_device_unit .........................   Passed    0.00 sec
+        Start  93: mute_device_unit
+      Test  #93: mute_device_unit .........................   Passed    0.00 sec
+        Start  93: mute_device_unit
+189/192 Test  #93: mute_device_unit .........................   Passed    0.00 sec
+        Start 111: mute_parser_reference
+      Test #111: mute_parser_reference ....................   Passed    0.47 sec
+        Start 111: mute_parser_reference
+      Test #111: mute_parser_reference ....................   Passed    0.47 sec
+        Start 111: mute_parser_reference
+190/192 Test #111: mute_parser_reference ....................   Passed    0.46 sec
+        Start 120: pokox_starts
+      Test #120: pokox_starts .............................   Passed    0.00 sec
+        Start 120: pokox_starts
+      Test #120: pokox_starts .............................   Passed    0.00 sec
+        Start 120: pokox_starts
+191/192 Test #120: pokox_starts .............................   Passed    0.00 sec
+        Start 171: pokox_ui_editor_test
+      Test #171: pokox_ui_editor_test .....................   Passed    0.01 sec
+        Start 171: pokox_ui_editor_test
+      Test #171: pokox_ui_editor_test .....................   Passed    0.01 sec
+        Start 171: pokox_ui_editor_test
+192/192 Test #171: pokox_ui_editor_test .....................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 192
+
+Total Test time (real) = 133.68 sec

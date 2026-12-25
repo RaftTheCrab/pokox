@@ -1,0 +1,191 @@
+name: Collect analysis reports
+
+# Runs after every completed "One-shot validation" run and archives bounded
+# text summaries of that run's artifacts under docs/analysis/. The report
+# commit only touches docs/analysis, so it cannot start another run.
+on:
+  workflow_run:
+    workflows: ["One-shot validation"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Actions run id to collect (defaults to the latest one-shot run)
+        required: false
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: collect-analysis
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: Collect and commit reports
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Locate run
+        id: locate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ github.event.inputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id="${INPUT_RUN_ID:-${EVENT_RUN_ID:-}}"
+          if [[ -z "$run_id" ]]; then
+            run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci-once.yml/runs?status=completed&per_page=1" \
+              | jq -r '.workflow_runs[0].id // empty')
+          fi
+          [[ -n "$run_id" ]] || { echo "No run to collect." >&2; exit 1; }
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" > run.json
+          sha=$(jq -r '.head_sha' run.json)
+          number=$(jq -r '.run_number' run.json)
+          {
+            echo "run_id=$run_id"
+            echo "sha=$sha"
+            echo "short=${sha:0:7}"
+            echo "number=$number"
+            echo "run_url=https://github.com/${GITHUB_REPOSITORY}/actions/runs/$run_id"
+            echo "out=docs/analysis/${number}-${sha:0:7}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Collecting run $run_id (#$number, $sha)"
+
+      - name: Download artifacts and job logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.locate.outputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p raw job-logs
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --dir raw || true
+          if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/logs" > job-logs.zip 2>/dev/null; then
+            unzip -q job-logs.zip -d job-logs || true
+          fi
+          find raw -maxdepth 3 -type f -printf '%p\t%s bytes\n' | sort | tee artifact-files.txt
+          find job-logs -type f -printf '%p\t%s bytes\n' | sort | tee job-log-files.txt
+
+      - name: Build bounded review reports
+        env:
+          RUN_ID: ${{ steps.locate.outputs.run_id }}
+          RUN_URL: ${{ steps.locate.outputs.run_url }}
+          SOURCE_SHA: ${{ steps.locate.outputs.sha }}
+          OUT: ${{ steps.locate.outputs.out }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=$OUT
+          mkdir -p "$out"
+
+          # Per-report cap. Raised from 20 KB to 60 KB so the full
+          # strict-warnings and clang-tidy lists (server + all engine
+          # sections) land in the committed reports, not just the first
+          # quarter.
+          cap=60000
+
+          strip_ansi() { sed -r 's/\x1B\[[0-9;]*[mK]//g'; }
+          write_head() {
+            if [[ -f "$1" ]]; then strip_ansi < "$1" | head -c "$cap" > "$2" || true
+            else printf 'Source file was not produced: %s\n' "$1" > "$2"; fi
+          }
+          write_tail() {
+            if [[ -f "$1" ]]; then tail -c "$cap" "$1" | strip_ansi > "$2" || true
+            else printf 'Source file was not produced: %s\n' "$1" > "$2"; fi
+          }
+          count_lines() { [[ -f "$1" ]] && wc -l < "$1" || echo 0; }
+
+          warnings=raw/strict-warnings/warnings.txt
+          tidy_real=raw/clang-tidy/tidy-real.txt
+          tidy_parse=raw/clang-tidy/tidy-parse-errors.txt
+          cppcheck=raw/cppcheck/cppcheck.log
+          san_findings=raw/sanitizers/findings.txt
+          san_configure=raw/sanitizers/configure.log
+          san_build=raw/sanitizers/build.log
+          san_tests=raw/sanitizers/ctest.log
+          fuzz=raw/fuzz/fuzz.log
+          strict_tests=raw/strict-warnings/ctest.log
+
+          write_head "$warnings" "$out/strict-warnings.txt"
+          write_head "$tidy_real" "$out/clang-tidy.txt"
+          write_head "$cppcheck" "$out/cppcheck.txt"
+          write_tail "$fuzz" "$out/fuzz.txt"
+
+          {
+            echo '=== DISTINCT SANITIZER FINDINGS ==='
+            [[ -f "$san_findings" ]] && cat "$san_findings" || echo 'findings.txt was not produced'
+            echo; echo '=== SANITIZER CONFIGURE TAIL ==='
+            [[ -f "$san_configure" ]] && tail -c 3000 "$san_configure" || echo 'configure.log was not produced'
+            echo; echo '=== SANITIZER BUILD TAIL ==='
+            [[ -f "$san_build" ]] && tail -c 6000 "$san_build" || echo 'build.log was not produced'
+            echo; echo '=== SANITIZER TEST TAIL ==='
+            [[ -f "$san_tests" ]] && tail -c 8000 "$san_tests" || echo 'ctest.log was not produced'
+          } | strip_ansi | head -c "$cap" > "$out/sanitizers.txt" || true
+
+          {
+            echo '=== STRICT-WARNINGS CTEST (random order, repeat until-fail x3) ==='
+            if [[ -f "$strict_tests" ]]; then
+              grep -E 'tests passed|tests failed out of' "$strict_tests" || echo 'no summary line'
+              echo; echo 'Failed or timed out:'
+              grep -E '^\s*[0-9]+ - .*(Failed|Timeout)' "$strict_tests" || echo none
+              echo; echo 'Tail:'; tail -c 6000 "$strict_tests"
+            else echo 'ctest.log was not produced'; fi
+          } | strip_ansi | head -c "$cap" > "$out/flaky-tests.txt" || true
+
+          {
+            [[ -f "$tidy_parse" ]] && { echo "Translation units that failed to parse: $(count_lines "$tidy_parse")"; head -40 "$tidy_parse"; }
+            echo; echo '=== ERROR LINES FROM JOB LOGS ==='
+            grep -RHE '##\[error\]|(^|[[:space:]])[Ee]rror:|FAILED|No such file|CMake Error|ninja:.*stopped|LINK/COMPILE FAILED' job-logs raw 2>/dev/null \
+              | grep -v 'clang-diagnostic-error' | strip_ansi | tail -c 15000 || true
+          } > "$out/failures.txt"
+
+          {
+            echo "# Analysis results for run #$(jq -r .run_number run.json)"
+            echo
+            echo "- Source commit: \`${SOURCE_SHA}\`"
+            echo "- Actions run: [${RUN_ID}](${RUN_URL})"
+            echo "- Strict warning lines: $(count_lines "$warnings")"
+            echo "- clang-tidy real findings: $(count_lines "$tidy_real")"
+            echo "- clang-tidy TUs that failed to parse: $(count_lines "$tidy_parse")"
+            echo "- cppcheck findings: $([[ -f "$cppcheck" ]] && grep -cE ': (error|warning|performance|portability):' "$cppcheck" || echo 0)"
+            echo "- Sanitizer runtime finding lines: $([[ -f "$san_tests" ]] && grep -Ec 'ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:' "$san_tests" || echo 0)"
+            echo "- Sanitizer build errors: $([[ -f "$san_build" ]] && grep -c 'error:' "$san_build" || echo 'build.log missing')"
+            echo "- Fuzz crash artifacts: $(find raw/fuzz -path '*crashes*' -type f 2>/dev/null | wc -l)"
+            echo "- Fuzz log: $([[ -f "$fuzz" ]] && echo present || echo missing)"
+            echo
+            echo '## Collected files'
+            echo; echo '```text'; cat artifact-files.txt; echo '```'
+            echo; echo 'Each report is capped at 60 KB so it can be reviewed directly from the repository.'
+          } > "$out/README.md"
+
+          find "$out" -type f -maxdepth 1 -printf '%f\t%s bytes\n' | sort
+
+      - name: Commit reports to main
+        env:
+          OUT: ${{ steps.locate.outputs.out }}
+          NUMBER: ${{ steps.locate.outputs.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add "$OUT"
+          if git diff --cached --quiet; then echo 'Reports already current.'; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "IDN-61: archive analysis reports for run #${NUMBER}" -m 'Signed-off-by: Raft-The-Crab <galvion.ai@gmail.com>'
+          for attempt in 1 2 3 4 5; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+            sleep $((attempt * 2))
+          done
+          echo 'Unable to push the report commit after five attempts.' >&2
+          exit 1

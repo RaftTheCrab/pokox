@@ -1,0 +1,68 @@
+/*
+ * PokoX shared dark design tokens — canonical palette for Web Portal.
+ * Native shells should mirror these surface and accent values:
+ *   Windows: client/windows/bridge/poko-shell/src/theme.rs
+ *   Android: client/android/ui/theme/dark/
+ */
+
+:root {
+  /* PokoX dark-mode surface hierarchy */
+  --poko-bg: #121215;
+  --poko-surface: #191a1f;
+  --poko-surface-elevated: #202227;
+  --poko-surface-hover: #272930;
+  --poko-border: rgba(208, 217, 251, 0.12);
+  --poko-border-muted: rgba(208, 217, 251, 0.08);
+  --poko-border-hover: rgba(208, 217, 251, 0.22);
+  --poko-btn-secondary: rgba(208, 217, 251, 0.12);
+  --poko-btn-secondary-hover: rgba(208, 217, 251, 0.18);
+  --poko-text: #f7f7f8;
+  --poko-text-muted: #bcbec8;
+  --poko-text-dim: #8c8f9c;
+  --poko-brand-red: #e53935;
+  --poko-blue: #335fff;
+  --poko-blue-hover: #4c73ff;
+  --poko-green: #00b06f;
+  --poko-green-hover: #00c47c;
+  --poko-gold: #eab308;
+  /* globals.css and sidebar-od2.css style focus outlines, links and active
+     nav items with --poko-accent; it tracks the blue accent by default. */
+  --poko-accent: var(--poko-blue);
+  --poko-danger: #ef4444;
+  --poko-radius-sm: 6px;
+  --poko-radius-md: 8px;
+  --poko-radius-lg: 12px;
+  --poko-header-h: 40px;
+  --poko-sidebar-w: 236px;
+  --poko-sidebar-collapsed-w: 64px;
+}
+
+[data-theme='light'] {
+  --poko-bg: #f7f7f8;
+  --poko-surface: #ffffff;
+  --poko-surface-elevated: #f2f3f5;
+  --poko-surface-hover: #e6e8ec;
+  --poko-border: rgba(32, 34, 39, 0.12);
+  --poko-border-muted: rgba(32, 34, 39, 0.08);
+  --poko-border-hover: rgba(32, 34, 39, 0.22);
+  --poko-btn-secondary: rgba(32, 34, 39, 0.08);
+  --poko-btn-secondary-hover: rgba(32, 34, 39, 0.14);
+  --poko-text: #202227;
+  --poko-text-muted: #4b5563;
+  --poko-text-dim: #6b7280;
+  --poko-green: #0c8a56;
+  --poko-green-hover: #0a7448;
+  --poko-danger: #c62828;
+}
+
+/* Auth pages keep a slightly deeper backdrop for the floating card */
+html[data-auth-pin='1']:not([data-theme='light']) {
+  --poko-bg: #0c0d10;
+  --poko-surface: #191a1f;
+  --poko-surface-elevated: #202227;
+  --poko-border: rgba(208, 217, 251, 0.12);
+  --poko-border-hover: rgba(208, 217, 251, 0.22);
+  --poko-text: #f7f7f8;
+  --poko-text-muted: #bcbec8;
+  --poko-text-dim: #8c8f9c;
+}

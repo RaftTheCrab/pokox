@@ -1,0 +1,22 @@
+// Approved camera controls, as a Mute rule sees them.
+//
+// One declaration per CameraHostcall in mute/include/poko/mute/stdlib_camera.hpp.
+// This file is the script's half of that surface: a rule calls camera_count(),
+// camera_at(), camera_view(), camera_set_view(), camera_orbit() and camera_zoom()
+// by name, and the ids below are what the host resolves them to. They are pinned
+// against the C++ enum by mute/tests/unit/stdlib_camera_surface_test.cpp, so
+// moving an id on either side without the other fails the build instead of
+// silently calling the wrong function at runtime.
+//
+// Cameras are host-owned: a rule can find and re-aim one, never open or close it.
+// Handles are generation-checked i32 values, 0 means "no camera". Angles,
+// distance and target coordinates are raw Q16.16. View changes are queued and
+// land at the tick boundary in call order; they need the Ui capability and never
+// reach simulation state.
+
+host 137 camera_count() -> i32
+host 138 camera_at(rank: i32) -> i32
+host 139 camera_view(handle: i32, field: i32) -> i32
+host 140 camera_set_view(handle: i32, yaw: i32, pitch: i32, distance: i32, target_x: i32, target_y: i32, target_z: i32) -> i32
+host 141 camera_orbit(handle: i32, delta_yaw: i32, delta_pitch: i32) -> i32
+host 142 camera_zoom(handle: i32, delta_distance: i32) -> i32
