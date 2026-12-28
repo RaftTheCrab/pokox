@@ -105,8 +105,12 @@ jobs:
           backend/workers/control/tests/valkey_rate_limit.test.ts
           backend/workers/control/tests/valkey_server_boot.test.ts
       - name: Run live Exchange DB & burst tests
+        # --test-concurrency=1: both files seed the same shared database, and
+        # node runs test files in parallel by default. Concurrent seeding raced
+        # (duplicate-key on pg_type / missing relation) — see the migrate.sh
+        # mode-bit commit.
         run: >
-          node --test
+          node --test --test-concurrency=1
           backend/workers/control/tests/od4_exchange_db.test.ts
           backend/tests/load/exchange_burst.test.ts
 
