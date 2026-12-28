@@ -44,6 +44,12 @@
   background: rgba(208, 217, 251, 0.12);
 }
 
+/* Moved from globals.css (OD-1 PR1 shell migration): placeholder tint for the
+   header search input. */
+.poko-header-search input::placeholder {
+  color: var(--poko-text-dim);
+}
+
 .poko-search-dropdown {
   position: absolute;
   top: calc(100% + 6px);

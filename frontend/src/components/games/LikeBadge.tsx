@@ -7,6 +7,11 @@
 // visitors get a 401 and the badge simply stays read-only — no error UI on a
 // decorative signal. Card badges sit inside the card's <Link>, so the click
 // must preventDefault to vote without navigating.
+//
+// Styling migrated to Tailwind utilities (OD-1 PR1); the dark-scrim overlay
+// colors are theme-invariant and come from the --poko-badge-* tokens. The
+// `like-badge` class stays: tests assert it and the game-detail CSS overrides
+// it in the detail-actions context.
 import { useState } from 'react';
 
 export function LikeBadge({ word, likePct }: { word: string; likePct?: number | null }) {
@@ -42,12 +47,15 @@ export function LikeBadge({ word, likePct }: { word: string; likePct?: number | 
   return (
     <button
       type="button"
-      className={`like-badge${pending ? ' like-badge-pending' : ''}`}
+      className={`like-badge inline-flex h-[26px] cursor-pointer items-center gap-[0.3rem] rounded-full border border-[var(--poko-badge-border)] bg-[var(--poko-badge-bg)] px-[0.55rem] text-[0.74rem] font-bold leading-none tabular-nums text-[var(--poko-badge-text)] backdrop-blur-[6px] transition-[border-color,background-color] duration-[140ms] ease-[ease] hover:border-[var(--poko-badge-border-hover)] hover:bg-[var(--poko-badge-bg-hover)]${
+        pending ? ' opacity-60 cursor-progress' : ''
+      }`}
       onClick={vote}
       title="Vote for this game"
       aria-label={`${pct}% of players like this game`}
     >
       <svg
+        className="text-positive"
         width="12"
         height="12"
         viewBox="0 0 24 24"

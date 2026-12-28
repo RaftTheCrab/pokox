@@ -5,7 +5,7 @@
 // bad-signature, malformed, and missing tokens rejected with their distinct
 // codes — every rejection before any session could be issued.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { constants, createPrivateKey, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 
 // -- RSA test key + SPKI PEM --------------------------------------------------
 
@@ -34,9 +34,9 @@ async function makeToken(claims: TestClaims, signWith: KeyObject = privateKey): 
   const header = b64url(JSON.stringify({ alg: 'RS256', kid: KID, typ: 'JWT' }));
   const payload = b64url(JSON.stringify(claims));
   const signature = b64url(
-    require('node:crypto').sign('sha256', Buffer.from(`${header}.${payload}`), {
+    sign('sha256', Buffer.from(`${header}.${payload}`), {
       key: signWith,
-      padding: require('node:crypto').constants.RSA_PKCS1_PADDING,
+      padding: constants.RSA_PKCS1_PADDING,
     }),
   );
   return `${header}.${payload}.${signature}`;
@@ -202,7 +202,7 @@ function certPem(): string {
 
 describe('verifyFirebaseIdToken — X.509 certificate keys', () => {
   it('imports a real certificate, extracts SPKI, and verifies a token signed by its key', async () => {
-    const certKey = require('node:crypto').createPrivateKey(CERT_KEY_PEM);
+    const certKey = createPrivateKey(CERT_KEY_PEM);
     fetchMock.mockImplementationOnce(async () => ({
       ok: true,
       status: 200,
@@ -216,9 +216,9 @@ describe('verifyFirebaseIdToken — X.509 certificate keys', () => {
         const header = b64url(JSON.stringify({ alg: 'RS256', kid: CERT_KID, typ: 'JWT' }));
         const payload = b64url(JSON.stringify(baseClaims));
         const signature = b64url(
-          require('node:crypto').sign('sha256', Buffer.from(`${header}.${payload}`), {
+          sign('sha256', Buffer.from(`${header}.${payload}`), {
             key: certKey,
-            padding: require('node:crypto').constants.RSA_PKCS1_PADDING,
+            padding: constants.RSA_PKCS1_PADDING,
           }),
         );
         return `${header}.${payload}.${signature}`;

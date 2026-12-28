@@ -60,7 +60,12 @@ export default function RootLayout({
           <div
             id="poko-main-content"
             tabIndex={-1}
-            className="poko-shell-main"
+            // Main-content offset migrated to Tailwind utilities (OD-1 PR1):
+            // at ≤960px the 50px mobile nav strip joins the 40px header. The
+            // poko-shell-main class stays for the auth-pin/studio/legal
+            // zero-padding overrides in globals.css (unlayered CSS correctly
+            // wins over the utility layer).
+            className="poko-shell-main pt-header max-[960px]:pt-[calc(var(--poko-header-h)+50px)]"
             style={{ flex: '1 0 auto', outline: 'none' }}
           >
             {children}

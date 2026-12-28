@@ -35,6 +35,27 @@
   --poko-header-h: 40px;
   --poko-sidebar-w: 236px;
   --poko-sidebar-collapsed-w: 64px;
+
+  /* Focus affordances — the accent-tinted ring colors used by the shared
+     controls and inputs. Theme-invariant tints over the blue accent. */
+  --poko-focus-ring: rgba(51, 95, 255, 0.78);
+  --poko-focus-ring-soft: rgba(51, 95, 255, 0.24);
+  --poko-accent-soft: rgba(51, 95, 255, 0.08);
+  --poko-accent-border: rgba(51, 95, 255, 0.45);
+
+  /* Artwork overlays (like badge, procedural artwork fallback) float over
+     imagery, so they stay dark scrims in both themes. */
+  --poko-badge-bg: rgba(18, 18, 21, 0.8);
+  --poko-badge-bg-hover: rgba(18, 18, 21, 0.92);
+  --poko-badge-border: rgba(255, 255, 255, 0.14);
+  --poko-badge-border-hover: rgba(255, 255, 255, 0.28);
+  --poko-badge-text: #f7f7f8;
+  --poko-text-on-accent: #ffffff;
+  --poko-artwork-glow: rgba(51, 95, 255, 0.14);
+  --poko-artwork-grid: rgba(255, 255, 255, 0.03);
+  --poko-artwork-gradient-a: #1a2130;
+  --poko-artwork-gradient-b: #11151e;
+  --poko-artwork-text: rgba(255, 255, 255, 0.42);
 }
 
 [data-theme='light'] {

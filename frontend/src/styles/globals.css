@@ -1,4 +1,65 @@
+/* Tailwind v4, CSS-first. The Tailwind layers are imported first so they sit
+   at the start of the cascade — Turbopack preserves import order and its CSS
+   module ordering can differ from webpack (Next 16 docs). Preflight is
+   deliberately NOT imported yet: it would restyle every page at once, and
+   PR4 (page-by-page migration) is where each page can be re-verified with
+   preflight on. Theme + utilities only keeps the visual baseline identical. */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
 @import './tokens/pokox-dark.css';
+
+/* The site themes via the data-theme attribute on <html>, not a class.
+   This variant lets `dark:` utilities target the dark shell explicitly. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * Tailwind token namespace over the --poko-* source of truth.
+ * `@theme inline` (not plain `@theme`) is load-bearing: it substitutes the
+ * var() reference directly into each utility instead of copying the value
+ * onto :root. That is what keeps runtime theming working — the accent
+ * presets in lib/theme/appearance.ts override --poko-blue on
+ * documentElement at runtime, and every accent utility follows because the
+ * var is resolved on the element, not snapshotted at build time.
+ */
+@theme inline {
+  /* Surfaces */
+  --color-bg: var(--poko-bg);
+  --color-surface: var(--poko-surface);
+  --color-elevated: var(--poko-surface-elevated);
+  --color-surface-hover: var(--poko-surface-hover);
+  /* Strokes and secondary fills */
+  --color-border: var(--poko-border);
+  --color-border-muted: var(--poko-border-muted);
+  --color-border-hover: var(--poko-border-hover);
+  --color-secondary: var(--poko-btn-secondary);
+  --color-secondary-hover: var(--poko-btn-secondary-hover);
+  /* Text */
+  --color-text: var(--poko-text);
+  --color-text-muted: var(--poko-text-muted);
+  --color-text-dim: var(--poko-text-dim);
+  --color-on-accent: var(--poko-text-on-accent);
+  /* Accents — always through the runtime-overridable custom property */
+  --color-accent: var(--poko-blue);
+  --color-accent-hover: var(--poko-blue-hover);
+  --color-accent-track: var(--poko-accent);
+  --color-positive: var(--poko-green);
+  --color-positive-hover: var(--poko-green-hover);
+  --color-gold: var(--poko-gold);
+  --color-danger: var(--poko-danger);
+  --color-brand-red: var(--poko-brand-red);
+  /* Radii */
+  --radius-sm: var(--poko-radius-sm);
+  --radius-md: var(--poko-radius-md);
+  --radius-lg: var(--poko-radius-lg);
+  /* Structural measures (header height, sidebar widths) */
+  --spacing-header: var(--poko-header-h);
+  --spacing-sidebar: var(--poko-sidebar-w);
+  --spacing-sidebar-collapsed: var(--poko-sidebar-collapsed-w);
+  /* Typography — next/font emits --font-body / --font-display on <html> */
+  --font-sans: var(--font-body), 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-title: var(--font-display), 'Space Grotesk', sans-serif;
+}
+
 
 * {
   box-sizing: border-box;
@@ -34,9 +95,8 @@ html[data-legal='1'] .poko-shell-main {
   min-height: 0;
 }
 
-.poko-shell-main {
-  padding-top: var(--poko-header-h);
-}
+/* Main-content offset migrated to Tailwind utilities (OD-1 PR1). The class
+   stays for the auth-pin/studio/legal zero-padding overrides below. */
 
 a {
   color: inherit;
@@ -152,7 +212,7 @@ select {
 
 .poko-btn-blue {
   background: var(--poko-blue);
-  color: #ffffff;
+  color: var(--poko-text-on-accent);
 }
 
 .poko-btn-blue:hover:not(:disabled) {
@@ -161,7 +221,7 @@ select {
 
 .poko-btn-green {
   background: var(--poko-green);
-  color: #ffffff;
+  color: var(--poko-text-on-accent);
 }
 
 .poko-btn-green:hover:not(:disabled) {
@@ -236,90 +296,10 @@ select {
    App Shell (Header + Left Rail + Full-Width Content)
    ============================================================ */
 
-.poko-header {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 50;
-  height: var(--poko-header-h);
-  padding: 0 1rem;
-  background: var(--poko-bg);
-  border-bottom: 1px solid var(--poko-border-muted);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.poko-header-left {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  flex-shrink: 0;
-}
-
-.poko-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.14rem;
-  flex-shrink: 0;
-  padding-right: 0.25rem;
-}
-
-.poko-brand-text {
-  font-weight: 800;
-  font-size: 1rem;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  color: var(--poko-text);
-}
-
-.poko-desktop-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.2rem;
-}
-
-.poko-topnav-link {
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 0.7rem;
-  border-radius: 8px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: var(--poko-text-muted);
-  white-space: nowrap;
-  transition: color 100ms linear, background-color 100ms linear;
-}
-
-.poko-topnav-link:hover {
-  color: var(--poko-text);
-  background: var(--poko-surface-elevated);
-}
-
-.poko-topnav-link.active {
-  color: var(--poko-text);
-  background: var(--poko-btn-secondary);
-}
-
-/* Expanding search & flat header user/currency controls live in header-search.css */
-
-.poko-header-search input::placeholder {
-  color: var(--poko-text-dim);
-}
-
-.poko-header-search input:focus {
-  border-color: var(--poko-blue);
-}
-
-.poko-header-right {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
-}
+/* Header, top-nav, brand, and the ≤960px/≤640px shell breakpoints migrated to
+   Tailwind utilities (OD-1 PR1). The expanding search and flat header
+   user/currency controls live in header-search.css; .poko-icon-btn below is
+   still a shared class used across pages. */
 
 .poko-icon-btn {
   width: 28px;
@@ -341,46 +321,8 @@ select {
   color: var(--poko-text);
 }
 
-.poko-mobile-nav {
-  display: none;
-}
-
-@media (max-width: 960px) {
-  .poko-desktop-nav {
-    display: none;
-  }
-
-  .poko-shell-main {
-    padding-top: calc(var(--poko-header-h) + 50px);
-  }
-
-  .poko-mobile-nav {
-    position: fixed;
-    top: var(--poko-header-h);
-    left: 0;
-    right: 0;
-    z-index: 40;
-    height: 50px;
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    background: var(--poko-surface);
-    border-bottom: 1px solid var(--poko-border);
-  }
-}
-
-@media (max-width: 640px) {
-  .poko-header {
-    padding: 0 0.75rem;
-  }
-
-  .poko-header-search-wrap {
-    display: none;
-  }
-
-  .poko-hide-xs {
-    display: none;
-  }
-}
+/* Mobile nav strip, the ≤960px shell offsets, and the ≤640px header
+   compression migrated to Tailwind utilities (OD-1 PR1). */
 
 /* ============================================================
    Page Container (Full-Width Desktop Feel)
@@ -684,12 +626,12 @@ select {
   width: 100%;
   height: 100%;
   background:
-    radial-gradient(ellipse at 50% 45%, rgba(51, 95, 255, 0.14) 0%, transparent 65%),
-    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(145deg, #1a2130, #11151e);
+    radial-gradient(ellipse at 50% 45%, var(--poko-artwork-glow) 0%, transparent 65%),
+    linear-gradient(var(--poko-artwork-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--poko-artwork-grid) 1px, transparent 1px),
+    linear-gradient(145deg, var(--poko-artwork-gradient-a), var(--poko-artwork-gradient-b));
   background-size: auto, 32px 32px, 32px 32px, auto;
-  color: rgba(255, 255, 255, 0.42);
+  color: var(--poko-artwork-text);
   font-family: var(--font-display), var(--font-body), sans-serif;
   font-size: clamp(1.5rem, 3.2vw, 2.6rem);
   font-weight: 800;
@@ -718,66 +660,7 @@ select {
   text-overflow: ellipsis;
 }
 
-/* Carousels */
-.carousel-section {
-  display: flex;
-  flex-direction: column;
-}
-
-.carousel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-}
-
-.carousel-header h2 {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.carousel-arrows {
-  display: flex;
-  gap: 0.35rem;
-}
-
-.carousel-arrow {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 1px solid var(--poko-border);
-  background: var(--poko-surface);
-  color: var(--poko-text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.carousel-arrow:hover {
-  border-color: var(--poko-border-hover);
-  background: var(--poko-surface-elevated);
-}
-
-.carousel-scroller {
-  display: flex;
-  gap: 1rem;
-  overflow-x: auto;
-  scroll-behavior: smooth;
-  padding-bottom: 0.35rem;
-  scrollbar-width: none;
-}
-
-.carousel-scroller::-webkit-scrollbar {
-  display: none;
-}
-
-.carousel-scroller>* {
-  flex: 0 0 270px;
-}
+/* Carousels migrated to Tailwind utilities (OD-1 PR1). */
 
 /* Empty state card */
 .poko-empty-state {
@@ -1757,7 +1640,7 @@ select {
 .poko-icon-btn:focus-visible,
 .poko-tab:focus-visible,
 .creator-quick-card:focus-visible {
-  outline: 2px solid rgba(51, 95, 255, 0.78);
+  outline: 2px solid var(--poko-focus-ring);
   outline-offset: 2px;
 }
 
@@ -1765,7 +1648,7 @@ select {
 .poko-select:focus-visible {
   outline: none;
   border-color: var(--poko-blue);
-  box-shadow: 0 0 0 2px rgba(51, 95, 255, 0.24);
+  box-shadow: 0 0 0 2px var(--poko-focus-ring-soft);
 }
 
 .poko-icon-btn {
@@ -1811,8 +1694,8 @@ select {
 }
 
 .poko-scope-option[aria-checked='true'] {
-  background: rgba(51, 95, 255, 0.08);
-  border-color: rgba(51, 95, 255, 0.45);
+  background: var(--poko-accent-soft);
+  border-color: var(--poko-accent-border);
 }
 
 .poko-scope-check {
@@ -1822,7 +1705,7 @@ select {
   border-radius: 5px;
   border: 1.5px solid var(--poko-border-hover);
   background: var(--poko-bg);
-  color: #fff;
+  color: var(--poko-text-on-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2023,50 +1906,9 @@ html[data-studio='1'] .poko-footer {
   letter-spacing: -0.01em;
 }
 
-.like-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  height: 26px;
-  padding: 0 0.55rem;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(18, 18, 21, 0.8);
-  color: #f7f7f8;
-  font-size: 0.74rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  cursor: pointer;
-  backdrop-filter: blur(6px);
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.like-badge:hover {
-  border-color: rgba(255, 255, 255, 0.28);
-  background: rgba(18, 18, 21, 0.92);
-}
-
-.like-badge:focus-visible {
-  outline: 2px solid var(--poko-accent);
-  outline-offset: 2px;
-}
-
-.like-badge svg {
-  color: var(--poko-green);
-}
-
-.like-badge-pending {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-.game-tile-thumb .like-badge {
-  position: absolute;
-  left: 0.5rem;
-  bottom: 0.5rem;
-  z-index: 2;
-}
+/* Like-badge styling migrated to Tailwind utilities in LikeBadge.tsx (OD-1
+   PR1); the --poko-badge-* tokens hold the dark-scrim overlay colors. The
+   detail-actions override below stays until the game-detail page lands. */
 
 .detail-secondary-actions .like-badge {
   height: 38px;
@@ -2088,7 +1930,7 @@ html[data-studio='1'] .poko-footer {
 .poko-btn-cream {
   background: var(--poko-blue);
   border-color: transparent;
-  color: #ffffff;
+  color: var(--poko-text-on-accent);
 }
 
 .poko-btn-cream:hover:not(:disabled) {
@@ -2119,66 +1961,10 @@ html[data-studio='1'] .poko-footer {
   color: var(--poko-text-muted);
 }
 
-/* Carousel responsive card sizing */
-.carousel-scroller > * {
-  flex: 0 0 clamp(220px, 22vw, 290px);
-}
+/* Carousel card sizing migrated to Tailwind utilities (OD-1 PR1). */
 
-/* Shared empty state (EmptyState component) */
-.poko-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.7rem;
-  padding: clamp(2rem, 6vw, 3.5rem) 1.25rem;
-  border: 1px dashed var(--poko-border);
-  border-radius: 16px;
-  background: var(--poko-surface);
-  text-align: center;
-}
-.poko-empty-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  background: var(--poko-surface-elevated);
-  border: 1px solid var(--poko-border);
-  color: var(--poko-text-muted);
-}
-.poko-empty h2 {
-  margin: 0;
-  font-size: 1.15rem;
-  color: var(--poko-text);
-}
-.poko-empty p {
-  margin: 0;
-  max-width: 44ch;
-  font-size: 0.85rem;
-  line-height: 1.6;
-  color: var(--poko-text-muted);
-}
-.poko-empty .poko-btn {
-  margin-top: 0.3rem;
-}
-.poko-empty--panel {
-  padding: 1rem 0.9rem;
-  gap: 0.45rem;
-  border: none;
-  background: transparent;
-  border-radius: 0;
-}
-.poko-empty--panel .poko-empty-icon {
-  width: 32px;
-  height: 32px;
-}
-.poko-empty--panel h2 {
-  font-size: 0.875rem;
-}
-.poko-empty--panel p {
-  font-size: 0.75rem;
-}
+/* Shared empty state migrated to Tailwind utilities in EmptyState.tsx
+   (OD-1 PR1). */
 
 /* Skip-to-content: hidden until keyboard-focused (parity gap — Roblox ships
    the same affordance in its shell). */

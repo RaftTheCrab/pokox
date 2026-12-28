@@ -1,32 +1,8 @@
-/* Persistent collapsible sidebar (clean single-source-of-truth rules) */
-.poko-sidebar {
-  position: fixed;
-  left: 0;
-  top: var(--poko-header-h);
-  bottom: 0;
-  width: var(--poko-sidebar-w);
-  z-index: 40;
-  display: none;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.12rem;
-  padding: 0.65rem 0.55rem;
-  background: var(--poko-bg);
-  border-right: 1px solid var(--poko-border-muted);
-  transition: width 0.15s ease;
-}
-
-@media (min-width: 1024px) {
-  .poko-sidebar {
-    display: flex;
-  }
-}
-
-.poko-sidebar.collapsed {
-  width: var(--poko-sidebar-collapsed-w);
-  align-items: center;
-  padding: 0.75rem 0.45rem;
-}
+/* Persistent collapsible sidebar. The container's own styling (positioning,
+   widths, padding, collapse state) migrated to Tailwind utilities in
+   SidebarNav.tsx (OD-1 PR1); the item/collapsed descendant rules below stay
+   here and key off the poko-sidebar / collapsed state hooks until the shell
+   rework (PR3). */
 
 .poko-sidebar-toggle {
   align-self: flex-end;
