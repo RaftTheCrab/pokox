@@ -1,32 +1,7 @@
-/* Persistent collapsible sidebar. The container's own styling (positioning,
-   widths, padding, collapse state) migrated to Tailwind utilities in
-   SidebarNav.tsx (OD-1 PR1); the item/collapsed descendant rules below stay
-   here and key off the poko-sidebar / collapsed state hooks until the shell
-   rework (PR3). */
-
-.poko-sidebar-toggle {
-  align-self: flex-end;
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: var(--poko-radius-sm);
-  background: transparent;
-  color: var(--poko-text-muted);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 0.4rem;
-}
-
-.poko-sidebar.collapsed .poko-sidebar-toggle {
-  align-self: center;
-}
-
-.poko-sidebar-toggle:hover {
-  background: var(--poko-surface-elevated);
-  color: var(--poko-text);
-}
+/* Persistent collapsible sidebar + ≤960px navigation drawer (OD-1 PR3). The
+   container's own styling (positioning, widths, padding, collapse state) lives
+   in SidebarNav.tsx as Tailwind utilities; the item/drawer descendant rules
+   here key off the poko-sidebar / collapsed / drawer state hooks. */
 
 .poko-sidebar-profile-link {
   transition: background-color 120ms ease;
@@ -95,8 +70,77 @@
   margin: 0.5rem 0.4rem;
 }
 
-/* Shell content offset follows the sidebar */
-@media (min-width: 1024px) {
+/* Drawer hamburger in the top bar: hidden ≥961px (persistent sidebar is the
+   nav there), shown ≤960px. Unlayered CSS so it survives the cascade against
+   .poko-icon-btn's display. */
+.poko-drawer-trigger {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .poko-drawer-trigger {
+    display: inline-flex;
+  }
+}
+
+/* ≤960px navigation drawer — the slide-in replacement for the old bottom nav
+   strip. Scrim sits below the fixed header (z-40 vs z-50) so the top bar stays
+   interactive while the drawer is open; the drawer itself slides from under
+   the header edge. */
+.poko-drawer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--poko-scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.poko-drawer-scrim.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.poko-drawer {
+  position: fixed;
+  top: var(--poko-header-h);
+  bottom: 0;
+  left: 0;
+  z-index: 46;
+  width: min(300px, 85vw);
+  background: var(--poko-bg);
+  border-right: 1px solid var(--poko-border);
+  padding: 0.75rem 0.65rem;
+  overflow-y: auto;
+  transform: translateX(-100%);
+  /* visibility keeps the closed drawer out of the tab order entirely. */
+  visibility: hidden;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 200ms;
+}
+
+.poko-drawer.open {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (max-width: 640px) {
+  .poko-drawer {
+    top: var(--poko-header-h-compact);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poko-drawer,
+  .poko-drawer-scrim {
+    transition: none;
+  }
+}
+
+/* Shell content offset follows the sidebar (≥961px — below that the drawer
+   replaces the persistent rail, so content is full-width). */
+@media (min-width: 961px) {
   .poko-shell-main {
     padding-left: var(--poko-sidebar-w);
     transition: padding-left 0.15s ease;
@@ -233,7 +277,7 @@ html[data-studio='1'] .poko-footer {
   background: var(--poko-surface-hover);
   border: 1px solid var(--poko-border-muted);
   border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--poko-elevation-popover);
   padding: 0.35rem;
   z-index: 70;
 }
@@ -278,7 +322,7 @@ html[data-studio='1'] .poko-footer {
   background: var(--poko-surface-hover);
   border: 1px solid var(--poko-border-muted);
   border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--poko-elevation-popover);
   padding: 0.35rem;
   z-index: 60;
 }

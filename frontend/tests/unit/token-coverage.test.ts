@@ -36,14 +36,6 @@ const ALLOWED: Record<string, string[]> = {
     'rgba(255, 255, 255, 0.05)', // skeleton shimmer highlight (PR4)
     'rgba(0, 0, 0, 0.4)', // popover shadow (PR4)
   ],
-  'sidebar-od2.css': [
-    'rgba(0, 0, 0, 0.4)', // account-switcher popover shadow (PR3 shell rework)
-  ],
-  'header-search.css': [
-    'rgba(208, 217, 251, 0.08)', // search input fill (PR3 shell rework)
-    'rgba(208, 217, 251, 0.12)', // search input focused fill (PR3 shell rework)
-    'rgba(0, 0, 0, 0.4)', // dropdown shadow (PR3 shell rework)
-  ],
   'avatar-editor.css': [
     '#242938', // editor canvas gradient stops (PR4)
     '#16181f',
