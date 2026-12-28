@@ -25,19 +25,21 @@ export function GameCarousel({
   };
 
   return (
-    <section className="carousel-section" aria-label={title}>
-      <div className="carousel-header">
-        <h2>{title}</h2>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+    // Styling migrated to Tailwind utilities (OD-1 PR1); the .carousel-*
+    // classes were removed from globals.css.
+    <section className="flex flex-col" aria-label={title}>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="m-0 text-[1.25rem] font-bold tracking-[-0.01em]">{title}</h2>
+        <div className="flex items-center gap-[0.65rem]">
           {seeAllHref && (
             <Link href={seeAllHref} className="poko-section-link">
               See all
             </Link>
           )}
-          <div className="carousel-arrows">
+          <div className="flex gap-[0.35rem]">
             <button
               type="button"
-              className="carousel-arrow"
+              className="inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-text transition-[border-color,background-color] hover:border-border-hover hover:bg-elevated"
               aria-label={`Scroll ${title} left`}
               onClick={() => scroll(-1)}
             >
@@ -47,7 +49,7 @@ export function GameCarousel({
             </button>
             <button
               type="button"
-              className="carousel-arrow"
+              className="inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-text transition-[border-color,background-color] hover:border-border-hover hover:bg-elevated"
               aria-label={`Scroll ${title} right`}
               onClick={() => scroll(1)}
             >
@@ -58,9 +60,16 @@ export function GameCarousel({
           </div>
         </div>
       </div>
-      <div className="carousel-scroller" ref={scroller}>
+      <div
+        className="flex gap-4 overflow-x-auto pb-[0.35rem] [scroll-behavior:smooth] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        ref={scroller}
+      >
         {games.map((game) => (
-          <GameCard key={game.word} game={game} />
+          // Fixed flex basis per card, ported from the old
+          // `.carousel-scroller > *` rule (the later clamp() rule won).
+          <div key={game.word} className="shrink-0 grow-0 basis-[clamp(220px,22vw,290px)]">
+            <GameCard game={game} />
+          </div>
         ))}
       </div>
     </section>

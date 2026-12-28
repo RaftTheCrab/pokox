@@ -181,21 +181,28 @@ export function Navbar() {
 
   return (
     <>
-      <header className="poko-header">
-        <div className="poko-header-left">
-          <Link href="/home" aria-label="PokoX home" className="poko-brand">
+      {/* Shell styling migrated to Tailwind utilities (OD-1 PR1); the search
+          dropdown and panels stay in header-search.css until the shell rework
+          (PR3). Responsive breakpoints: 960px nav switch, 640px compression. */}
+      <header className="fixed inset-x-0 top-0 z-50 flex h-header items-center justify-between gap-3 bg-bg px-4 max-[960px]:max-[640px]:px-3 border-b border-border-muted max-[640px]:px-3">
+        <div className="flex shrink-0 items-center gap-4">
+          <Link href="/home" aria-label="PokoX home" className="inline-flex shrink-0 items-center gap-[0.14rem] pr-1">
             <img src="/images/branding/pokox-logo.svg" alt="P" width={22} height={22} style={{ display: 'block', marginTop: -1 }} />
-            <span className="poko-brand-text">OKOX</span>
+            <span className="text-base font-extrabold leading-none tracking-[0.04em] text-text">OKOX</span>
           </Link>
 
-          <nav aria-label="Primary" className="poko-desktop-nav">
+          <nav aria-label="Primary" className="flex items-center gap-[0.2rem] max-[960px]:hidden">
             {TOP_NAV_ITEMS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={active ? 'poko-topnav-link active' : 'poko-topnav-link'}
+                  className={`inline-flex h-8 items-center whitespace-nowrap rounded-md px-[0.7rem] text-[0.9rem] font-medium transition-[color,background-color] duration-[100ms] ease-[ease] ${
+                    active
+                      ? 'bg-secondary text-text'
+                      : 'text-text-muted hover:bg-elevated hover:text-text'
+                  }`}
                 >
                   {item.label}
                 </Link>
@@ -207,7 +214,7 @@ export function Navbar() {
         {/* Expanding scoped search bar */}
         <div
           ref={searchWrapRef}
-          className={`poko-header-search-wrap ${searchOpen ? 'focused' : ''}`}
+          className={`poko-header-search-wrap max-[640px]:hidden ${searchOpen ? 'focused' : ''}`}
         >
           <form
             action="/games"
@@ -225,7 +232,7 @@ export function Navbar() {
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
-              style={{ position: 'absolute', left: '0.65rem', opacity: 0.65, pointerEvents: 'none' }}
+              className="pointer-events-none absolute left-[0.65rem] opacity-65"
             >
               <circle cx="11" cy="11" r="7" />
               <path d="m20 20-3.5-3.5" />
@@ -269,8 +276,7 @@ export function Navbar() {
                         alt=""
                         width={13}
                         height={13}
-                        className="poko-icon-img"
-                        style={{ opacity: 0.65 }}
+                        className="poko-icon-img opacity-65"
                       />
                       <span className="poko-search-query">{item.label}</span>
                       <span className="poko-search-scope">{item.scope}</span>
@@ -287,7 +293,7 @@ export function Navbar() {
                       className="poko-search-option"
                       onClick={() => setSearchOpen(false)}
                     >
-                      <span style={{ fontWeight: 600, color: 'var(--poko-text)' }}>{item.label}</span>
+                      <span className="font-semibold text-text">{item.label}</span>
                     </Link>
                   ))}
                 </>
@@ -296,7 +302,7 @@ export function Navbar() {
           )}
         </div>
 
-        <div ref={rightWrapRef} className="poko-header-right">
+        <div ref={rightWrapRef} className="flex shrink-0 items-center gap-1">
           {username ? (
             <Link
               href={`/users/${encodeURIComponent(username)}`}
@@ -315,12 +321,12 @@ export function Navbar() {
                 legRColor={avatarColors.legR}
                 size={22}
               />
-              <span className="poko-hide-xs">{username}</span>
+              <span className="max-[640px]:hidden">{username}</span>
             </Link>
           ) : null}
 
           {username && (
-            <div style={{ position: 'relative' }}>
+            <div className="relative">
               <button
                 type="button"
                 aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
@@ -361,8 +367,7 @@ export function Navbar() {
                       .catch(() => {});
                   }
                 }}
-                className="poko-icon-btn"
-                style={{ position: 'relative' }}
+                className="poko-icon-btn relative"
               >
                 <svg
                   width={16}
@@ -381,21 +386,7 @@ export function Navbar() {
                 {unreadCount > 0 && (
                   <span
                     aria-hidden="true"
-                    style={{
-                      position: 'absolute',
-                      top: 2,
-                      right: 2,
-                      minWidth: 15,
-                      height: 15,
-                      padding: '0 4px',
-                      borderRadius: 999,
-                      background: 'var(--poko-brand-red)',
-                      color: '#fff',
-                      fontSize: '0.625rem',
-                      fontWeight: 700,
-                      lineHeight: '15px',
-                      textAlign: 'center',
-                    }}
+                    className="absolute right-[2px] top-[2px] h-[15px] min-w-[15px] rounded-full bg-brand-red px-1 text-center text-[0.625rem] font-bold leading-[15px] text-on-accent"
                   >
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </span>
@@ -415,9 +406,9 @@ export function Navbar() {
                       {...notificationsEmptyState()}
                     />
                   ) : (
-                    <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    <ul className="m-0 flex list-none flex-col gap-[0.35rem] p-0">
                       {notifications.map((n) => (
-                        <li key={n.id} style={{ fontSize: '0.8125rem', color: 'var(--poko-text)', lineHeight: 1.35 }}>
+                        <li key={n.id} className="text-[0.8125rem] leading-[1.35] text-text">
                           {n.type === 'friend'
                             ? `${n.payload.actor ?? 'Someone'} added you as a friend.`
                             : `${n.payload.actor ?? 'Someone'} favorited ${n.payload.title ?? n.payload.game ?? 'your world'}.`}
@@ -430,7 +421,7 @@ export function Navbar() {
             </div>
           )}
 
-          <div style={{ position: 'relative' }}>
+          <div className="relative">
             <button
               type="button"
               title={balance === null ? 'Sign in to see your Pokoins' : 'Pokoins Balance'}
@@ -495,25 +486,26 @@ export function Navbar() {
         </div>
       </header>
 
-      <nav aria-label="Mobile" className="poko-mobile-nav">
+      {/* ≤960px: the desktop nav hides and the 5-item strip rides under the
+          fixed header. Migrated to Tailwind utilities (OD-1 PR1). */}
+      <nav aria-label="Mobile" className="fixed inset-x-0 top-header z-40 hidden h-[50px] grid-cols-5 border-b border-border bg-surface max-[960px]:grid">
         {MOBILE_NAV_ITEMS.map((item) => {
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
             <Link
               key={item.href}
               href={item.href}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 3,
-                fontSize: '0.6875rem',
-                fontWeight: 600,
-                color: active ? 'var(--poko-text)' : 'var(--poko-text-muted)',
-              }}
+              className={`flex flex-col items-center justify-center gap-[3px] text-[0.6875rem] font-semibold ${
+                active ? 'text-text' : 'text-text-muted'
+              }`}
             >
-              <img src={item.icon} alt="" width={18} height={18} className="poko-icon-img" style={{ opacity: active ? 1 : 0.7 }} />
+              <img
+                src={item.icon}
+                alt=""
+                width={18}
+                height={18}
+                className={`poko-icon-img ${active ? 'opacity-100' : 'opacity-70'}`}
+              />
               <span>{item.label}</span>
             </Link>
           );

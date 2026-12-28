@@ -203,32 +203,30 @@ export function SidebarNav() {
 
   return (
     <>
-      <nav aria-label="Portal" className={`poko-sidebar ${expanded ? 'expanded' : 'collapsed'}`}>
+      {/* Container styling migrated to Tailwind utilities (OD-1 PR1). The
+          poko-sidebar / collapsed classes stay as state hooks for the item
+          rules in sidebar-od2.css (kept until the PR3 shell rework). */}
+      <nav
+        aria-label="Portal"
+        className={`poko-sidebar fixed bottom-0 left-0 top-header z-40 hidden min-[1024px]:flex flex-col gap-[0.12rem] border-r border-border-muted bg-bg transition-[width] duration-[150ms] ease-[ease] ${
+          expanded
+            ? 'w-sidebar items-stretch px-[0.55rem] py-[0.65rem]'
+            : 'w-sidebar-collapsed items-center px-[0.45rem] py-[0.75rem]'
+        } ${expanded ? 'expanded' : 'collapsed'}`}
+      >
         {/* Profile header with centered-modal account switcher chevron */}
         <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: expanded ? 'space-between' : 'center',
-            gap: '0.5rem',
-            padding: expanded ? '0.45rem 0.35rem 0.8rem' : '0.35rem 0 0.7rem',
-            marginBottom: '0.2rem',
-          }}
+          className={`mb-[0.2rem] flex items-center gap-2 ${
+            expanded ? 'justify-between px-[0.35rem] pt-[0.45rem] pb-[0.8rem]' : 'justify-center pt-[0.35rem] pb-[0.7rem]'
+          }`}
         >
           <Link
             href={username ? '/app' : '/login'}
             title={username ?? 'Sign in'}
-            className="poko-sidebar-profile-link"
+            className="poko-sidebar-profile-link flex min-w-0 items-center gap-[0.65rem] rounded-[10px] no-underline text-text"
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.65rem',
-              minWidth: 0,
               flex: expanded ? 1 : undefined,
               padding: expanded ? '0.35rem 0.45rem' : '0.2rem',
-              borderRadius: 10,
-              textDecoration: 'none',
-              color: 'var(--poko-text)',
             }}
           >
             <PokoHeadshot

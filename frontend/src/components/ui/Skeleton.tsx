@@ -70,17 +70,18 @@ export function SkeletonRows({
   label?: string;
 }) {
   return (
+    // Rows/banner wrappers migrated to Tailwind utilities (OD-1 PR1); the
+    // .skeleton classes and their reduced-motion CSS contract are untouched.
     <section
-      className="poko-card"
+      className="poko-card overflow-hidden rounded-md"
       aria-busy="true"
       aria-label={label}
-      style={{ overflow: 'hidden', borderRadius: 8 }}
     >
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="settings-row">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, minWidth: 0 }}>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             {withAvatar && <Skeleton variant="block" width={40} height={40} radius={20} />}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: 1, maxWidth: 300 }}>
+            <div className="flex max-w-[300px] flex-1 flex-col gap-[7px]">
               <Skeleton variant="block" width={i === 0 ? '48%' : i % 2 === 1 ? '62%' : '42%'} height={13} />
               <Skeleton variant="block" width={i === 0 ? '72%' : '56%'} height={11} />
             </div>
@@ -104,27 +105,16 @@ export function SkeletonCards({
     <div
       aria-busy="true"
       aria-label={label}
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-        gap: '0.9rem',
-      }}
+      className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-[0.9rem]"
     >
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={i}
-          className="poko-card"
-          style={{
-            borderRadius: 8,
-            padding: '1rem 1.15rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.65rem',
-          }}
+          className="poko-card flex flex-col gap-[0.65rem] rounded-md px-[1.15rem] py-4"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+          <div className="flex items-center gap-[0.7rem]">
             <Skeleton variant="block" width={40} height={40} radius={10} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
+            <div className="flex flex-1 flex-col gap-1.5">
               <Skeleton variant="block" width="70%" height={13} />
               <Skeleton variant="block" width="45%" height={10} />
             </div>
@@ -141,20 +131,11 @@ export function SkeletonCards({
 export function SkeletonBanner({ label = 'Loading' }: { label?: string }) {
   return (
     <section
-      className="poko-card"
+      className="poko-card flex flex-wrap items-center justify-between gap-4 rounded-[14px] p-6"
       aria-busy="true"
       aria-label={label}
-      style={{
-        borderRadius: 14,
-        padding: '1.5rem',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '1rem',
-        flexWrap: 'wrap',
-      }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minWidth: 200 }}>
+      <div className="flex min-w-[200px] flex-1 flex-col gap-2">
         <Skeleton variant="block" width="38%" height={16} />
         <Skeleton variant="block" width="68%" height={12} />
       </div>
