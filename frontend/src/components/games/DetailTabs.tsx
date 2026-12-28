@@ -17,6 +17,15 @@ interface DetailTabsProps {
   serversNote: string;
 }
 
+const TAB_BASE =
+  'min-h-[38px] cursor-pointer border-b-2 border-transparent bg-transparent px-4 py-2 text-[0.9rem] font-semibold text-text-muted transition-colors hover:text-text';
+const TAB_ACTIVE = 'border-accent font-bold text-text';
+
+/**
+ * About/Store/Servers tab set for the game-detail page. The info rows ride
+ * the .detail-info-list/.detail-info-row primitives in globals.css; the rest
+ * is Tailwind utilities over the PR1 tokens.
+ */
 export function DetailTabs({
   creator,
   serverSize,
@@ -30,15 +39,15 @@ export function DetailTabs({
   const [tab, setTab] = useState<Tab>('About');
 
   return (
-    <section className="detail-tabs" aria-label="Experience details" style={{ marginTop: '1.75rem' }}>
-      <div className="detail-tab-list" role="tablist">
+    <section aria-label="Experience details" className="mt-7 flex w-full min-w-0 flex-col gap-4">
+      <div className="flex gap-1 border-b border-border" role="tablist">
         {TABS.map((t) => (
           <button
             key={t}
             type="button"
             role="tab"
             aria-selected={tab === t}
-            className={tab === t ? 'detail-tab active' : 'detail-tab'}
+            className={`${TAB_BASE} ${tab === t ? TAB_ACTIVE : ''}`}
             onClick={() => setTab(t)}
           >
             {t}
@@ -47,15 +56,15 @@ export function DetailTabs({
       </div>
 
       {tab === 'About' && (
-        <div className="detail-tab-panel" role="tabpanel" aria-label="About" style={{ gap: '1.5rem' }}>
-          <div>
-            <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.1rem', fontWeight: 700 }}>Description</h2>
-            <p className="about-desc" style={{ color: 'var(--poko-text-muted)' }}>{description}</p>
+        <div className="flex w-full min-w-0 flex-col gap-6" role="tabpanel" aria-label="About">
+          <div className="min-w-0">
+            <h2 className="mb-2 text-[1.1rem] font-bold">Description</h2>
+            <p className="m-0 text-[0.9rem] leading-[1.55] text-text-muted">{description}</p>
           </div>
 
-          <div style={{ width: '100%' }}>
-            <h2 style={{ margin: '0 0 0.6rem', fontSize: '1.1rem', fontWeight: 700 }}>Information</h2>
-            <dl className="detail-info-list" style={{ margin: 0 }}>
+          <div className="w-full min-w-0">
+            <h2 className="mb-2.5 text-[1.1rem] font-bold">Information</h2>
+            <dl className="detail-info-list m-0">
               <div className="detail-info-row">
                 <dt>Developer</dt>
                 <dd>{creator}</dd>
@@ -88,24 +97,10 @@ export function DetailTabs({
       )}
 
       {tab === 'Store' && (
-        <div className="detail-tab-panel" role="tabpanel" aria-label="Store">
-          <div
-            className="poko-card"
-            style={{
-              width: '100%',
-              borderRadius: 12,
-              padding: '1.5rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '0.75rem',
-            }}
-          >
-            <p className="servers-sub" style={{ margin: 0 }}>
-              No passes yet.
-            </p>
-            <Link href="/store" className="poko-btn poko-btn-ghost" style={{ height: 34 }}>
+        <div className="flex w-full min-w-0 flex-col" role="tabpanel" aria-label="Store">
+          <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-border-muted bg-surface p-6">
+            <p className="m-0 text-[0.86rem] text-text-muted">No passes yet.</p>
+            <Link href="/store" className="poko-btn poko-btn-ghost">
               Browse Marketplace
             </Link>
           </div>
@@ -113,22 +108,10 @@ export function DetailTabs({
       )}
 
       {tab === 'Servers' && (
-        <div className="detail-tab-panel" role="tabpanel" aria-label="Servers">
-          <div
-            className="poko-card"
-            style={{
-              width: '100%',
-              borderRadius: 12,
-              padding: '1.5rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.25rem',
-            }}
-          >
-            <p className="servers-note" style={{ margin: 0 }}>{serversNote}</p>
-            <p className="servers-sub" style={{ margin: 0 }}>
-              No active servers right now.
-            </p>
+        <div className="flex w-full min-w-0 flex-col" role="tabpanel" aria-label="Servers">
+          <div className="flex w-full flex-col gap-1 rounded-lg border border-border-muted bg-surface p-6">
+            <p className="m-0 text-[0.86rem] text-text">{serversNote}</p>
+            <p className="m-0 text-[0.8rem] text-text-muted">No active servers right now.</p>
           </div>
         </div>
       )}
