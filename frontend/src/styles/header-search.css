@@ -32,7 +32,7 @@
   padding: 0 0.85rem 0 2rem;
   border-radius: 8px;
   border: 1px solid var(--poko-border);
-  background: rgba(208, 217, 251, 0.08);
+  background: var(--poko-field-bg);
   color: var(--poko-text);
   font-size: 0.875rem;
   outline: none;
@@ -41,7 +41,7 @@
 
 .poko-header-search input:focus {
   border-color: var(--poko-border-hover);
-  background: rgba(208, 217, 251, 0.12);
+  background: var(--poko-field-bg-focus);
 }
 
 /* Moved from globals.css (OD-1 PR1 shell migration): placeholder tint for the
@@ -58,7 +58,7 @@
   background: var(--poko-surface-hover);
   border: 1px solid var(--poko-border-muted);
   border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--poko-elevation-popover);
   padding: 0.35rem;
   z-index: 80;
   display: flex;

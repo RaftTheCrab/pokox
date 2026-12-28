@@ -5,9 +5,9 @@ import { usePathname } from 'next/navigation';
 import { SocialLinks } from '@/components/layout/SocialLinks';
 import { isLegalRoute } from '@/lib/legal/routes';
 
-// Styling migrated to Tailwind utilities (OD-1 PR1). The .poko-footer* classes
-// stay in globals.css only for the Creator Hub and Legal Center shells, which
-// render their own footers until the shell rework (PR3) migrates them.
+// Styling on Tailwind utilities (OD-1 PR1/PR3). The .poko-footer* classes in
+// globals.css remain for the Creator Hub and Legal Center shells, which render
+// their own in-workspace footers.
 export function Footer() {
   const pathname = usePathname();
   if (pathname === '/login' || pathname.startsWith('/app/studio') || isLegalRoute(pathname)) {
@@ -25,7 +25,7 @@ export function Footer() {
   ];
 
   return (
-    <footer className="relative z-[2] mt-auto border-t border-border-muted bg-bg px-[clamp(1rem,2vw,1.5rem)] pt-[0.45rem] pb-[3.25rem]">
+    <footer className="relative z-[2] mt-auto border-t border-border-muted bg-bg px-[clamp(1rem,2vw,1.5rem)] pt-[0.45rem] pb-[1rem] min-[1024px]:pb-[3.25rem]">
       <div className="flex w-full min-h-[28px] flex-row flex-wrap items-center justify-between gap-x-[1.25rem] gap-y-2">
         <div className="flex flex-wrap items-center gap-x-[0.9rem] gap-y-1 text-[0.72rem] font-medium text-text-muted">
           {footerLinks.map((link) => (

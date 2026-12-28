@@ -297,9 +297,20 @@ select {
    ============================================================ */
 
 /* Header, top-nav, brand, and the ≤960px/≤640px shell breakpoints migrated to
-   Tailwind utilities (OD-1 PR1). The expanding search and flat header
-   user/currency controls live in header-search.css; .poko-icon-btn below is
-   still a shared class used across pages. */
+   Tailwind utilities (OD-1 PR1, drawer swap in PR3). The expanding search and
+   flat header user/currency controls live in header-search.css; .poko-icon-btn
+   below is still a shared class used across pages. */
+
+/* Keyboard focus must never land under the fixed header (WCAG 2.4.11):
+   in-page anchor jumps clear the 40px top bar (or the 2-row compact header). */
+html {
+  scroll-padding-top: calc(var(--poko-header-h) + 12px);
+}
+
+/* Navigation drawer open: lock body scroll behind the scrim. */
+html[data-drawer='open'] {
+  overflow: hidden;
+}
 
 .poko-icon-btn {
   width: 28px;

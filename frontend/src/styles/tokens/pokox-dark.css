@@ -71,6 +71,8 @@
   --poko-text: #202227;
   --poko-text-muted: #4b5563;
   --poko-text-dim: #6b7280;
+  --poko-field-bg: rgba(32, 34, 39, 0.05);
+  --poko-field-bg-focus: rgba(32, 34, 39, 0.09);
   --poko-green: #0c8a56;
   --poko-green-hover: #0a7448;
   --poko-danger: #c62828;

@@ -2,28 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { PokoHeadshot } from '@/components/portal/PokoHeadshot';
 import { hydrateAppearance } from '@/lib/theme/appearance';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { notificationsEmptyState } from '@/lib/ui/empty-states';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { isLegalRoute } from '@/lib/legal/routes';
-
-const TOP_NAV_ITEMS = [
-  { href: '/games', label: 'Discover' },
-  { href: '/store', label: 'Marketplace' },
-  { href: '/app/studio', label: 'Create' },
-  { href: '/app/wallet', label: 'Pokoins' },
-];
-
-const MOBILE_NAV_ITEMS = [
-  { href: '/home', label: 'Home', icon: '/icons/poko/ui/home.png' },
-  { href: '/games', label: 'Discover', icon: '/icons/poko/ui/discover.png' },
-  { href: '/store', label: 'Store', icon: '/icons/poko/ui/marketplace.png' },
-  { href: '/avatar', label: 'Avatar', icon: '/icons/poko/ui/avatar.png' },
-  { href: '/social', label: 'Friends', icon: '/icons/poko/ui/friends.png' },
-];
+import { toggleDrawer, subscribeDrawer, isDrawerOpen } from '@/lib/shell/drawer';
+import { TOP_NAV_ITEMS } from '@/lib/shell/nav-items';
 
 const QUICK_SEARCH_LINKS = [
   { label: 'Discover', href: '/games' },
@@ -70,6 +57,9 @@ export function Navbar() {
   const [searchMatches, setSearchMatches] = useState<Array<{ word: string; title: string; category: string }>>([]);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const rightWrapRef = useRef<HTMLDivElement | null>(null);
+  // The ≤960px drawer lives in SidebarNav; this flag only drives the
+  // hamburger's aria-expanded state.
+  const drawerOpen = useSyncExternalStore(subscribeDrawer, isDrawerOpen, () => false);
 
   const refreshState = useCallback(() => {
     // The badge rides the same per-component fetch + pokox-state-changed
@@ -181,11 +171,40 @@ export function Navbar() {
 
   return (
     <>
-      {/* Shell styling migrated to Tailwind utilities (OD-1 PR1); the search
-          dropdown and panels stay in header-search.css until the shell rework
-          (PR3). Responsive breakpoints: 960px nav switch, 640px compression. */}
-      <header className="fixed inset-x-0 top-0 z-50 flex h-header items-center justify-between gap-3 bg-bg px-4 max-[960px]:max-[640px]:px-3 border-b border-border-muted max-[640px]:px-3">
-        <div className="flex shrink-0 items-center gap-4">
+      {/* Shell styling on Tailwind utilities (OD-1 PR1/PR3); the search
+          dropdown and panels stay in header-search.css. Breakpoints: 960px
+          drawer switch, 640px two-row compression (utilities row + links row,
+          per the Roblox 390px reference). */}
+      <header className="fixed inset-x-0 top-0 z-50 flex h-header flex-wrap items-center justify-between gap-3 bg-bg px-4 max-[640px]:h-[var(--poko-header-h-compact)] max-[640px]:px-3 border-b border-border-muted">
+        <div className="flex shrink-0 items-center gap-2">
+          {/* Drawer trigger (≤960px): the bottom strip it replaces was the
+              only nav here; the drawer in SidebarNav takes over. Display
+              toggling lives in sidebar-od2.css because the unlayered
+              .poko-icon-btn rule would beat a display utility. */}
+          <button
+            type="button"
+            className="poko-icon-btn poko-drawer-trigger"
+            aria-label="Open navigation menu"
+            aria-controls="poko-nav-drawer"
+            aria-expanded={drawerOpen}
+            onClick={toggleDrawer}
+          >
+            <svg
+              width={17}
+              height={17}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.85}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 6h16" />
+              <path d="M4 12h16" />
+              <path d="M4 18h16" />
+            </svg>
+          </button>
           <Link href="/home" aria-label="PokoX home" className="inline-flex shrink-0 items-center gap-[0.14rem] pr-1">
             <img src="/images/branding/pokox-logo.svg" alt="P" width={22} height={22} style={{ display: 'block', marginTop: -1 }} />
             <span className="text-base font-extrabold leading-none tracking-[0.04em] text-text">OKOX</span>
@@ -484,33 +503,30 @@ export function Navbar() {
             </Link>
           )}
         </div>
+
+        {/* ≤640px second row: the four primary links, evenly spread per the
+            Roblox 390px responsive reference. */}
+        <nav
+          aria-label="Primary mobile"
+          className="hidden h-[38px] w-full basis-full items-center justify-around border-t border-border-muted max-[640px]:flex"
+        >
+          {TOP_NAV_ITEMS.map((item) => {
+            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`inline-flex h-full min-h-6 items-center px-2 text-[0.8125rem] font-semibold ${
+                  active ? 'text-text' : 'text-text-muted'
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
       </header>
 
-      {/* ≤960px: the desktop nav hides and the 5-item strip rides under the
-          fixed header. Migrated to Tailwind utilities (OD-1 PR1). */}
-      <nav aria-label="Mobile" className="fixed inset-x-0 top-header z-40 hidden h-[50px] grid-cols-5 border-b border-border bg-surface max-[960px]:grid">
-        {MOBILE_NAV_ITEMS.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex flex-col items-center justify-center gap-[3px] text-[0.6875rem] font-semibold ${
-                active ? 'text-text' : 'text-text-muted'
-              }`}
-            >
-              <img
-                src={item.icon}
-                alt=""
-                width={18}
-                height={18}
-                className={`poko-icon-img ${active ? 'opacity-100' : 'opacity-70'}`}
-              />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
     </>
   );
 }

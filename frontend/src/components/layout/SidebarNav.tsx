@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { PokoHeadshot } from '@/components/portal/PokoHeadshot';
 import { useSession } from '@/components/auth/SessionProvider';
 import { isLegalRoute } from '@/lib/legal/routes';
+import { setDrawerOpen, subscribeDrawer, isDrawerOpen } from '@/lib/shell/drawer';
+import { TOP_NAV_ITEMS } from '@/lib/shell/nav-items';
 
 type SidebarIconKey = 'home' | 'profile' | 'messages' | 'friends' | 'avatar' | 'inventory' | 'communities';
 
@@ -125,6 +127,41 @@ function NavSvgIcon({ iconKey }: { iconKey: SidebarIconKey }) {
   }
 }
 
+// Primary nav item — shared by the desktop rail and the drawer (identical
+// active-state rules, one markup path).
+function PrimaryNavItem({
+  item,
+  pathname,
+  username,
+}: {
+  item: (typeof PRIMARY_ITEMS)[number];
+  pathname: string;
+  username: string | null;
+}) {
+  const resolvedHref =
+    item.iconKey === 'profile' && username
+      ? `/users/${encodeURIComponent(username)}`
+      : item.href;
+  const active =
+    item.iconKey === 'profile'
+      ? pathname === '/app' || (username !== null && pathname.toLowerCase() === `/users/${encodeURIComponent(username).toLowerCase()}`)
+      : item.exact
+        ? pathname === item.href
+        : pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+  return (
+    <Link
+      href={resolvedHref}
+      className={active ? 'poko-sidebar-item active' : 'poko-sidebar-item'}
+      aria-current={active ? 'page' : undefined}
+      title={item.label}
+    >
+      <NavSvgIcon iconKey={item.iconKey} />
+      <span>{item.label}</span>
+    </Link>
+  );
+}
+
 export function SidebarNav() {
   const pathname = usePathname();
   const router = useRouter();
@@ -132,6 +169,11 @@ export function SidebarNav() {
   const { username, avatarColors } = useSession();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
+  // ≤960px drawer state (shared with the Navbar hamburger trigger).
+  const drawerOpen = useSyncExternalStore(subscribeDrawer, isDrawerOpen, () => false);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement | null>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (username) {
@@ -162,11 +204,47 @@ export function SidebarNav() {
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setSwitcherOpen(false);
+      if (e.key === 'Escape') {
+        setSwitcherOpen(false);
+        setDrawerOpen(false);
+      }
     }
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
   }, []);
+
+  // Drawer focus management (WCAG 2.4.3/2.4.11): focus moves into the drawer
+  // on open and returns to the trigger (the Navbar hamburger) on close.
+  useEffect(() => {
+    if (drawerOpen) {
+      lastFocusedRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      drawerCloseRef.current?.focus();
+    } else {
+      lastFocusedRef.current?.focus();
+      lastFocusedRef.current = null;
+    }
+  }, [drawerOpen]);
+
+  // Navigating from a drawer link closes it — the page is the destination.
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname]);
+
+  // Basic focus trap: Tab cycles inside the drawer while it is open.
+  function handleDrawerKeyDown(e: React.KeyboardEvent) {
+    if (e.key !== 'Tab') return;
+    const focusables = drawerRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input');
+    if (!focusables || focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   function toggleExpanded() {
     setExpanded((prev) => {
@@ -194,9 +272,6 @@ export function SidebarNav() {
     return null;
   }
 
-  const isActive = (href: string, exact?: boolean) =>
-    exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
-
   const otherAccounts = savedAccounts.filter(
     (a) => !username || a.username.toLowerCase() !== username.toLowerCase(),
   );
@@ -208,7 +283,7 @@ export function SidebarNav() {
           rules in sidebar-od2.css (kept until the PR3 shell rework). */}
       <nav
         aria-label="Portal"
-        className={`poko-sidebar fixed bottom-0 left-0 top-header z-40 hidden min-[1024px]:flex flex-col gap-[0.12rem] border-r border-border-muted bg-bg transition-[width] duration-[150ms] ease-[ease] ${
+        className={`poko-sidebar fixed bottom-0 left-0 top-header z-40 hidden min-[961px]:flex flex-col gap-[0.12rem] border-r border-border-muted bg-bg transition-[width] duration-[150ms] ease-[ease] ${
           expanded
             ? 'w-sidebar items-stretch px-[0.55rem] py-[0.65rem]'
             : 'w-sidebar-collapsed items-center px-[0.45rem] py-[0.75rem]'
@@ -306,28 +381,9 @@ export function SidebarNav() {
           )}
         </div>
 
-        {PRIMARY_ITEMS.map((item) => {
-          const resolvedHref =
-            item.iconKey === 'profile' && username
-              ? `/users/${encodeURIComponent(username)}`
-              : item.href;
-          const active =
-            item.iconKey === 'profile'
-              ? pathname === '/app' || (username !== null && pathname.toLowerCase() === `/users/${encodeURIComponent(username).toLowerCase()}`)
-              : isActive(item.href, item.exact);
-          return (
-            <Link
-              key={item.href}
-              href={resolvedHref}
-              className={active ? 'poko-sidebar-item active' : 'poko-sidebar-item'}
-              aria-current={active ? 'page' : undefined}
-              title={item.label}
-            >
-              <NavSvgIcon iconKey={item.iconKey} />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
+        {PRIMARY_ITEMS.map((item) => (
+          <PrimaryNavItem key={item.href} item={item} pathname={pathname} username={username} />
+        ))}
 
         <button
           type="button"
@@ -354,6 +410,113 @@ export function SidebarNav() {
           <span>Hide sidebar</span>
         </button>
       </nav>
+
+      {/* ≤960px navigation drawer (OD-1 PR3) — replaces the former bottom
+          strip. Hidden ≥961px so only one nav is ever in the a11y tree. */}
+      <div
+        className={`poko-drawer-scrim min-[961px]:hidden ${drawerOpen ? 'open' : ''}`}
+        onClick={() => setDrawerOpen(false)}
+        aria-hidden="true"
+      />
+      <div
+        ref={drawerRef}
+        id="poko-nav-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Navigation menu"
+        aria-hidden={!drawerOpen}
+        onKeyDown={handleDrawerKeyDown}
+        className={`poko-drawer min-[961px]:hidden ${drawerOpen ? 'open' : ''}`}
+      >
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-[0.95rem] font-extrabold text-text">Menu</span>
+          <button
+            ref={drawerCloseRef}
+            type="button"
+            aria-label="Close navigation menu"
+            className="poko-icon-btn"
+            onClick={() => setDrawerOpen(false)}
+          >
+            <svg
+              width={17}
+              height={17}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.85}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <Link
+          href={username ? '/app' : '/login'}
+          title={username ?? 'Sign in'}
+          className="poko-sidebar-profile-link mb-1 flex min-w-0 items-center gap-[0.65rem] rounded-[10px] p-[0.35rem] no-underline text-text"
+        >
+          <PokoHeadshot
+            headColor={avatarColors.head}
+            torsoColor={avatarColors.torso}
+            armsColor={avatarColors.arms}
+            legsColor={avatarColors.legs}
+            armLColor={avatarColors.armL}
+            armRColor={avatarColors.armR}
+            legLColor={avatarColors.legL}
+            legRColor={avatarColors.legR}
+            size={36}
+          />
+          <div className="flex min-w-0 flex-col gap-[1px]">
+            <span className="block truncate text-[0.88rem] font-bold leading-[1.2]">{username ?? 'Guest'}</span>
+            <span className="block truncate text-[0.74rem] leading-[1.2] text-text-muted">
+              {username ? `@${username}` : 'Not signed in'}
+            </span>
+          </div>
+        </Link>
+
+        <form action="/games" method="GET" className="poko-header-search mb-2" role="search" onSubmit={() => setDrawerOpen(false)}>
+          <svg
+            width={14}
+            height={14}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="pointer-events-none absolute left-[0.65rem] opacity-65"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input name="q" type="search" placeholder="Search" aria-label="Search PokoX" autoComplete="off" />
+        </form>
+
+        {PRIMARY_ITEMS.map((item) => (
+          <PrimaryNavItem key={item.href} item={item} pathname={pathname} username={username} />
+        ))}
+
+        <div className="poko-sidebar-divider" role="presentation" />
+
+        {TOP_NAV_ITEMS.map((item) => {
+          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={active ? 'poko-sidebar-item active' : 'poko-sidebar-item'}
+              aria-current={active ? 'page' : undefined}
+            >
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </div>
 
       {/* Centered Switch Accounts modal */}
       {switcherOpen && (
